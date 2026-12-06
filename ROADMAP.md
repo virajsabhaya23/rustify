@@ -20,18 +20,16 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. Four are benchmarked losses; the fifth is duplication debt
+crate docs list. Three are benchmarked losses; the fourth is duplication debt
 found in review. None is a wish list.
 
-1. **`statforge` HC3** — 0.51× statsmodels. Replace the dense sandwich rebuild
-   with rank-1 accumulation and, optionally, a `blas` feature.
-2. **`statforge` IRLS** — 0.68× statsmodels on binomial GLM. Reuse the QR
+1. **`statforge` IRLS** — 0.68× statsmodels on binomial GLM. Reuse the QR
    factorisation across iterations instead of refactoring each time.
-3. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
+2. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
    Profile number formatting and `PathOp` allocation; keep byte determinism.
-4. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
+3. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
    (21.6 ms). Batch into a single path with per-point offsets and keep tooltips.
-5. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
+4. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
    beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
    in `docs/design/statforge.md`.
 

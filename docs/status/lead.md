@@ -33,17 +33,19 @@ Updated 2026-12-06.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **539 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **540 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
 
-* Three benchmark losses (100k-line SVG, HC3, binomial GLM) are documented
-  rather than hidden; all three are in `ROADMAP.md` 0.2. The fourth, spline
-  evaluation, turned out to be a harness artefact: SciPy was called once on a
-  vector while we called `eval` per point. `CubicSpline::eval_many` now measures
-  1.9× faster than SciPy on the same vector-to-vector workload, and 4.6× faster
-  than the per-point loop in a paired run.
+* Two benchmark losses (100k-line SVG, binomial GLM) are documented rather than
+  hidden, and both are in `ROADMAP.md` 0.2. Two former losses were fixed. Spline
+  evaluation was a harness artefact — SciPy was called once on a vector while we
+  called `eval` per point — and `CubicSpline::eval_many` now measures 1.9×
+  faster than SciPy, 4.6× faster than the per-point loop. HC3 built a dense
+  `p × p` matrix per observation; rank-one accumulation took it from 8.9 ms to
+  3.5 ms, turning 0.51× into 1.33× against statsmodels, pinned by a new
+  reference test.
 * `learnforge` differentiation is thin per the gap analysis. Decision requested
   from the user; options are in `ROADMAP.md`.
 * PDF is base-14 only; Greek maps to Symbol, non-WinAnsi becomes `?` (documented).

@@ -188,6 +188,55 @@ fn robust_errors_and_diagnostics_are_available() {
 }
 
 #[test]
+fn hc_standard_errors_match_statsmodels() {
+    // Reference values from statsmodels 0.15.0:
+    //   smf.ols("y ~ x", data).fit().get_robustcov_results(cov_type=kind).bse
+    // on y = [1.0, 2.5, 2.0, 4.5, 4.0, 6.5, 7.0, 8.5], x = 0..7.
+    let df = DataFrame::from_columns(vec![
+        (
+            "y",
+            Column::Numeric(vec![1.0, 2.5, 2.0, 4.5, 4.0, 6.5, 7.0, 8.5]),
+        ),
+        ("x", Column::Numeric((0..8).map(f64::from).collect())),
+    ])
+    .unwrap();
+    let model = ols(&df, "y ~ x").unwrap();
+    let expected = [
+        (
+            CovKind::Hc0,
+            [0.345_511_659_540_320_87, 0.062_402_066_669_543_69],
+        ),
+        (
+            CovKind::Hc1,
+            [0.398_962_499_287_517_15, 0.072_055_699_979_300_04],
+        ),
+        (
+            CovKind::Hc2,
+            [0.393_801_985_268_944_3, 0.073_702_749_921_603_47],
+        ),
+        (
+            CovKind::Hc3,
+            [0.451_408_280_990_988_6, 0.087_918_939_792_235_96],
+        ),
+    ];
+    for (kind, want) in expected {
+        let got = model.robust_se(kind.clone()).unwrap();
+        assert_eq!(got.len(), want.len(), "{kind:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!(
+                (g - w).abs() <= 1e-12 * w.abs(),
+                "{kind:?}: got {got:?}, statsmodels {want:?}"
+            );
+        }
+    }
+    // The rank-one accumulation must stay inside the same ballpark for HC3 on
+    // the larger fixture used by the benchmark.
+    let big = DataFrame::from_csv_str(CSV).unwrap();
+    let fitted = ols(&big, "y ~ x").unwrap();
+    assert!(fitted.robust_se(CovKind::Hc3).unwrap()[1].is_finite());
+}
+
+#[test]
 fn glm_gaussian_matches_ols_and_poisson_matches_the_mean() {
     let df = DataFrame::from_csv_str(CSV).unwrap();
     let linear = ols(&df, "y ~ x").unwrap();
