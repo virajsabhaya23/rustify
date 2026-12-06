@@ -1,0 +1,18 @@
+{
+  "binomial_intercept": -0.06091167316258908,
+  "binomial_x1": 0.6022526045402972,
+  "binomial_x2": -0.3087802048513435,
+  "binomial_se_intercept": 0.15156684305735346,
+  "binomial_se_x1": 0.13448949846201463,
+  "binomial_se_x2": 0.13491789061945567,
+  "binomial_deviance": 250.28329753248147,
+  "binomial_null_deviance": 277.17886688979127,
+  "binomial_loglik": -125.14164876624073,
+  "binomial_aic": 256.28329753248147,
+  "poisson_intercept": 0.619010326766488,
+  "poisson_x": 0.007507511639077067,
+  "poisson_se_intercept": 0.22375354156098445,
+  "poisson_se_x": 0.019381873837840288,
+  "poisson_deviance": 52.58326784091812,
+  "poisson_loglik": -69.77684838871636
+}
