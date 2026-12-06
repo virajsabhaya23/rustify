@@ -28,7 +28,7 @@ CDFs ≤1e-15.
 ## Measured performance
 
 ln_gamma 7.3 ns/call, gamma 9.6 ns, erf 11.5 ns, betainc 94 ns, bessel_j0 10.6 ns,
-normal_cdf 39 ns, quadrature 664 ns, spline build 1k 8.0 µs, spline eval 8.5 ns
+normal_cdf 39 ns, quadrature 664 ns, spline build 1k 8.0 µs, spline eval 9.0 ns
 per point through `eval`, 2.0 ns per point through the vectorised `eval_many`
 (10k points: 90.1 µs vs 19.6 µs in one criterion run), solve_ivp 19.5 µs,
 Brent 95 ns, BFGS Rosenbrock 12.4 µs.

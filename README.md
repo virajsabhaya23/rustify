@@ -3,7 +3,7 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **29.8k source lines** (34.0k with
+Six release crates plus one experimental, **29.9k source lines** (34.1k with
 tests), **539 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
@@ -75,7 +75,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is about 29.8k lines of library source (34.0k including tests);
+commit. The tree is about 29.9k lines of library source (34.1k including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -142,7 +142,7 @@ Same machine, 2026-12-06, best of repeated samples.
 | OLS + HC3 | 9.2 ms | 4.7 ms | **0.51× (slower)** |
 | Binomial GLM 100k × 10 | 130 ms | 89 ms | **0.68× (slower)** |
 | StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
-| ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |
+| ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.04× faster** |
 
 We publish the three remaining losses as prominently as every win; the roadmap
 lists them as the 0.2 correctness-and-performance debt.

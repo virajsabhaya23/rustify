@@ -6,9 +6,15 @@ session at commit `77806b4`, by the two scripts committed in this repository
 in `crates/numforge/benches/numerics.rs`). Nothing in this file is projected,
 extrapolated or copied from a blog post.
 
-Provenance: the Rust column is the median of three `benchcmp` runs; the Python
-column is one `scripts/python_baseline.py` run minutes later, which itself keeps
-the best of three samples. The machine was otherwise busy (load average 3–8 on
+This file is the canonical table; the README mirrors its twelve rows, and other
+design docs link here instead of restating numbers.
+
+Provenance: one continuous session on 2026-12-06 — the non-spline rows were
+measured at commit `77806b4`, the spline rows after the interval-hoist change
+that became `cb1373d`; no other code change separates them. The Rust column is
+the median of three `benchcmp` runs; the Python column is one
+`scripts/python_baseline.py` run minutes later, which itself keeps the best of
+three samples. The machine was otherwise busy (load average 3–8 on
 15 cores), so absolute times carry a few percent of noise: across that session
 SciPy's `spline(qs)` varied from 36.7 to 50.8 µs while our vector path stayed
 within 3%, which is why the spline row uses the conservative end of the Python
@@ -50,7 +56,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | OLS + HC3 robust SE, 100k × 10 | 9.17 ms | 4.71 ms | **0.51×** | statsmodels wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
-| `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
+| `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.04×** | Rust wins |
 | RandomForest, 50 trees, 5k × 20, 1 thread | 124.2 ms | 251.6 ms | **2.03×** | Rust wins |
 
 ## What the table actually says
