@@ -73,7 +73,14 @@ verified, maintained, benchmarked replacements.**
 | [`statforge`](crates/statforge) | statsmodels-shaped inference | 5,418 | formula interface, HC0–HC3, diagnostics, ANOVA |
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | 7,349 | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
-`crates/benchcmp` is the cross-language timing harness; it is not a library.
+**Release set (0.1):** four products — `plotforge`, `plotforge-live`,
+`numforge`, `statforge` — plus the two reusable cores they build on, `mathtext`
+and `geoproj`. `learnforge` ships as **experimental and outside the release
+set**: the gap analysis ranked it last (gap 3.5, differentiation 4/10) because
+`anofox-ml` and `linfa` already cover that category. It stays in the tree so the
+work is not lost and can be judged on real code; it can be promoted or dropped
+in 0.2. `crates/benchcmp` is the cross-language timing harness; it is not a
+library.
 
 ### Server-rendered dashboards
 

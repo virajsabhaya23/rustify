@@ -1,8 +1,9 @@
 # Roadmap
 
-Status: 0.1 is **shipped as source** (seven crates, all tests green, benchmarks
-measured). Nothing is published to crates.io: every crate has `publish = false`
-until the API stabilises.
+Status: 0.1 is **shipped as source**: six release crates plus `learnforge`
+(experimental, outside the release set), all tests green, benchmarks measured.
+Nothing is published to crates.io: every crate has `publish = false` until the
+API stabilises.
 
 ## 0.1 — what exists
 
@@ -14,7 +15,7 @@ until the API stabilises.
 | `plotforge-live` | document model, widgets, server-rendered SVG, standalone HTML | |
 | `numforge` | special functions, quadrature, RK45, optimisation, interpolation, distributions | |
 | `statforge` | formula OLS/WLS/GLM, robust SEs, diagnostics, ANOVA, ARIMA | |
-| `learnforge` | transformers, estimators, pipeline, CV, grid search, metrics | |
+| `learnforge` | **experimental**, outside the release set: transformers, estimators, pipeline, CV, grid search, metrics | |
 
 ## 0.2 — correctness and performance debt (highest priority)
 

@@ -77,7 +77,6 @@
     clippy::manual_midpoint,
     clippy::many_single_char_names,
     clippy::match_same_arms,
-    clippy::missing_errors_doc,
     clippy::similar_names,
     clippy::single_match_else,
     clippy::struct_excessive_bools,
