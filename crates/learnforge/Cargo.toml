@@ -1,0 +1,33 @@
+[package]
+name = "learnforge"
+description = "scikit-learn-shaped machine learning in Rust: transformers, pipelines, cross-validation, grid search."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["parallel"]
+# Parallelises random-forest training and grid search with rayon. Disable for a
+# single-threaded, `wasm32-unknown-unknown`-friendly build; results are identical
+# either way because every worker is seeded deterministically.
+parallel = ["dep:rayon"]
+
+[dependencies]
+nalgebra.workspace = true
+rand.workspace = true
+rayon = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+
+[[bench]]
+name = "training"
+harness = false
