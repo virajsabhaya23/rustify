@@ -4,7 +4,7 @@ Updated 2026-12-06.
 
 ## Landed
 
-`crates/statforge` (5,418 lines, 13 modules): `DataFrame` (numeric + categorical,
+`crates/statforge` (13 modules): `DataFrame` (numeric + categorical,
 CSV with quotes), Wilkinson formula parser (`+ - * : ~`, `C()`, `poly()`, `log()`,
 `sqrt()`, `x**k`, intercept control), treatment-coded design matrices with
 deterministic sorted levels and re-application on new data, OLS/WLS via

@@ -4,7 +4,7 @@ Updated 2026-12-06.
 
 ## Landed
 
-`crates/plotforge` (7,606 lines): color (OKLab interpolation, Okabe-Ito,
+`crates/plotforge`: color (OKLab interpolation, Okabe-Ito,
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (histogram binning, quartiles, marching squares), 13 marks, two-pass axes
