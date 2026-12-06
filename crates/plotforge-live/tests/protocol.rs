@@ -1,6 +1,6 @@
 //! End-to-end protocol tests over real TCP sockets.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
@@ -63,27 +63,47 @@ fn document() -> Document {
     doc
 }
 
+/// Issue one request and frame the response by `Content-Length`, not by EOF.
+///
+/// Reading to EOF makes the test depend on FIN-vs-RST: a peer that closes right
+/// after writing can reset the connection on macOS, which surfaced as an
+/// intermittent failure of the HEAD test. Real HTTP clients frame by length.
 fn call(addr: SocketAddr, request: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(addr).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     stream.write_all(request.as_bytes()).expect("write request");
-    let mut response = String::new();
-    stream.read_to_string(&mut response).expect("read response");
-    let status = response
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .split_whitespace()
-        .nth(1)
-        .unwrap_or("0")
-        .parse()
-        .expect("status code");
-    let body = response
-        .split_once("\r\n\r\n")
-        .map_or_else(String::new, |(_, body)| body.to_string());
-    (status, body)
+    let mut reader = BufReader::new(stream);
+    let mut status = 0u16;
+    let mut content_length = 0usize;
+    let mut first = true;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = reader.read_line(&mut line).expect("read response head");
+        assert!(read > 0, "connection closed before the head ended");
+        if first {
+            status = line
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or("0")
+                .parse()
+                .expect("status code");
+            first = false;
+        }
+        if line == "\r\n" {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                content_length = value.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    let mut body = vec![0u8; content_length];
+    reader.read_exact(&mut body).expect("read response body");
+    (status, String::from_utf8_lossy(&body).into_owned())
 }
 
 fn get(addr: SocketAddr, path: &str) -> (u16, String) {

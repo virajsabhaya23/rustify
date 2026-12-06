@@ -373,7 +373,13 @@ fn write_response(stream: &mut TcpStream, response: &Response) -> std::io::Resul
     );
     stream.write_all(head.as_bytes())?;
     stream.write_all(&response.body)?;
-    stream.flush()
+    stream.flush()?;
+    // Half-close instead of just dropping the socket. Closing a socket that
+    // still has unread inbound bytes can make macOS send RST, which can discard
+    // a response the peer has not finished reading; a FIN lets it read a clean
+    // EOF. `Connection: close` means the write half is never used again.
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    Ok(())
 }
 
 #[cfg(test)]
