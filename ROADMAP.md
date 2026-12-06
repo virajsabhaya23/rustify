@@ -20,7 +20,9 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. Three are benchmarked losses; the fourth is duplication debt
+crate docs list. Two are cross-language losses (GLM, SVG), one is an
+absolute-throughput target (scatter batching is already 2.45× faster than
+matplotlib, but 21.6 ms is slower than it needs to be), one is duplication debt
 found in review. None is a wish list.
 
 1. **`statforge` IRLS** — 0.68× statsmodels on binomial GLM. Reuse the QR

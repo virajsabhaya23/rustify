@@ -170,57 +170,55 @@ impl Ols {
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>> {
         let n = self.nobs;
         let p = self.params.len();
-        // Classical returns before any of the sandwich work, and the leverage
-        // vector is only needed by the HC estimators (not by cluster).
-        let bread = || &self.r_inv * self.r_inv.transpose();
-        let cov = match kind {
+        // Every estimator below is a sandwich with the same bread, so build the
+        // meat first (Classical returns before any of it) and the bread once.
+        // Only HC2/HC3 need the leverage vector; HC0/HC1 and cluster do not.
+        let meat = match kind {
             CovKind::Classical => return Ok(self.se.clone()),
-            CovKind::Cluster(ids) => {
-                let meat = self.cluster_meat(&ids)?;
-                bread() * &meat * bread()
-            }
+            CovKind::Cluster(ids) => self.cluster_meat(&ids)?,
+            CovKind::Hc0 => self.meat(|i| self.residuals[i] * self.residuals[i]),
             CovKind::Hc1 => {
-                let leverage = self.leverage();
-                let mut meat = self.hc_meat(None, &leverage);
+                let mut meat = self.meat(|i| self.residuals[i] * self.residuals[i]);
                 meat.scale_mut(n as f64 / (n as f64 - p as f64));
-                bread() * &meat * bread()
+                meat
             }
-            other => {
-                let adjust = match other {
-                    CovKind::Hc2 => Some(2_u8),
-                    CovKind::Hc3 => Some(3_u8),
-                    _ => None,
-                };
-                let leverage = self.leverage();
-                let meat = self.hc_meat(adjust, &leverage);
-                bread() * &meat * bread()
-            }
+            CovKind::Hc2 => self.hc_leverage_meat(1),
+            CovKind::Hc3 => self.hc_leverage_meat(2),
         };
+        let bread = &self.r_inv * self.r_inv.transpose();
+        let cov = &bread * &meat * &bread;
         Ok((0..p).map(|j| cov[(j, j)].max(0.0).sqrt()).collect())
     }
 
-    /// Meat matrix for HC0–HC3: `Σ xᵢxᵢ' eᵢ² / (1 - hᵢ)^k`.
+    /// HC2/HC3 meat: `Σ xᵢxᵢ' eᵢ² / (1 - hᵢ)^power`.
+    fn hc_leverage_meat(&self, power: i32) -> DMatrix<f64> {
+        let leverage = self.leverage();
+        self.meat(|i| {
+            // h = 1 makes HC2/HC3 undefined. statsmodels divides through and
+            // returns arbitrary values when the fit interpolates a point; the
+            // floor gives such a point effectively zero weight instead.
+            let denominator = (1.0 - leverage[i]).max(1e-12);
+            self.residuals[i] * self.residuals[i] / denominator.powi(power)
+        })
+    }
+
+    /// Meat matrix `Σ wᵢ xᵢxᵢ'`, with the weight supplied per observation.
     ///
     /// Accumulated rank-one into the lower triangle (`66` multiply-adds per
     /// row at `p = 11`) instead of building a `p × p` matrix per observation:
     /// the dense form allocated twice per row, which dominated the runtime.
-    fn hc_meat(&self, adjust: Option<u8>, leverage: &[f64]) -> DMatrix<f64> {
+    fn meat(&self, weight: impl Fn(usize) -> f64) -> DMatrix<f64> {
         let n = self.nobs;
         let p = self.params.len();
         let mut meat = DMatrix::<f64>::zeros(p, p);
         for i in 0..n {
-            let e2 = self.residuals[i] * self.residuals[i];
-            let weight = match adjust {
-                None => e2,
-                Some(2) => e2 / (1.0 - leverage[i]).max(1e-12),
-                Some(_) => e2 / (1.0 - leverage[i]).max(1e-12).powi(2),
-            };
-            if weight == 0.0 {
+            let w = weight(i);
+            if w == 0.0 {
                 continue;
             }
             let row = self.x.row(i);
             for j in 0..p {
-                let wj = weight * row[j];
+                let wj = w * row[j];
                 if wj == 0.0 {
                     continue;
                 }

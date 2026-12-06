@@ -229,11 +229,82 @@ fn hc_standard_errors_match_statsmodels() {
             );
         }
     }
-    // The rank-one accumulation must stay inside the same ballpark for HC3 on
-    // the larger fixture used by the benchmark.
-    let big = DataFrame::from_csv_str(CSV).unwrap();
-    let fitted = ols(&big, "y ~ x").unwrap();
-    assert!(fitted.robust_se(CovKind::Hc3).unwrap()[1].is_finite());
+}
+
+#[test]
+fn hc_matches_statsmodels_for_one_and_four_columns() {
+    // Intercept-only design: exercises the 1x1 meat and its mirror loop.
+    let df = DataFrame::from_columns(vec![(
+        "y",
+        Column::Numeric(vec![1.0, 2.5, 2.0, 4.5, 4.0, 6.5, 7.0, 8.5]),
+    )])
+    .unwrap();
+    let model = ols(&df, "y ~ 1").unwrap();
+    let got = model.robust_se(CovKind::Hc3).unwrap();
+    assert!((got[0] - 1.0).abs() < 1e-12, "intercept-only HC3 {got:?}");
+
+    // p = 4: three predictors plus the intercept. A random, well-conditioned
+    // design (max leverage 0.75); the first p points of a deterministic design
+    // can interpolate exactly, where HC3 is undefined and statsmodels divides
+    // by a ~0 denominator.
+    let df = DataFrame::from_columns(vec![
+        (
+            "y",
+            Column::Numeric(vec![
+                -0.076, 6.833, 6.882, -1.65, 1.215, 9.382, -0.733, -1.073, 7.0, 8.015, 1.827, 4.442,
+            ]),
+        ),
+        (
+            "x1",
+            Column::Numeric(vec![
+                1.03, 3.99, 4.81, 0.23, 1.18, 7.43, 0.56, 1.04, 7.59, 4.98, 2.95, 4.09,
+            ]),
+        ),
+        (
+            "x2",
+            Column::Numeric(vec![
+                3.31, 1.38, 0.69, 3.94, 3.35, 2.56, 4.08, 2.75, 4.9, 1.02, 2.77, 2.42,
+            ]),
+        ),
+        (
+            "x3",
+            Column::Numeric(vec![
+                -0.59, 0.37, -1.06, 1.21, 1.47, -1.48, -0.13, -0.89, -1.67, 1.58, -0.28, -1.41,
+            ]),
+        ),
+    ])
+    .unwrap();
+    let model = ols(&df, "y ~ x1 + x2 + x3").unwrap();
+    let expected = [
+        (
+            CovKind::Hc0,
+            [
+                0.457_265_942_094_208_3,
+                0.074_636_872_893_188_27,
+                0.101_826_926_104_912_4,
+                0.149_107_023_767_534_37,
+            ],
+        ),
+        (
+            CovKind::Hc3,
+            [
+                0.836_194_534_735_090_2,
+                0.132_940_090_264_829_47,
+                0.203_814_754_101_520_92,
+                0.250_250_392_521_301_27,
+            ],
+        ),
+    ];
+    for (kind, want) in expected {
+        let got = model.robust_se(kind.clone()).unwrap();
+        assert_eq!(got.len(), want.len(), "{kind:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!(
+                (g - w).abs() <= 1e-12 * w.abs(),
+                "{kind:?}: got {got:?}, statsmodels {want:?}"
+            );
+        }
+    }
 }
 
 #[test]

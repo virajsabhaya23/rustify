@@ -92,7 +92,7 @@ filesystem. Compiles to `wasm32-unknown-unknown`.
 | Benchmark | Baseline | Target |
 | --- | --- | --- |
 | OLS fit, 1e6 rows × 12 params | statsmodels `OLS` | ≥ 8× faster |
-| OLS with HC3 robust SE, 1e5 × 12 | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.33×; see `docs/benchmarks.md`) |
+| OLS with HC3 robust SE, 1e5 × 11 columns (10 predictors + intercept) | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.41×; see `docs/benchmarks.md`) |
 | Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster |
 | Formula → design matrix, 20 terms | patsy `dmatrices` | ≥ 3× faster |
 
