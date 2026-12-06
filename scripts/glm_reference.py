@@ -63,10 +63,16 @@ def poisson_data() -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
-def se_report(name: str, x: np.ndarray, y: np.ndarray, family, params) -> None:
+def gamma_data() -> tuple[np.ndarray, np.ndarray]:
+    x = np.array([i * 0.25 for i in range(60)])
+    y = np.array([math.exp(0.3 + 0.1 * v) * (1.0 + 0.2 * ((i * 7) % 5)) for i, v in enumerate(x)])
+    return x, y
+
+
+def se_report(name: str, x: np.ndarray, y: np.ndarray, family, weight_of) -> None:
     result = sm.GLM(y, x, family=family).fit()
     mu = result.fittedvalues
-    weight = mu * (1.0 - mu) if isinstance(family, sm.families.Binomial) else mu
+    weight = weight_of(mu)
     cross = (x * weight[:, None]).T @ x
     direct = np.sqrt(np.diag(np.linalg.inv(cross)))
     print(f"# {name}: cond(X'WX) = {np.linalg.cond(cross):.4g}")
@@ -80,12 +86,22 @@ def main() -> None:
     x1, x2, y = binomial_data()
     exog = sm.add_constant(np.column_stack([x1, x2]))
     binomial = sm.GLM(y, exog, family=sm.families.Binomial()).fit()
-    se_report("binomial", exog, y, sm.families.Binomial(), binomial.params)
+    se_report("binomial", exog, y, sm.families.Binomial(), lambda mu: mu * (1.0 - mu))
 
     px, py = poisson_data()
     pexog = sm.add_constant(px)
     poisson = sm.GLM(py, pexog, family=sm.families.Poisson()).fit()
-    se_report("poisson", pexog, py, sm.families.Poisson(), poisson.params)
+    se_report("poisson", pexog, py, sm.families.Poisson(), lambda mu: mu)
+
+    gx, gy = gamma_data()
+    gexog = sm.add_constant(gx)
+    gamma = sm.GLM(gy, gexog, family=sm.families.Gamma(sm.families.links.Log())).fit()
+    # The Gamma weight is `1 / (V(mu) (deta/dmu)^2) = 1`. statsmodels multiplies
+    # its covariance by the estimated dispersion; `statforge` reports the
+    # scale-free covariance, so the fixture records `bse / sqrt(scale)`.
+    se_report("gamma", gexog, gy, sm.families.Gamma(sm.families.links.Log()),
+              lambda mu: np.ones_like(mu))
+    print(f"# gamma: statsmodels scale {gamma.scale:.17e} (ours is scale-free)")
 
     fixture = {
         "binomial_intercept": float(binomial.params[0]),
@@ -104,10 +120,17 @@ def main() -> None:
         "poisson_se_x": float(poisson.bse[1]),
         "poisson_deviance": float(poisson.deviance),
         "poisson_loglik": float(poisson.llf),
+        "gamma_intercept": float(gamma.params[0]),
+        "gamma_x": float(gamma.params[1]),
+        "gamma_se_intercept": float(gamma.bse[0]) / math.sqrt(gamma.scale),
+        "gamma_se_x": float(gamma.bse[1]) / math.sqrt(gamma.scale),
+        "gamma_deviance": float(gamma.deviance),
+        "gamma_loglik": float(gamma.llf),
     }
     print(json.dumps(fixture, indent=2))
     print("# iterations: binomial", binomial.fit_history["iteration"],
-          "poisson", poisson.fit_history["iteration"])
+          "poisson", poisson.fit_history["iteration"],
+          "gamma", gamma.fit_history["iteration"])
     literals = ", ".join(str(int(v)) for v in y)
     print("const BINOMIAL_Y: [u8; 200] = [")
     for start in range(0, 200, 32):
