@@ -14,6 +14,7 @@
 // This is a timing harness, not library code: `u64` nanos are far inside f64's
 // exact-integer range, and every other cast is a sample index fed to a uniform
 // distribution. A checked conversion would add noise without adding safety.
+// See docs/lints.md for the rationale behind each exception.
 #![allow(clippy::cast_precision_loss)]
 
 use std::fmt::Write as _;

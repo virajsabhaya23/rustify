@@ -3,7 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Seven crates, 32.7k lines, **532 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, 32.7k lines, **532 passing tests**, no
+`unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust

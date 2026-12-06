@@ -67,25 +67,14 @@
 // dispatch tables read better as separate arms, and error conditions are
 // documented in each function's prose rather than in a repeated `# Errors`
 // heading. Everything outside this list is denied in CI.
+// See docs/lints.md for the rationale behind each exception.
 #![allow(
-    clippy::assert_is_empty,
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss,
-    clippy::format_push_string,
-    clippy::manual_assert_eq,
-    clippy::manual_midpoint,
     clippy::many_single_char_names,
-    clippy::match_same_arms,
-    clippy::similar_names,
-    clippy::single_match_else,
-    clippy::struct_excessive_bools,
-    clippy::suboptimal_flops,
-    clippy::too_many_lines,
-    // Backends emit line-oriented text formats (SVG/PDF operators); explicit
-    // newlines in the format string are clearer than a second writeln! call.
-    clippy::write_with_newline,
-    clippy::too_many_arguments
+    clippy::too_many_arguments,
+    clippy::write_with_newline
 )]
 #![forbid(unsafe_code)]
 

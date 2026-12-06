@@ -48,12 +48,8 @@
 //! * The p-value kernels are internal in 0.1 and will move to `numforge::dist`
 //!   in 0.2 (tracked in `ROADMAP.md`).
 
-#![allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::many_single_char_names
-)]
+// See docs/lints.md for the rationale behind each exception.
+#![allow(clippy::cast_precision_loss, clippy::many_single_char_names)]
 
 pub mod anova;
 pub mod data;

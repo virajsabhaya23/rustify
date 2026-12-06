@@ -13,7 +13,7 @@ PDF backends, faceting, geo axes via `geoproj`.
 
 ## Verification
 
-97 unit + 19 integration + 24 doc tests, 0 failures. Six SVG goldens compared
+99 unit + 19 integration + 24 doc tests, 0 failures. Six SVG goldens compared
 byte-for-byte (line/scatter with mathtext, grouped bar, boxplot, heatmap,
 log–log, geo). PDF structural assertions (header, xref offsets, page count,
 balanced q/Q). Determinism test: two renders are byte-identical.

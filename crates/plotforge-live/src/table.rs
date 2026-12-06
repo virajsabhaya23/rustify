@@ -303,9 +303,10 @@ impl Table {
     /// Sum a numeric column per distinct value of a text column.
     ///
     /// Groups appear in first-appearance order, so a bar chart keeps a stable
-    /// axis instead of inheriting a hash map's order. NaN is propagated rather
-    /// than skipped: a group containing NaN sums to NaN, which the plotting
-    /// layer then reports as an empty extent rather than printing a wrong bar.
+    /// axis instead of inheriting a hash map's order. NaN propagates: a group
+    /// containing NaN sums to NaN, and the bar renderer skips non-finite values
+    /// both when drawing and when computing limits, so that group is absent
+    /// from the chart rather than drawn at a wrong height.
     ///
     /// # Errors
     ///

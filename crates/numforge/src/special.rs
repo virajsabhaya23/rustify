@@ -452,6 +452,11 @@ fn erf_series(x: f64) -> f64 {
 /// Accuracy is `1e-15` relative across the range; `erf` saturates to `±1` for
 /// `|x| > 6`.
 ///
+/// # Errors
+///
+/// Fails with [`Error::NonFinite`] when `x` is NaN; infinities saturate to
+/// `±1`.
+///
 /// ```
 /// use numforge::special;
 /// assert!(special::erf(1.0)? - 1.0 < 1e-15);
@@ -478,6 +483,11 @@ pub fn erf(x: f64) -> Result<f64> {
 }
 
 /// Complementary error function `1 - erf(x)`, computed without cancellation.
+///
+/// # Errors
+///
+/// Fails with [`Error::NonFinite`] when `x` is NaN; infinities are handled and
+/// return `0` or `2`.
 ///
 /// ```
 /// use numforge::special;
@@ -612,6 +622,10 @@ fn bessel_y_asym(nu: f64, z: f64) -> f64 {
 /// arguments needs the Cephes coefficient tables or a dedicated
 /// special-function library; that is a 0.2 item (see `ROADMAP.md`).
 ///
+/// # Errors
+///
+/// Fails with [`Error::NonFinite`] when `x` is NaN or infinite.
+///
 /// ```
 /// use numforge::special;
 /// assert!((special::bessel_j0(1.0)? - 0.765_197_686_557_966_6).abs() < 1e-12);
@@ -635,6 +649,10 @@ pub fn bessel_j0(x: f64) -> Result<f64> {
 /// # Accuracy
 ///
 /// `1e-12` relative for `|x| < 12`, `2e-8` above; same caveat as [`bessel_j0`].
+///
+/// # Errors
+///
+/// Fails with [`Error::NonFinite`] when `x` is NaN or infinite.
 ///
 /// ```
 /// use numforge::special;
