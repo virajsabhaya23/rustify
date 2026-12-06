@@ -163,17 +163,16 @@ impl Ols {
 
     /// Standard errors under the requested covariance estimator.
     ///
-    /// # Errors
-    ///
-    /// [`Error::LengthMismatch`] when a cluster vector does not have one id per
-    /// observation, and [`Error::InvalidValue`] for fewer than two clusters.
-    /// Heteroskedasticity-robust standard errors.
-    ///
     /// `CovKind::Classical` returns the classical `se` unchanged. The HC2/HC3
     /// leverage factor is clamped at `1e-12`: at `h = 1` the leave-one-out
     /// refit is undefined, so statsmodels divides through and can return
     /// arbitrary values; the clamp gives such a point effectively zero weight
     /// and keeps the result finite.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LengthMismatch`] when a cluster vector does not have one id per
+    /// observation, and [`Error::InvalidValue`] for fewer than two clusters.
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>> {
         let n = self.nobs;
         let p = self.params.len();
