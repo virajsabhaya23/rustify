@@ -4,7 +4,7 @@ Updated 2026-12-06.
 
 ## Landed
 
-`crates/numforge` (5,799 lines): `special` (erf/erfc, gamma/ln_gamma/digamma,
+`crates/numforge`: `special` (erf/erfc, gamma/ln_gamma/digamma,
 ln_beta/beta, betainc, gammainc_p/q, Bessel J0/J1/Jn/Y0/Y1, zeta, Lambert W0/W-1),
 `quad` (adaptive Gauss–Kronrod 15/7, QUADPACK qk15 nodes, error estimate,
 infinite/reversed limits), `ode` (Dormand–Prince 5(4), PI control, FSAL, backward
@@ -29,13 +29,13 @@ CDFs ≤1e-15.
 
 ln_gamma 7.3 ns/call, gamma 9.6 ns, erf 11.5 ns, betainc 94 ns, bessel_j0 10.6 ns,
 normal_cdf 39 ns, quadrature 664 ns, spline build 1k 8.0 µs, spline eval 8.5 ns
-per point through `eval`, 2.1 ns per point through the vectorised `eval_many`
-(measured back to back: 87.5 µs vs 22.6 µs for 10k points), solve_ivp 19.5 µs,
+per point through `eval`, 2.0 ns per point through the vectorised `eval_many`
+(10k points: 90.1 µs vs 19.6 µs in one criterion run), solve_ivp 19.5 µs,
 Brent 95 ns, BFGS Rosenbrock 12.4 µs.
 
-Against SciPy 1.18.1 on this machine: quadrature 22× faster, spline build 9.7×,
-spline evaluation 2.5× (vector-to-vector; the per-point loop used to make this a
-0.60× loss),
+Against SciPy 1.18.1 on this machine, per `docs/benchmarks.md`: quadrature 12×
+faster, spline build 6.5×, spline evaluation 1.9× vector-to-vector (the per-point
+loop used to make this a 0.60× loss),
 Brent 48×, `gammaln` 15× faster than a Python loop but only on par with
 vectorised NumPy (8.7 ns/element) — stated plainly in `docs/benchmarks.md`.
 
