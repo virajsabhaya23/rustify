@@ -4,6 +4,12 @@ All numbers below were produced on **this machine** on **2026-12-06** by the two
 scripts committed in this repository. Nothing in this file is projected,
 extrapolated or copied from a blog post.
 
+Provenance: measured at commit `1727d34`, the PR that added `benchcmp`. Later
+commits touch documentation, tests, the PDF validator and the live server's close
+path; none is expected to move these numbers, but no timed kernel has been
+re-measured since. Re-run both commands to refresh the table — do not edit a
+number without re-running them.
+
 | Side | Command |
 | --- | --- |
 | Rust | `cargo run --release -p benchcmp` |

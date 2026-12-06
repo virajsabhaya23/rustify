@@ -87,7 +87,7 @@ startup; the meaningful numbers are per-request latency and page size.
 
 ## Test plan (as built)
 
-37 unit + 14 protocol + 13 state + 2 doc tests. Protocol tests speak **raw HTTP
+39 unit + 15 protocol + 13 state + 2 doc tests. Protocol tests speak **raw HTTP
 over `TcpStream`** against an ephemeral port: `GET /` 200 with widgets and inline
 SVG; `/api/state` valid JSON; `POST /api/update` changes output; malformed JSON
 400; invalid widget 400; 2 MiB body 413; unknown route 404; wrong method 405;

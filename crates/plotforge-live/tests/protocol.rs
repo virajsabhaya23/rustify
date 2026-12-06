@@ -101,8 +101,12 @@ fn call(addr: SocketAddr, request: &str) -> (u16, String) {
             }
         }
     }
-    let mut body = vec![0u8; content_length];
-    reader.read_exact(&mut body).expect("read response body");
+    // A HEAD response has Content-Length but no content (RFC 9110 §9.3.2).
+    let mut body = Vec::new();
+    if !request.starts_with("HEAD ") {
+        body.resize(content_length, 0);
+        reader.read_exact(&mut body).expect("read response body");
+    }
     (status, String::from_utf8_lossy(&body).into_owned())
 }
 
@@ -297,4 +301,29 @@ fn head_requests_are_rejected_cleanly() {
     let server = document().serve("127.0.0.1:0").unwrap();
     let (status, _) = call(server.addr, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n");
     assert_eq!(status, 405);
+}
+
+#[test]
+fn head_response_has_headers_but_no_body() {
+    let server = document().serve("127.0.0.1:0").unwrap();
+    let mut stream = TcpStream::connect(server.addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    stream
+        .write_all(b"HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .expect("write request");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read to EOF");
+    let text = String::from_utf8(response).expect("utf-8 response");
+    let (head, body) = text
+        .split_once("\r\n\r\n")
+        .expect("head terminator present");
+    assert!(head.starts_with("HTTP/1.1 405"), "head: {head}");
+    assert!(head.contains("Content-Length: "), "head: {head}");
+    assert!(
+        body.is_empty(),
+        "HEAD must not carry a body, got {} bytes",
+        body.len()
+    );
 }

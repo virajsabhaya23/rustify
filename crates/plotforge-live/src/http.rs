@@ -84,7 +84,8 @@ pub(crate) fn serve(document: Document, addr: &str) -> Result<ServerHandle> {
                     if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
                         active.fetch_sub(1, Ordering::SeqCst);
                         let mut stream = stream;
-                        let _ = write_response(&mut stream, &Response::text(503, "server busy"));
+                        let _ =
+                            write_response(&mut stream, &Response::text(503, "server busy"), true);
                         continue;
                     }
                     let document = Arc::clone(&document);
@@ -129,6 +130,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
             return write_response(
                 &mut stream,
                 &Response::text(431, "request header too large"),
+                true,
             );
         }
     }
@@ -141,6 +143,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         return write_response(
             &mut stream,
             &Response::text(431, "request header too large"),
+            true,
         );
     };
 
@@ -163,7 +166,11 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
     }
 
     if content_length > MAX_BODY {
-        return write_response(&mut stream, &Response::error(413, "request body too large"));
+        return write_response(
+            &mut stream,
+            &Response::error(413, "request body too large"),
+            true,
+        );
     }
     while body.len() < content_length {
         let read = reader.read(&mut chunk)?;
@@ -172,7 +179,11 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > MAX_BODY {
-            return write_response(&mut stream, &Response::error(413, "request body too large"));
+            return write_response(
+                &mut stream,
+                &Response::error(413, "request body too large"),
+                true,
+            );
         }
     }
     body.truncate(content_length);
@@ -197,7 +208,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         "/" | "/api/health" | "/api/state" | "/api/update" => Response::method_not_allowed(),
         _ => Response::not_found(),
     };
-    write_response(&mut stream, &response)
+    write_response(&mut stream, &response, method != "HEAD")
 }
 
 fn update(
@@ -363,7 +374,11 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-fn write_response(stream: &mut TcpStream, response: &Response) -> std::io::Result<()> {
+fn write_response(
+    stream: &mut TcpStream,
+    response: &Response,
+    include_body: bool,
+) -> std::io::Result<()> {
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         response.status,
@@ -372,7 +387,11 @@ fn write_response(stream: &mut TcpStream, response: &Response) -> std::io::Resul
         response.body.len()
     );
     stream.write_all(head.as_bytes())?;
-    stream.write_all(&response.body)?;
+    // RFC 9110 §9.3.2: a HEAD response carries the same header fields a GET
+    // would (including Content-Length) but no content.
+    if include_body {
+        stream.write_all(&response.body)?;
+    }
     stream.flush()?;
     // Half-close instead of just dropping the socket. Closing a socket that
     // still has unread inbound bytes can make macOS send RST, which can discard
