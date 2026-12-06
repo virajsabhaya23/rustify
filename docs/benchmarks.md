@@ -30,7 +30,7 @@ now writes its 100k × 10 logit fixture to `target/benchcmp-logit.csv` and
 `scripts/python_baseline.py` fits those bytes, because the two harnesses had
 been generating statistically similar but different data, and an IRLS iteration
 count changes with the data, so the ratio was partly measuring the datasets.
-Both sides fit the same file and report the same intercept to 1.2e-14. For the earlier rows the Rust
+Both sides fit the same file and the same formula. For the earlier rows the Rust
 column is the median of three `benchcmp` runs and the Python column is a single
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
 three samples; the HC3 and GLM rows are paired three-round medians on both
@@ -126,7 +126,8 @@ this session re-timed the 0.1 code, so 3.4–3.6×) that turns the row into a
 square the condition number, so the columns are equilibrated before the
 factorisation and the finished fit is checked by evaluating the score in a fresh
 pass from the data, falling back to the QR path if it does not vanish to `1e-9`.
-Coefficients agree with statsmodels to 3e-11 on the committed fixture. Our
+Coefficients agree with statsmodels on the committed fixture to better than
+1e-11, the tolerance the regression tests assert. Our
 standard errors come from a second factorisation at the coefficients we return:
 the first version reused the factorisation of the step that produced them — the
 same staleness this section used to attribute to statsmodels — and that refactor

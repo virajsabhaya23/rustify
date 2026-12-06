@@ -448,10 +448,10 @@ fn binomial_glm_matches_statsmodels() {
         close(
             model.params[j],
             expected_glm(&format!("binomial_{name}")),
-            1e-10,
+            1e-11,
             "binomial coefficient",
         );
-        // 1e-6 rather than 1e-10: statsmodels takes `bse` from the whitened
+        // 1e-6 rather than 1e-11: statsmodels takes `bse` from the whitened
         // design of an earlier IRLS step, so its standard errors lag its own
         // coefficients by up to 4.3e-7 here (measured against a direct
         // `inv(X'WX)` at its reported means). Ours is checked against that
@@ -511,7 +511,8 @@ fn poisson_glm_matches_statsmodels() {
         "poisson slope",
     );
     // Same story as the binomial fixture: statsmodels' `bse` is 1.4e-6 from a
-    // direct inverse of its own `X'WX`, ours is 1e-13 from it.
+    // direct inverse of its own `X'WX`; ours is pinned against that inverse at
+    // 1e-12 below.
     close(
         model.se[0],
         expected_glm("poisson_se_intercept"),
@@ -554,13 +555,13 @@ fn gamma_glm_matches_statsmodels() {
     close(
         model.params[0],
         expected_glm("gamma_intercept"),
-        1e-10,
+        1e-11,
         "gamma intercept",
     );
     close(
         model.params[1],
         expected_glm("gamma_x"),
-        1e-10,
+        1e-11,
         "gamma slope",
     );
     // statsmodels multiplies its covariance by the estimated dispersion (0.0422
@@ -638,6 +639,20 @@ fn binomial_standard_errors_use_the_reported_means() {
         }
     }
     let inverse = inverse3(cross);
+    // The inverse must actually be one: `cross · inverse = I`.
+    for (j, row) in cross.iter().enumerate() {
+        for (k, column) in (0..3)
+            .map(|k| [inverse[0][k], inverse[1][k], inverse[2][k]])
+            .enumerate()
+        {
+            let product: f64 = row.iter().zip(&column).map(|(a, b)| a * b).sum();
+            let want = f64::from(u8::from(j == k));
+            assert!(
+                (product - want).abs() < 1e-12,
+                "inverse3 self-check ({j}, {k}): {product}"
+            );
+        }
+    }
     for j in 0..3 {
         close(
             model.se[j],

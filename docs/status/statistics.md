@@ -22,7 +22,7 @@ and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. The
 binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
-values (coefficients to 1e-10, standard errors to 1e-6) from
+values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
 and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
 
