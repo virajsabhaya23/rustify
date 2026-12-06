@@ -140,9 +140,12 @@ pub struct Glm {
     pub aic: f64,
     /// Log-likelihood at the estimate.
     pub loglik: f64,
-    /// Whether IRLS converged.
+    /// Always `true`: a fit that does not converge returns
+    /// [`Error::Convergence`] instead, so this field mirrors the other
+    /// solvers' result structs rather than reporting anything.
     pub converged: bool,
-    /// IRLS iterations performed.
+    /// IRLS steps taken. The extra design pass that puts the covariance at the
+    /// answer is not a step and is not counted.
     pub iterations: usize,
     /// The fitted family.
     pub family: Family,
@@ -360,7 +363,7 @@ fn irls(
             return Ok((new_beta, r_inv, iterations));
         }
     }
-    irls_qr(x, y, family, beta, names)
+    irls_qr(x, y, family, beta, names, TOLERANCE)
 }
 
 /// IRLS on the equilibrated normal equations.
@@ -388,7 +391,7 @@ fn irls_normal(
             .zip(&scale)
             .map(|(value, s)| value * s)
             .collect();
-        let finished = settled(&new_beta, &beta);
+        let finished = settled(&new_beta, &beta, TOLERANCE);
         beta = new_beta;
         if finished {
             // The covariance must belong to the coefficients we return, not to
@@ -401,8 +404,8 @@ fn irls_normal(
             let (lower, scale) = if family.weights_are_constant() {
                 (lower, scale)
             } else {
-                let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
-                let (cross, _, scale) = equilibrate(cross, rhs, p)?;
+                let (cross, _) = weighted_cross(rows, y, family, &beta, n, p);
+                let (cross, scale) = scale_columns(cross, p)?;
                 (cholesky(&cross, p)?, scale)
             };
             return Some((beta, cross_inverse(&lower, &scale, p), iteration + 1));
@@ -448,10 +451,22 @@ fn weighted_cross(
 /// The factorisation then sees a correlation-sized matrix instead of one scaled
 /// by `x'x`, and `D` maps the scaled solution back.
 fn equilibrate(
-    mut cross: Vec<f64>,
+    cross: Vec<f64>,
     mut rhs: Vec<f64>,
     p: usize,
 ) -> Option<(Vec<f64>, Vec<f64>, Vec<f64>)> {
+    let (cross, scale) = scale_columns(cross, p)?;
+    for (value, s) in rhs.iter_mut().zip(&scale) {
+        *value *= s;
+    }
+    Some((cross, rhs, scale))
+}
+
+/// The column equilibration alone: `D X'WX D` and `D`'s diagonal.
+///
+/// The covariance needs only the matrix, so it calls this instead of
+/// [`equilibrate`] and never builds a right-hand side it would throw away.
+fn scale_columns(mut cross: Vec<f64>, p: usize) -> Option<(Vec<f64>, Vec<f64>)> {
     let mut scale = vec![0.0_f64; p];
     for (j, s) in scale.iter_mut().enumerate() {
         let diagonal = cross[j * p + j];
@@ -464,9 +479,8 @@ fn equilibrate(
         for (k, sk) in scale.iter().enumerate().take(j + 1) {
             cross[j * p + k] *= sj * sk;
         }
-        rhs[j] *= sj;
     }
-    Some((cross, rhs, scale))
+    Some((cross, scale))
 }
 
 /// `R⁻¹` with `R⁻ᵀR⁻¹ = X'WX`, from an equilibrated lower Cholesky factor.
@@ -481,15 +495,19 @@ fn cross_inverse(lower: &[f64], scale: &[f64], p: usize) -> DMatrix<f64> {
     r_inv
 }
 
-/// True when the step `new - old` is at most `1e-8` relative to the size of
+/// Convergence tolerance on the coefficient step, relative to the size of the
+/// coefficients.
+const TOLERANCE: f64 = 1e-8;
+
+/// True when the step `new - old` is at most `tolerance` relative to the size of
 /// the coefficients.
-fn settled(new: &[f64], old: &[f64]) -> bool {
+fn settled(new: &[f64], old: &[f64], tolerance: f64) -> bool {
     let mut delta = 0.0_f64;
     for (a, b) in new.iter().zip(old) {
         delta = delta.max((a - b).abs());
     }
     let magnitude = old.iter().fold(1.0_f64, |acc, b| acc.max(b.abs()));
-    delta <= 1e-8 * magnitude
+    delta <= tolerance * magnitude
 }
 
 /// IRLS with a Householder QR solve per iteration.
@@ -503,12 +521,13 @@ fn irls_qr(
     family: Family,
     mut beta: Vec<f64>,
     names: &[String],
+    tolerance: f64,
 ) -> Result<(Vec<f64>, DMatrix<f64>, usize)> {
     for iteration in 0..100 {
         let iterations = iteration + 1;
         let (weighted_x, weighted_z) = weighted_design(x, y, family, &beta);
         let (new_beta, _) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
-        let finished = settled(&new_beta, &beta);
+        let finished = settled(&new_beta, &beta, tolerance);
         beta = new_beta;
         if finished {
             // Factor once at the answer and keep that factorisation, discarding
@@ -843,18 +862,72 @@ mod tests {
         }
     }
 
+    /// A logistic fixture with real signal: the response flips against a
+    /// threshold on the probability, so the fit needs several iterations instead
+    /// of landing on the answer at the first step.
+    fn logistic_frame() -> DataFrame {
+        let mut x = Vec::with_capacity(60);
+        let mut y = Vec::with_capacity(60);
+        for i in 0..60_i32 {
+            let value = f64::from(i) * 0.1 - 3.0;
+            let probability = 1.0 / (1.0 + (-(0.8 * value - 0.3)).exp());
+            let draw = f64::from((i * 37 + 11) % 100) / 100.0;
+            x.push(value);
+            y.push(f64::from(u8::from(draw < probability)));
+        }
+        DataFrame::from_columns(vec![("y", Column::Numeric(y)), ("x", Column::Numeric(x))]).unwrap()
+    }
+
+    /// Inverse of a 2×2 matrix by the adjugate.
+    fn inverse2(m: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+        let determinant = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+        [
+            [m[1][1] / determinant, -m[0][1] / determinant],
+            [-m[1][0] / determinant, m[0][0] / determinant],
+        ]
+    }
+
+    /// `inv(X'WX)` of a two-column logistic design at `beta`, by hand.
+    fn binomial_covariance(
+        design: &nalgebra::DMatrix<f64>,
+        response: &[f64],
+        beta: &[f64],
+    ) -> [[f64; 2]; 2] {
+        let mut cross = [[0.0_f64; 2]; 2];
+        for (i, observed) in response.iter().enumerate() {
+            let eta = design[(i, 0)] * beta[0] + design[(i, 1)] * beta[1];
+            let weight = Family::Binomial.weights_and_working(*observed, eta).0;
+            let row = [design[(i, 0)], design[(i, 1)]];
+            for (j, xj) in row.iter().enumerate() {
+                for (k, xk) in row.iter().enumerate() {
+                    cross[j][k] += weight * xj * xk;
+                }
+            }
+        }
+        inverse2(cross)
+    }
+
+    /// Require `covariance` to equal `want` at the same coefficients.
+    fn assert_covariance(covariance: &nalgebra::DMatrix<f64>, want: [[f64; 2]; 2], label: &str) {
+        for (j, row) in want.iter().enumerate() {
+            for (k, expected) in row.iter().enumerate() {
+                let got = covariance[(j, k)];
+                assert!(
+                    (got - expected).abs() < 1e-11 * expected.abs().max(1.0),
+                    "{label} ({j}, {k}): {got} vs {expected}"
+                );
+            }
+        }
+    }
+
     #[test]
-    fn the_qr_fallback_reaches_the_same_fit() {
-        // The normal-equations path is guarded and falls back to `irls_qr`, so
-        // both solvers must land on the same coefficients and covariance. This
-        // exercises the fallback's success path, which no guard test reaches.
-        let x: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.25).collect();
-        let y: Vec<f64> = (0..40)
-            .map(|i| f64::from(u8::from((i * 7) % 3 != 0)))
-            .collect();
-        let df =
-            DataFrame::from_columns(vec![("y", Column::Numeric(y)), ("x", Column::Numeric(x))])
-                .unwrap();
+    fn the_qr_fallback_covariance_belongs_to_its_coefficients() {
+        // Two things at once. The normal-equations path is guarded and falls
+        // back to `irls_qr`, so the solvers must land on the same fit; and the
+        // fallback must factor `X'WX` at the coefficients it returns, not at the
+        // iterate its last step started from. The fixture needs several
+        // iterations so those two points are far enough apart to tell apart.
+        let df = logistic_frame();
         let parsed = crate::formula::parse("y ~ x").unwrap();
         let spec = crate::design::DesignSpec::fit(&df, &parsed).unwrap();
         let design = spec.apply(&df).unwrap();
@@ -868,6 +941,10 @@ mod tests {
             &spec.names,
         )
         .unwrap();
+        assert!(
+            fast_iterations >= 3,
+            "the fixture must need several steps, took {fast_iterations}"
+        );
         // `irls` takes the normal-equations path only when the cross-product is
         // positive definite and the score check passes. Assert both, so this
         // compares the two solvers rather than running QR twice.
@@ -886,26 +963,50 @@ mod tests {
             super::score_is_small(&rows, &response, Family::Binomial, &fast, n, p),
             "the fixture must pass the score guard, so `irls` uses the fast path"
         );
-        let (slow, slow_cov, slow_iterations) =
-            super::irls_qr(&design, &response, Family::Binomial, start, &spec.names).unwrap();
-        assert!(fast_iterations > 0 && slow_iterations > 0);
+        let (slow, slow_cov, slow_iterations) = super::irls_qr(
+            &design,
+            &response,
+            Family::Binomial,
+            start.clone(),
+            &spec.names,
+            super::TOLERANCE,
+        )
+        .unwrap();
+        assert!(slow_iterations >= 3);
         for (a, b) in fast.iter().zip(&slow) {
             assert!((a - b).abs() < 1e-10, "coefficients {a} vs {b}");
         }
         // `r_inv` is only defined up to a sign pattern (Householder QR may give
         // `R` a negative diagonal), so compare the covariance it produces.
-        let fast_covariance = &fast_cov * fast_cov.transpose();
-        let slow_covariance = &slow_cov * slow_cov.transpose();
-        for j in 0..fast_covariance.nrows() {
-            for k in 0..fast_covariance.ncols() {
-                let scale = fast_covariance[(j, k)].abs().max(1.0);
-                assert!(
-                    (fast_covariance[(j, k)] - slow_covariance[(j, k)]).abs() < 1e-10 * scale,
-                    "covariance ({j}, {k}): {} vs {}",
-                    fast_covariance[(j, k)],
-                    slow_covariance[(j, k)]
-                );
-            }
-        }
+        let direct = binomial_covariance(&design, &response, &slow);
+        assert_covariance(&(&slow_cov * slow_cov.transpose()), direct, "fallback");
+        assert_covariance(
+            &(&fast_cov * fast_cov.transpose()),
+            direct,
+            "normal equations",
+        );
+
+        // The regression guard for the final pass: stop the fallback while the
+        // step it is about to take is still large, and require its covariance to
+        // belong to the coefficients it returns. A fit that pairs the factor of
+        // the step's starting point with the step's result fails here by ~1e-2;
+        // at the converged tolerance the same defect is invisible, because
+        // quadratic convergence puts the accepted step at roundoff.
+        let (early, early_cov, early_iterations) = super::irls_qr(
+            &design,
+            &response,
+            Family::Binomial,
+            start,
+            &spec.names,
+            0.5,
+        )
+        .unwrap();
+        assert!(early_iterations >= 1);
+        let early_direct = binomial_covariance(&design, &response, &early);
+        assert_covariance(
+            &(&early_cov * early_cov.transpose()),
+            early_direct,
+            "fallback at a loose tolerance",
+        );
     }
 }

@@ -169,6 +169,11 @@ def main() -> int:
             if key not in committed or key not in fixture:
                 stale.append((key, committed.get(key), fixture.get(key), math.inf))
                 continue
+            # A NaN compares false against every threshold, so it has to be
+            # rejected before the subtraction, not after.
+            if not (math.isfinite(committed[key]) and math.isfinite(fixture[key])):
+                stale.append((key, committed[key], fixture[key], math.inf))
+                continue
             difference = abs(committed[key] - fixture[key]) / max(abs(committed[key]), 1e-12)
             worst = max(worst, difference)
             if difference > 1e-10:
