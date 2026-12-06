@@ -569,7 +569,9 @@ pub fn validate(pdf: &[u8]) -> bool {
     };
     let mut cursor = xref_at + header[..count_end].len() + "xref\n0 \n".len();
     for number in 0..count {
-        if cursor + 20 > pdf.len() {
+        // `text` is a lossy view of `pdf`, so invalid UTF-8 can make it longer
+        // than the bytes; bound the slice against the string being indexed.
+        if cursor + 20 > text.len() {
             return false;
         }
         let entry = &text[cursor..cursor + 18];
@@ -581,6 +583,12 @@ pub fn validate(pdf: &[u8]) -> bool {
             let Ok(offset) = entry[..10].parse::<usize>() else {
                 return false;
             };
+            // The offset comes from the file. A corrupt or hostile file can put
+            // it past the end, which used to panic this validator; it must just
+            // report an invalid document.
+            if offset >= pdf.len() {
+                return false;
+            }
             let expected = format!("{number} 0 obj");
             if !pdf[offset..].starts_with(expected.as_bytes()) {
                 return false;
@@ -617,6 +625,18 @@ mod tests {
     fn document_is_structurally_valid() {
         let pdf = render(&simple_scene());
         assert!(validate(&pdf), "pdf failed structural validation");
+    }
+
+    #[test]
+    fn validate_rejects_out_of_range_xref_offset() {
+        let mut pdf = render(&simple_scene());
+        let needle = b" 00000 n";
+        let entry = pdf
+            .windows(needle.len())
+            .position(|window| window == needle)
+            .expect("a rendered PDF has an object entry");
+        pdf[entry - 10..entry].copy_from_slice(b"9999999999");
+        assert!(!validate(&pdf), "a hostile offset must not validate");
     }
 
     #[test]

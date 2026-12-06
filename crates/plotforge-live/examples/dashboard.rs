@@ -70,8 +70,13 @@ fn build() -> Result<Document> {
         ("label".to_string(), Column::Text(label)),
     ])?;
 
+    // One bar per region, not one per day: aggregate before plotting, otherwise
+    // 90 rows produce 90 bars with the three labels repeated 30 times each.
+    let by_region = sales.group_sum("region", "orders")?;
+
     let mut doc = Document::new("Sales dashboard");
     doc.add_table("sales", sales);
+    doc.add_table("by_region", by_region);
     doc.slider("window", 7.0, DAYS as f64, 30.0)
         .label_mut()
         .insert_str(0, "Window (days): ");
@@ -131,7 +136,7 @@ fn build() -> Result<Document> {
             );
         }
         doc.add_plot(
-            PlotSpec::bar("sales", "region", "orders")
+            PlotSpec::bar("by_region", "region", "orders")
                 .title("Orders by region")
                 .xlabel("region")
                 .ylabel("orders"),

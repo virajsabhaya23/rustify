@@ -153,6 +153,8 @@ impl Axes {
     /// fig.axes(0).line(&[0.0, 1.0, 2.0], &[0.0, 1.0, 0.5]).width(2.0);
     /// assert!(fig.svg().contains("<path"));
     /// ```
+    /// If `x` and `y` differ in length, the shorter length wins: the excess
+    /// points are dropped rather than rejected.
     pub fn line(&mut self, x: &[f64], y: &[f64]) -> &mut Layer {
         let n = x.len().min(y.len());
         self.push(LayerKind::Line {
@@ -162,6 +164,8 @@ impl Axes {
     }
 
     /// Add a scatter layer.
+    /// If `x` and `y` differ in length, the shorter length wins: the excess
+    /// points are dropped rather than rejected.
     pub fn scatter(&mut self, x: &[f64], y: &[f64]) -> &mut Layer {
         let n = x.len().min(y.len());
         self.push(LayerKind::Scatter {

@@ -253,8 +253,11 @@ through `plotforge`, and returns the new SVGs. `bounds` is the effective data
 extent the SVG was drawn with; the client uses it so a second drag-zoom does not
 compute from stale limits. Pan/zoom uses
 `/api/update?xmin=&xmax=&ymin=&ymax=` merged into widget state under the reserved
-keys `_xmin/_xmax/_ymin/_ymax`. No WebSockets, no async runtime: a thread per
-connection, `Connection: close`, bounded request size (1 MiB), 5 s timeout.
+keys `_xmin/_xmax/_ymin/_ymax`. Unknown non-reserved widget keys are **ignored**
+(a newer client may send a widget an older server does not know); malformed
+values for known keys are rejected with 400. No WebSockets, no async runtime: a
+thread per connection, `Connection: close`, bounded request head (16 KiB) and
+body (1 MiB), 64 concurrent connections, 5 s read/write timeouts.
 
 ---
 
