@@ -90,15 +90,31 @@ pub(crate) fn serve(document: Document, addr: &str) -> Result<ServerHandle> {
                     }
                     let document = Arc::clone(&document);
                     let active_guard = Arc::clone(&active);
-                    thread::spawn(move || {
-                        let _ = handle(stream, &document);
-                        active_guard.fetch_sub(1, Ordering::SeqCst);
-                    });
+                    let active_failed = Arc::clone(&active);
+                    // A failed spawn (descriptor or thread limit) must not take
+                    // the accept loop down with it: the connection is dropped
+                    // and the next one is still served.
+                    if thread::Builder::new()
+                        .spawn(move || {
+                            let _ = handle(stream, &document);
+                            active_guard.fetch_sub(1, Ordering::SeqCst);
+                        })
+                        .is_err()
+                    {
+                        active_failed.fetch_sub(1, Ordering::SeqCst);
+                    }
                 }
                 Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(2));
                 }
-                Err(_) => break,
+                Err(_) => {
+                    // `accept` also fails transiently: ECONNABORTED when a peer
+                    // resets while its connection waits in the backlog, EMFILE
+                    // or EINTR under load. Treating any of those as fatal would
+                    // let one aborted client stop the whole dashboard, so back
+                    // off for one poll interval and keep accepting.
+                    thread::sleep(Duration::from_millis(2));
+                }
             }
         }
     });

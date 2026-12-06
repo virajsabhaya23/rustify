@@ -309,6 +309,20 @@ fn wrong_method_is_a_405() {
 }
 
 #[test]
+fn clients_that_vanish_do_not_stop_the_server() {
+    let server = document().serve("127.0.0.1:0").unwrap();
+    // Port scanners and health-check probes connect and leave without sending
+    // a request. Each one must end only its own connection thread, never the
+    // accept loop.
+    for _ in 0..8 {
+        drop(TcpStream::connect(server.addr).expect("connect"));
+    }
+    let (status, body) = get(server.addr, "/api/health");
+    assert_eq!(status, 200);
+    assert!(body.contains("\"status\":\"ok\""), "body: {body}");
+}
+
+#[test]
 fn shutdown_stops_accepting() {
     let server = document().serve("127.0.0.1:0").unwrap();
     let addr = server.addr;
