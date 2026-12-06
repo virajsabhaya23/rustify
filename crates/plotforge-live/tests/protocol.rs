@@ -110,6 +110,28 @@ fn call(addr: SocketAddr, request: &str) -> (u16, String) {
     (status, String::from_utf8_lossy(&body).into_owned())
 }
 
+/// Read the whole response until the server half-closes, without assuming a
+/// body: used for HEAD and for inspecting headers.
+fn raw(addr: SocketAddr, request: &str) -> String {
+    let mut stream = TcpStream::connect(addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).expect("write request");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read to EOF");
+    String::from_utf8(response).expect("utf-8 response")
+}
+
+fn content_length(head: &str) -> usize {
+    head.lines()
+        .find_map(|line| line.strip_prefix("Content-Length: "))
+        .expect("Content-Length present")
+        .trim()
+        .parse()
+        .expect("numeric Content-Length")
+}
+
 fn get(addr: SocketAddr, path: &str) -> (u16, String) {
     call(
         addr,
@@ -297,33 +319,72 @@ fn shutdown_stops_accepting() {
 }
 
 #[test]
-fn head_requests_are_rejected_cleanly() {
+fn head_mirrors_get_without_a_body() {
     let server = document().serve("127.0.0.1:0").unwrap();
-    let (status, _) = call(server.addr, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n");
-    assert_eq!(status, 405);
+    let (get_status, get_body) = get(server.addr, "/");
+    assert_eq!(get_status, 200);
+
+    let response = raw(server.addr, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .expect("head terminator present");
+    assert!(head.starts_with("HTTP/1.1 200"), "head: {head}");
+    assert_eq!(
+        content_length(head),
+        get_body.len(),
+        "HEAD advertises what GET sends"
+    );
+    assert!(
+        body.is_empty(),
+        "HEAD must not carry a body, got {} bytes",
+        body.len()
+    );
 }
 
 #[test]
 fn head_response_has_headers_but_no_body() {
     let server = document().serve("127.0.0.1:0").unwrap();
-    let mut stream = TcpStream::connect(server.addr).expect("connect");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
-        .unwrap();
-    stream
-        .write_all(b"HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n")
-        .expect("write request");
-    let mut response = Vec::new();
-    stream.read_to_end(&mut response).expect("read to EOF");
-    let text = String::from_utf8(response).expect("utf-8 response");
-    let (head, body) = text
+    let response = raw(
+        server.addr,
+        "HEAD /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    );
+    let (head, body) = response
         .split_once("\r\n\r\n")
         .expect("head terminator present");
-    assert!(head.starts_with("HTTP/1.1 405"), "head: {head}");
+    assert!(head.starts_with("HTTP/1.1 200"), "head: {head}");
     assert!(head.contains("Content-Length: "), "head: {head}");
     assert!(
         body.is_empty(),
         "HEAD must not carry a body, got {} bytes",
         body.len()
     );
+}
+
+#[test]
+fn head_on_a_post_route_is_405_with_allow() {
+    let server = document().serve("127.0.0.1:0").unwrap();
+    let response = raw(
+        server.addr,
+        "HEAD /api/update HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    );
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .expect("head terminator present");
+    assert!(head.starts_with("HTTP/1.1 405"), "head: {head}");
+    assert!(head.contains("Allow: POST"), "head: {head}");
+    assert!(body.is_empty(), "HEAD 405 must not carry a body");
+}
+
+#[test]
+fn post_to_a_get_route_lists_allowed_methods() {
+    let server = document().serve("127.0.0.1:0").unwrap();
+    let response = raw(
+        server.addr,
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+    );
+    let (head, _) = response
+        .split_once("\r\n\r\n")
+        .expect("head terminator present");
+    assert!(head.starts_with("HTTP/1.1 405"), "head: {head}");
+    assert!(head.contains("Allow: GET, HEAD"), "head: {head}");
 }

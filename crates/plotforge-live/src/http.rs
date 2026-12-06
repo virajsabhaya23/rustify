@@ -130,7 +130,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
             return write_response(
                 &mut stream,
                 &Response::text(431, "request header too large"),
-                true,
+                !head.starts_with(b"HEAD "),
             );
         }
     }
@@ -143,7 +143,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         return write_response(
             &mut stream,
             &Response::text(431, "request header too large"),
-            true,
+            !head.starts_with(b"HEAD "),
         );
     };
 
@@ -169,7 +169,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         return write_response(
             &mut stream,
             &Response::error(413, "request body too large"),
-            true,
+            method != "HEAD",
         );
     }
     while body.len() < content_length {
@@ -182,7 +182,7 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
             return write_response(
                 &mut stream,
                 &Response::error(413, "request body too large"),
-                true,
+                method != "HEAD",
             );
         }
     }
@@ -193,19 +193,22 @@ fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
         .map_or((target, ""), |(path, query)| (path, query));
 
     let response = match path {
-        "/" if method == "GET" => Response::html(document.to_html()),
-        "/api/health" if method == "GET" => {
+        "/" if method == "GET" || method == "HEAD" => Response::html(document.to_html()),
+        "/api/health" if method == "GET" || method == "HEAD" => {
             Response::json(json!({"status": "ok", "version": env!("CARGO_PKG_VERSION")}))
         }
-        "/api/state" if method == "GET" => match document.default_snapshot_json() {
-            Ok(body) => Response::json_body(body),
-            Err(error) => Response::error(500, &error.to_string()),
-        },
+        "/api/state" if method == "GET" || method == "HEAD" => {
+            match document.default_snapshot_json() {
+                Ok(body) => Response::json_body(body),
+                Err(error) => Response::error(500, &error.to_string()),
+            }
+        }
         "/api/update" if method == "POST" => match update(document, &body, query) {
             Ok(body) => Response::json_body(body),
             Err((status, message)) => Response::error(status, &message),
         },
-        "/" | "/api/health" | "/api/state" | "/api/update" => Response::method_not_allowed(),
+        "/" | "/api/health" | "/api/state" => Response::method_not_allowed("GET, HEAD"),
+        "/api/update" => Response::method_not_allowed("POST"),
         _ => Response::not_found(),
     };
     write_response(&mut stream, &response, method != "HEAD")
@@ -311,6 +314,7 @@ struct Response {
     status: u16,
     content_type: &'static str,
     body: Vec<u8>,
+    allow: Option<&'static str>,
 }
 
 impl Response {
@@ -319,6 +323,7 @@ impl Response {
             status: 200,
             content_type: "text/html; charset=utf-8",
             body: body.into_bytes(),
+            allow: None,
         }
     }
 
@@ -332,6 +337,7 @@ impl Response {
             status: 200,
             content_type: "application/json; charset=utf-8",
             body: body.into_bytes(),
+            allow: None,
         }
     }
 
@@ -340,6 +346,7 @@ impl Response {
             status,
             content_type: "application/json; charset=utf-8",
             body: json!({"error": message}).to_string().into_bytes(),
+            allow: None,
         }
     }
 
@@ -348,6 +355,7 @@ impl Response {
             status,
             content_type: "text/plain; charset=utf-8",
             body: message.as_bytes().to_vec(),
+            allow: None,
         }
     }
 
@@ -355,8 +363,12 @@ impl Response {
         Self::error(404, "not found")
     }
 
-    fn method_not_allowed() -> Self {
-        Self::error(405, "method not allowed")
+    /// RFC 9110 §15.5.6 requires a 405 to list the methods the resource does
+    /// support.
+    fn method_not_allowed(allow: &'static str) -> Self {
+        let mut response = Self::error(405, "method not allowed");
+        response.allow = Some(allow);
+        response
     }
 }
 
@@ -379,8 +391,12 @@ fn write_response(
     response: &Response,
     include_body: bool,
 ) -> std::io::Result<()> {
+    let allow = response
+        .allow
+        .map(|allow| format!("Allow: {allow}\r\n"))
+        .unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n{allow}\r\n",
         response.status,
         reason(response.status),
         response.content_type,

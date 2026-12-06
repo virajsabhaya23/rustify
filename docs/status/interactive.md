@@ -12,7 +12,7 @@ vanilla-JS client with drag-zoom, reset and tooltips; standalone HTML export;
 
 ## Verification
 
-39 unit + 15 protocol + 13 state + 2 doc tests = **69 passed**. Protocol tests
+Unit, protocol, state and doc tests, all passing. Protocol tests
 speak raw HTTP over `TcpStream` on an ephemeral port: `GET /` 200 (title,
 widgets, inline SVG), `/api/state` 200 JSON, `POST /api/update` 200 and changes
 output, malformed JSON 400, invalid widget 400, 2 MiB body 413, unknown route

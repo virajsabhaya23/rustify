@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **29.3k source lines** (33.8k with
-tests), **533 passing tests**, no `unsafe`, no Python, no
+tests), **535 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -64,15 +64,19 @@ verified, maintained, benchmarked replacements.**
 
 ## The crates
 
-| Crate | What it does | Src lines | Key idea |
+| Crate | What it does | Key idea |
 | --- | --- | ---: | --- |
-| [`plotforge`](crates/plotforge) | publication-oriented SVG + PDF figures | 7,134 | one `Scene`, two backends, byte-deterministic output |
-| [`mathtext`](crates/mathtext) | TeX-subset math layout in labels | 1,984 | real metrics + fractions/radicals/accents without LaTeX |
-| [`geoproj`](crates/geoproj) | 8 map projections with inverses | 945 | spherical formulas, tested round-trips, antimeridian clipping |
-| [`plotforge-live`](crates/plotforge-live) | Bokeh/Dash-style server dashboards | 2,755 | server renders SVG; browser only swaps markup |
-| [`numforge`](crates/numforge) | SciPy-shaped numerics | 5,252 | one `Result`, error estimates, 1e-12 target (1e-11 for distribution CDFs) |
-| [`statforge`](crates/statforge) | statsmodels-shaped inference | 4,897 | formula interface, HC0–HC3, diagnostics, ANOVA |
-| [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | 6,348 | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
+| [`plotforge`](crates/plotforge) | publication-oriented SVG + PDF figures | one `Scene`, two backends, byte-deterministic output |
+| [`mathtext`](crates/mathtext) | TeX-subset math layout in labels | real metrics + fractions/radicals/accents without LaTeX |
+| [`geoproj`](crates/geoproj) | 8 map projections with inverses | spherical formulas, tested round-trips, antimeridian clipping |
+| [`plotforge-live`](crates/plotforge-live) | Bokeh/Dash-style server dashboards | server renders SVG; browser only swaps markup |
+| [`numforge`](crates/numforge) | SciPy-shaped numerics | one `Result`, error estimates, 1e-12 target (1e-11 for distribution CDFs) |
+| [`statforge`](crates/statforge) | statsmodels-shaped inference | formula interface, HC0–HC3, diagnostics, ANOVA |
+| [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
+
+Per-crate line counts are deliberately not listed: they drifted within a single
+commit. The tree is about 29.3k lines of library source (33.8k including tests);
+`wc -l crates/*/src/**/*.rs` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
 `numforge`, `statforge` — plus the two reusable cores they build on, `mathtext`
@@ -145,7 +149,7 @@ them as the 0.2 correctness-and-performance debt.
 
 ## How it is verified
 
-* **533 tests**: unit, integration, property (`proptest`), doc tests.
+* **535 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG goldens (line+scatter with mathtext,
   grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
