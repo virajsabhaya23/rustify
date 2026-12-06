@@ -12,8 +12,9 @@ use plotforge::{Color, Figure, Theme};
 let x: Vec<f64> = (0..200).map(|i| f64::from(i) / 20.0).collect();
 let y: Vec<f64> = x.iter().map(|v| v.sin() * (-v / 6.0).exp()).collect();
 
-let mut fig = Figure::new(6.0, 3.6);
-fig.theme(Theme::paper()).title("Damped response $y = e^{-t/6}\\sin t$");
+let mut fig = Figure::new(6.0, 3.6)
+    .theme(Theme::paper())
+    .title("Damped response $y = e^{-t/6}\\sin t$");
 fig.axes(0)
     .line(&x, &y)
     .color(Color::hex("#0072B2"))
@@ -30,7 +31,8 @@ fig.save_pdf("figure.pdf")?;
 ```
 
 Both files are vector, both come from the same scene graph, and both are
-byte-identical across runs.
+byte-identical for a given figure: the renderer reads no clock, no RNG and no
+hash-map iteration order, and the golden tests assert exact string equality.
 
 ---
 
@@ -67,9 +69,9 @@ verified, maintained, benchmarked replacements.**
 | [`mathtext`](crates/mathtext) | TeX-subset math layout in labels | 2,254 | real metrics + fractions/radicals/accents without LaTeX |
 | [`geoproj`](crates/geoproj) | 8 map projections with inverses | 1,038 | spherical formulas, tested round-trips, antimeridian clipping |
 | [`plotforge-live`](crates/plotforge-live) | Bokeh/Dash-style server dashboards | 3,205 | server renders SVG; browser only swaps markup |
-| [`numforge`](crates/numforge) | SciPy-shaped numerics | 5,799 | one `Result`, error estimates, 1e-12 accuracy contract |
+| [`numforge`](crates/numforge) | SciPy-shaped numerics | 5,799 | one `Result`, error estimates, 1e-12 target (1e-11 for distribution CDFs) |
 | [`statforge`](crates/statforge) | statsmodels-shaped inference | 5,418 | formula interface, HC0–HC3, diagnostics, ANOVA |
-| [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | 7,349 | pipeline, CV, grid search (see scope note) |
+| [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | 7,349 | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 `crates/benchcmp` is the cross-language timing harness; it is not a library.
 
@@ -168,6 +170,8 @@ Honest list, also in each crate's docs:
   colour.
 * **Projections are spherical**, not PROJ/EPSG-exact.
 * **Dashboards are request/response**, not websockets; one document per process.
+  The server caps request heads at 16 KiB, bodies at 1 MiB, 64 concurrent
+  connections, and uses 5 s read/write timeouts.
 * **No sparse/SciPy-specialised** structures, no stiff ODE solvers.
 * **`learnforge`'s differentiation is thin** — `anofox-ml` already covers the
   glue. `ROADMAP.md` records the scope decision.
@@ -175,10 +179,17 @@ Honest list, also in each crate's docs:
 
 ## Python interop
 
-`bindings/python` is a PyO3 + maturin module exposing `plotforge.Figure`,
-`numforge.integrate/special/dist` and `statforge.ols`, so a Python codebase can
-move one hot path at a time. It is a separate workspace and not a member of the
-main one; see [`bindings/python/README.md`](bindings/python/README.md).
+`bindings/python` is a PyO3 + maturin module (`rustify`) exposing exactly:
+
+* `rustify.Figure` — `title/xlabel/ylabel`, `line/scatter/bar/hist`,
+  `legend/grid`, and `svg()`, `pdf()`, `save_svg()`, `save_pdf()`;
+* `rustify.erf(x)`, `rustify.ln_gamma(x)`, `rustify.normal_cdf(x, mu, sigma)`;
+* `rustify.ols_summary(csv, formula)` — a statsmodels-style report string.
+
+So a Python codebase can move one figure pipeline or one hot path at a time.
+It is a separate workspace and not a member of the main one; the abi3 wheel is
+verified by importing it and rendering SVG/PDF. See
+[`bindings/python/README.md`](bindings/python/README.md).
 
 ## Repository map
 

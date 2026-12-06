@@ -1,5 +1,10 @@
 /target
 **/*.rs.bk
+# The bindings are their own workspace, so their target dir is not covered by
+# the root `/target` rule.
+bindings/python/target/
+dist/
+*.whl
 .venv-bench/
 .bench-results/
 *.profraw
