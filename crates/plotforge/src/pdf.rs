@@ -551,41 +551,57 @@ fn write_document(scene: &Scene, content: &str, alphas: &[u8]) -> Vec<u8> {
 }
 
 /// Structural check used by the tests: every xref offset must point at its object.
+///
+/// This is a validity predicate, so it is **total**: any byte sequence returns
+/// `true` or `false` and never panics. It therefore works on `&[u8]` directly
+/// instead of building a lossy `String`; indexes and offsets come from the file
+/// and must never be used to slice a `str` at a potentially non-char boundary.
 #[must_use]
 pub fn validate(pdf: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(pdf);
-    if !text.starts_with("%PDF-1.4") || !text.ends_with("%%EOF\n") {
+    if !pdf.starts_with(b"%PDF-1.4") || !pdf.ends_with(b"%%EOF\n") {
         return false;
     }
-    let Some(xref_at) = text.rfind("xref\n0 ") else {
+    let Some(xref_at) = pdf
+        .windows(b"xref\n0 ".len())
+        .rposition(|w| w == b"xref\n0 ")
+    else {
         return false;
     };
-    let header = &text[xref_at + "xref\n0 ".len()..];
-    let Some(count_end) = header.find('\n') else {
+    let after = xref_at + b"xref\n0 ".len();
+    let Some(count_end) = pdf[after..].iter().position(|byte| *byte == b'\n') else {
         return false;
     };
-    let Ok(count) = header[..count_end].trim().parse::<usize>() else {
+    let Ok(count_text) = std::str::from_utf8(&pdf[after..after + count_end]) else {
         return false;
     };
-    let mut cursor = xref_at + header[..count_end].len() + "xref\n0 \n".len();
+    let Ok(count) = count_text.trim().parse::<usize>() else {
+        return false;
+    };
+    let mut cursor = after + count_end + 1;
     for number in 0..count {
-        // `text` is a lossy view of `pdf`, so invalid UTF-8 can make it longer
-        // than the bytes; bound the slice against the string being indexed.
-        if cursor + 20 > text.len() {
+        // A huge count is bounded by the file itself: the first missing entry
+        // ends the loop, so this cannot spin.
+        if cursor + 20 > pdf.len() {
             return false;
         }
-        let entry = &text[cursor..cursor + 18];
+        let entry = &pdf[cursor..cursor + 20];
         if number == 0 {
-            if !entry.starts_with("0000000000 65535 f") {
+            if !entry.starts_with(b"0000000000 65535 f ") {
                 return false;
             }
         } else {
-            let Ok(offset) = entry[..10].parse::<usize>() else {
+            let digits = &entry[..10];
+            if !digits.iter().all(u8::is_ascii_digit) {
+                return false;
+            }
+            let Ok(offset_text) = std::str::from_utf8(digits) else {
+                return false;
+            };
+            let Ok(offset) = offset_text.parse::<usize>() else {
                 return false;
             };
             // The offset comes from the file. A corrupt or hostile file can put
-            // it past the end, which used to panic this validator; it must just
-            // report an invalid document.
+            // it past the end; report an invalid document instead of panicking.
             if offset >= pdf.len() {
                 return false;
             }
@@ -637,6 +653,27 @@ mod tests {
             .expect("a rendered PDF has an object entry");
         pdf[entry - 10..entry].copy_from_slice(b"9999999999");
         assert!(!validate(&pdf), "a hostile offset must not validate");
+    }
+
+    #[test]
+    fn validate_tolerates_non_ascii_in_an_xref_entry() {
+        let mut pdf = render(&simple_scene());
+        let needle = b" 00000 n";
+        let entry = pdf
+            .windows(needle.len())
+            .position(|window| window == needle)
+            .expect("a rendered PDF has an object entry");
+        // A multi-byte character used to panic the string-based validator at a
+        // non-char boundary. A validity predicate must return false instead.
+        pdf[entry - 10] = 0xC3;
+        pdf[entry - 9] = 0xA9;
+        assert!(!validate(&pdf));
+    }
+
+    #[test]
+    fn validate_rejects_an_absurd_xref_count_without_hanging() {
+        let pdf = b"%PDF-1.4\nxref\n0 999999999\n%%EOF\n";
+        assert!(!validate(pdf));
     }
 
     #[test]
