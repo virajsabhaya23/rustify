@@ -267,6 +267,33 @@ impl Table {
         Ok(seen)
     }
 
+    /// Sum a numeric column per distinct value of a text column.
+    ///
+    /// Groups appear in first-appearance order, so a bar chart keeps a stable
+    /// axis instead of inheriting a hash map's order.
+    ///
+    /// # Errors
+    ///
+    /// Fails when either column is missing or has the wrong type.
+    pub fn group_sum(&self, by: &str, value: &str) -> Result<Self> {
+        let labels = self.text(by)?;
+        let values = self.float(value)?;
+        let mut groups: Vec<String> = Vec::new();
+        let mut sums: Vec<f64> = Vec::new();
+        for (label, sample) in labels.iter().zip(values) {
+            if let Some(index) = groups.iter().position(|group| group == label) {
+                sums[index] += sample;
+            } else {
+                groups.push(label.clone());
+                sums.push(*sample);
+            }
+        }
+        Self::from_columns(vec![
+            (by.to_string(), Column::Text(groups)),
+            (value.to_string(), Column::Float(sums)),
+        ])
+    }
+
     /// Minimum and maximum of a numeric column, ignoring NaN.
     ///
     /// # Errors
@@ -375,5 +402,26 @@ mod tests {
         let table = sample();
         assert!(matches!(table.float("g"), Err(Error::ColumnType { .. })));
         assert!(matches!(table.text("x"), Err(Error::ColumnType { .. })));
+    }
+
+    #[test]
+    fn group_sum_aggregates_in_first_seen_order() {
+        let table = Table::new()
+            .with_text("g", vec!["b".into(), "a".into(), "b".into()])
+            .unwrap()
+            .with_float("x", vec![1.0, 2.0, 3.0])
+            .unwrap();
+        let grouped = table.group_sum("g", "x").unwrap();
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(
+            grouped.text("g").unwrap(),
+            &["b".to_string(), "a".to_string()]
+        );
+        assert_eq!(grouped.float("x").unwrap(), &[4.0, 2.0]);
+    }
+
+    #[test]
+    fn group_sum_on_missing_column_errors() {
+        assert!(sample().group_sum("nope", "x").is_err());
     }
 }

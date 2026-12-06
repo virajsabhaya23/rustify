@@ -3,7 +3,7 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Seven crates, 32.7k lines, **527 passing tests**, no `unsafe`, no Python, no
+Seven crates, 32.7k lines, **530 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -137,7 +137,7 @@ them as the 0.2 correctness-and-performance debt.
 
 ## How it is verified
 
-* **527 tests**: unit, integration, property (`proptest`), doc tests.
+* **530 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG goldens (line+scatter with mathtext,
   grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
