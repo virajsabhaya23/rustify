@@ -81,10 +81,6 @@ jobs:
 
   python-bindings:
     name: PyO3 bindings build
-    # The bindings were once landed after the crates they depend on; the job
-    # failed on every intermediate commit. Gate on the last crate they need so
-    # the workflow stays honest if the tree is ever split again.
-    if: hashFiles('crates/statforge/Cargo.toml') != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
