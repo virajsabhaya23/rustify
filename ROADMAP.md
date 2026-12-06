@@ -22,17 +22,15 @@ API stabilises.
 These are the honest losses from `docs/benchmarks.md` and the limitations the
 crate docs list. Each is a measured problem, not a wish list.
 
-1. **`numforge::interp::CubicSpline::eval_many`** — a vectorised evaluation path.
-   Currently 0.60× SciPy on 10k points because of a `Result` per point in a loop.
-2. **`statforge` HC3** — 0.60× statsmodels. Replace the dense sandwich rebuild
+1. **`statforge` HC3** — 0.60× statsmodels. Replace the dense sandwich rebuild
    with rank-1 accumulation and, optionally, a `blas` feature.
-3. **`statforge` IRLS** — 0.71× statsmodels on binomial GLM. Reuse the QR
+2. **`statforge` IRLS** — 0.71× statsmodels on binomial GLM. Reuse the QR
    factorisation across iterations instead of refactoring each time.
-4. **`plotforge` SVG throughput** — 0.86× matplotlib on a 100k-point line.
+3. **`plotforge` SVG throughput** — 0.86× matplotlib on a 100k-point line.
    Profile number formatting and `PathOp` allocation; keep byte determinism.
-5. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
+4. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
    (21.7 ms). Batch into a single path with per-point offsets and keep tooltips.
-6. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
+5. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
    beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
    in `docs/design/statforge.md`.
 

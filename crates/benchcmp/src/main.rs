@@ -165,12 +165,10 @@ fn main() {
 
     let spline = numforge::interp::CubicSpline::natural(&sx, &sy).unwrap();
     let qs: Vec<f64> = (0..10_000usize).map(|i| i as f64 / 10_000.0).collect();
+    // One operation is one vector call, mirroring `spline(qs)` in SciPy.
     let spline_eval_ns = time(50, 3, || {
-        let mut acc = 0.0;
-        for q in black_box(&qs) {
-            acc += spline.eval(*q).unwrap();
-        }
-        black_box(acc);
+        let values = spline.eval_many(black_box(&qs)).unwrap();
+        black_box(values);
     });
     results.push(Measurement {
         name: "numforge.spline_eval_10k",

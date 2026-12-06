@@ -104,6 +104,7 @@ fn bench_interp(c: &mut Criterion) {
         b.iter(|| CubicSpline::not_a_knot(black_box(&xs), black_box(&ys)).unwrap());
     });
     let spline = CubicSpline::not_a_knot(&xs, &ys).unwrap();
+    // The per-point API, kept for comparison with the vectorised path below.
     c.bench_function("interp/cubic_spline_eval_10k", |b| {
         b.iter(|| {
             let mut acc = 0.0;
@@ -112,6 +113,9 @@ fn bench_interp(c: &mut Criterion) {
             }
             acc
         });
+    });
+    c.bench_function("interp/cubic_spline_eval_many_10k", |b| {
+        b.iter(|| spline.eval_many(black_box(&queries)).unwrap());
     });
 }
 
