@@ -17,8 +17,8 @@ and seeded sampling).
 
 ## Verification
 
-120 tests: 68 unit, 3 fixture files (109 mpmath rows at 40 digits), 13 proptest
-properties, 36 doctests. Pedantic clippy clean, fmt clean.
+Unit, fixture (109 mpmath rows at 40 digits), proptest and doc tests, 0
+failures. Pedantic clippy clean, fmt clean.
 
 Measured worst scaled error vs mpmath: erf/erfc 1.1e-16, ln_gamma 1.8e-15,
 gamma 3.4e-15, digamma 5.6e-16, betainc 9.4e-16, gammainc 2.2e-16, zeta 9.1e-16,
@@ -29,9 +29,13 @@ CDFs ≤1e-15.
 
 ln_gamma 7.3 ns/call, gamma 9.6 ns, erf 11.5 ns, betainc 94 ns, bessel_j0 10.6 ns,
 normal_cdf 39 ns, quadrature 664 ns, spline build 1k 8.0 µs, spline eval 8.5 ns
-per point, solve_ivp 19.5 µs, Brent 95 ns, BFGS Rosenbrock 12.4 µs.
+per point through `eval`, 2.1 ns per point through the vectorised `eval_many`
+(measured back to back: 87.5 µs vs 22.6 µs for 10k points), solve_ivp 19.5 µs,
+Brent 95 ns, BFGS Rosenbrock 12.4 µs.
 
 Against SciPy 1.18.1 on this machine: quadrature 22× faster, spline build 9.7×,
+spline evaluation 2.5× (vector-to-vector; the per-point loop used to make this a
+0.60× loss),
 Brent 48×, `gammaln` 15× faster than a Python loop but only on par with
 vectorised NumPy (8.7 ns/element) — stated plainly in `docs/benchmarks.md`.
 

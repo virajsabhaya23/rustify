@@ -4,11 +4,16 @@ All numbers below were produced on **this machine** on **2026-12-06** by the two
 scripts committed in this repository. Nothing in this file is projected,
 extrapolated or copied from a blog post.
 
-Provenance: measured at commit `1727d34`, the PR that added `benchcmp`. Later
-commits touch documentation, tests, the PDF validator and the live server's close
-path; none is expected to move these numbers, but no timed kernel has been
-re-measured since. Re-run both commands to refresh the table — do not edit a
-number without re-running them.
+Provenance: every row except the two spline-evaluation rows was measured at
+commit `1727d34`, the PR that added `benchcmp`. Those two rows changed with
+`CubicSpline::eval_many`: the vector row's Rust number is a `benchcmp` run from
+2026-12-06 and its SciPy number comes from `scripts/python_baseline.py` run the
+same day; the per-point row is the paired criterion measurement described under
+"Spline evaluation, before and after" (87.5 µs vs 22.6 µs, same run, so their
+ratio does not depend on machine load). That session ran with the editor and
+browser active (load average 3–10 on 15 cores), so absolute times for the two
+short kernels are upper bounds. No other row has been re-measured. Re-run both
+commands to refresh the table — do not edit a number without re-running them.
 
 | Side | Command |
 | --- | --- |
@@ -32,7 +37,8 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | 10k-point scatter → SVG | 21.66 ms | 55.51 ms | **2.56×** | Rust wins |
 | Adaptive quadrature, Gaussian on [0, ∞) | 0.64 µs | 7.76 µs | **12.1×** | Rust wins |
 | Cubic spline build, 1k knots | 7.75 µs | 49.7 µs | **6.4×** | Rust wins |
-| Cubic spline evaluate, 10k points | 85.3 µs | 50.8 µs | **0.60×** | SciPy wins |
+| Cubic spline evaluate, 10k points (vector `eval_many`) | 20.7 µs | 52.4 µs | **2.5×** | Rust wins |
+| Cubic spline evaluate, 10k points (per-point `eval` loop) | 87.5 µs | — | — | 3.9× slower than `eval_many` |
 | `ln_gamma`, 1M scalar calls | 4.3 ns/call | 62.6 ns/call | **14.6×** | Rust wins |
 | `ln_gamma`, 1M vectorised | *not measured* | 4.25 ms total | — | SciPy's vectorised path is 4.3 ns/element — **parity with NumPy** |
 | RK45 `solve_ivp`, decay to t=10 | 3.97 µs | 600.8 µs | **151×** | Rust wins (see caveat) |
@@ -46,9 +52,10 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 ## What the table actually says
 
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
-construction (6.4×), scalar special functions (14.6×), ranking-based AUC (6×),
-standardisation (1.8×) and single-threaded random forests (2×) are all cases
-where the Python side pays per-call overhead that a compiled loop does not.
+construction (6.4×), vectorised spline evaluation (2.5×), scalar special
+functions (14.6×), ranking-based AUC (6×), standardisation (1.8×) and
+single-threaded random forests (2×) are all cases where the Python side pays
+per-call overhead that a compiled loop does not.
 
 **Parity where the Python side is already C.** A 100k-point line to SVG is
 0.86× — 14% slower than matplotlib. That is the honest number: matplotlib's
@@ -56,11 +63,19 @@ Agg/SVG path is C++ and highly tuned, and our renderer formats every coordinate
 through a deterministic 3-decimal formatter. Publication *quality* is the
 differentiator here, not throughput. PDF is at parity (0.97×).
 
+**Spline evaluation, before and after.** The 0.1 table measured a **0.60×**
+loss here, and the cause was the comparison itself: SciPy evaluated 10k points
+in one vectorised call while the Rust harness called `eval` 10,000 times, paying
+a `Result` and a binary search per point. `CubicSpline::eval_many` now validates
+the queries once and walks non-decreasing runs with a forward cursor; the same
+criterion run measures **87.5 µs** for the per-point loop and **22.6 µs** for
+the vector path, a **3.9×** improvement; the `benchcmp` harness, which measures
+the whole workload the same way as the SciPy script, reports **20.7 µs** and
+**2.5×** against SciPy's 52.4 µs. The per-point `eval` is still there for single calls — it is not
+the fast path, and the table says so.
+
 **Losses we are not hiding.**
 
-* **Spline evaluation (0.60×).** SciPy evaluates 10k points in one vectorised C
-  call; we call `eval` in a Rust loop with a `Result` per point. Fix: an
-  `eval_many` fast path on `CubicSpline` (roadmap).
 * **HC3 robust SE (0.60×).** statsmodels computes the sandwich product with
   BLAS-backed `X' diag(e²) X`; we rebuild the same product with `nalgebra`
   without blocking. Fix: rank-1 accumulation or a BLAS feature (roadmap).

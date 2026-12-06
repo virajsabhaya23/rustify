@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **29.3k source lines** (33.8k with
-tests), **535 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **29.8k source lines** (34.0k with
+tests), **537 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -65,7 +65,7 @@ verified, maintained, benchmarked replacements.**
 ## The crates
 
 | Crate | What it does | Key idea |
-| --- | --- | ---: | --- |
+| --- | --- | --- |
 | [`plotforge`](crates/plotforge) | publication-oriented SVG + PDF figures | one `Scene`, two backends, byte-deterministic output |
 | [`mathtext`](crates/mathtext) | TeX-subset math layout in labels | real metrics + fractions/radicals/accents without LaTeX |
 | [`geoproj`](crates/geoproj) | 8 map projections with inverses | spherical formulas, tested round-trips, antimeridian clipping |
@@ -75,7 +75,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is about 29.3k lines of library source (33.8k including tests);
+commit. The tree is about 29.8k lines of library source (34.0k including tests);
 `wc -l crates/*/src/**/*.rs` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -127,7 +127,7 @@ assert!((r.value - std::f64::consts::FRAC_PI_4.sqrt()).abs() < 1e-9);
 ## Measured performance
 
 Full methodology and the losses in [`docs/benchmarks.md`](docs/benchmarks.md).
-Same machine, 2026-12-06, best mean of 3 samples.
+Same machine, 2026-12-06, best of repeated samples.
 
 | Workload | Rust | Python | Ratio |
 | --- | ---: | ---: | ---: |
@@ -136,7 +136,7 @@ Same machine, 2026-12-06, best mean of 3 samples.
 | 100k line → PDF | 16.5 ms | 16.0 ms | 0.97× (parity) |
 | Adaptive quadrature | 0.64 µs | 7.76 µs | **12.1× faster** |
 | Cubic spline build (1k) | 7.8 µs | 49.7 µs | **6.4× faster** |
-| Cubic spline eval (10k) | 85.3 µs | 50.8 µs | **0.60× (slower)** |
+| Cubic spline eval (10k, vector) | 20.7 µs | 52.4 µs | **2.5× faster** |
 | `ln_gamma` (scalar) | 4.3 ns | 62.6 ns | **14.6× faster** |
 | OLS 100k × 10 | 16.6 ms | 17.3 ms | 1.04× |
 | OLS + HC3 | 9.3 ms | 5.5 ms | **0.60× (slower)** |
@@ -144,12 +144,12 @@ Same machine, 2026-12-06, best mean of 3 samples.
 | StandardScaler 100k × 20 | 4.3 ms | 7.8 ms | **1.80× faster** |
 | ROC AUC, 1M scores | 20.3 ms | 121.0 ms | **5.96× faster** |
 
-We publish the four losses as prominently as the eight wins; the roadmap lists
-them as the 0.2 correctness-and-performance debt.
+We publish the three remaining losses as prominently as the nine wins; the
+roadmap lists them as the 0.2 correctness-and-performance debt.
 
 ## How it is verified
 
-* **535 tests**: unit, integration, property (`proptest`), doc tests.
+* **537 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG goldens (line+scatter with mathtext,
   grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.

@@ -355,13 +355,71 @@ impl CubicSpline {
     ///
     /// [`Error::Domain`] outside the sample range.
     pub fn eval(&self, q: f64) -> Result<f64> {
-        let i = self.index(q)?;
+        Ok(self.value(self.index(q)?, q))
+    }
+
+    /// Evaluate the spline at many points in one pass.
+    ///
+    /// This is the path to use for plotting, resampling or any vector of
+    /// queries: every query is validated up front, then the values are computed
+    /// without a `Result` per point. Non-decreasing queries are walked with a
+    /// forward cursor, so the usual case (a sorted grid) costs one interval
+    /// lookup per point rather than a binary search.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NonFinite`] if any query is `NaN`, or [`Error::Domain`] if any
+    /// lies outside `[x[0], x[n-1]]`. Nothing is written to the output in that
+    /// case; the whole call fails before any evaluation.
+    pub fn eval_many(&self, qs: &[f64]) -> Result<Vec<f64>> {
+        let first = self.x[0];
+        let last = self.x[self.x.len() - 1];
+        for &q in qs {
+            if q.is_nan() {
+                return Err(Error::NonFinite { what: "q" });
+            }
+            if q < first || q > last {
+                return Err(Error::Domain {
+                    what: "q (outside the sample range)",
+                    value: q,
+                });
+            }
+        }
+        let mut out = Vec::with_capacity(qs.len());
+        let n = self.x.len();
+        if qs.windows(2).all(|w| w[0] <= w[1]) {
+            let mut i = 0usize;
+            for &q in qs {
+                // Same interval as `locate`, advanced one step at a time.
+                while i + 2 < n && self.x[i + 1] <= q {
+                    i += 1;
+                }
+                let h = self.x[i + 1] - self.x[i];
+                let a = (self.x[i + 1] - q) / h;
+                let b = (q - self.x[i]) / h;
+                out.push(
+                    a * self.y[i]
+                        + b * self.y[i + 1]
+                        + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h
+                            / 6.0,
+                );
+            }
+        } else {
+            for &q in qs {
+                out.push(self.value(locate(&self.x, q), q));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Value on interval `i`, assuming `q` lies in `[x[i], x[i + 1]]`.
+    fn value(&self, i: usize, q: f64) -> f64 {
         let h = self.x[i + 1] - self.x[i];
         let a = (self.x[i + 1] - q) / h;
         let b = (q - self.x[i]) / h;
-        Ok(a * self.y[i]
+        a * self.y[i]
             + b * self.y[i + 1]
-            + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0)
+            + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0
     }
 
     /// First derivative at `q`.
@@ -617,6 +675,50 @@ mod tests {
             assert!((0.0..=2.0).contains(&v), "overshoot at {q}: {v}");
             prev = v;
             q += 0.01;
+        }
+    }
+
+    #[test]
+    fn eval_many_matches_eval() {
+        let x: Vec<f64> = (0..100).map(|i| f64::from(i) * 0.1).collect();
+        let y: Vec<f64> = x.iter().map(|v| v.sin()).collect();
+        let s = CubicSpline::not_a_knot(&x, &y).unwrap();
+        let sorted: Vec<f64> = (0..500).map(|i| f64::from(i) * 0.0198).collect();
+        let direct: Vec<f64> = sorted.iter().map(|&q| s.eval(q).unwrap()).collect();
+        assert_eq!(s.eval_many(&sorted).unwrap(), direct, "sorted path");
+
+        // Reversed order exercises the binary-search path; results must be bit-
+        // identical, not merely close.
+        let mut backwards = sorted.clone();
+        backwards.reverse();
+        let head = s.eval_many(&backwards).unwrap();
+        let mut expected = direct.clone();
+        expected.reverse();
+        assert_eq!(head, expected, "unsorted path");
+
+        // Boundaries and duplicates are in range.
+        let edges = [0.0, 0.0, 9.9, 9.9, 5.0];
+        let got = s.eval_many(&edges).unwrap();
+        for (i, &q) in edges.iter().enumerate() {
+            assert_eq!(got[i], s.eval(q).unwrap());
+        }
+
+        assert_eq!(s.eval_many(&[]).unwrap(), Vec::<f64>::new());
+    }
+
+    #[test]
+    fn eval_many_rejects_bad_queries() {
+        let x = [0.0, 1.0, 2.0, 3.0];
+        let y = [0.0, 1.0, 4.0, 9.0];
+        let s = CubicSpline::not_a_knot(&x, &y).unwrap();
+        // A single bad query anywhere fails the whole call.
+        assert!(s.eval_many(&[0.5, 1.5, 3.1]).is_err());
+        assert!(s.eval_many(&[-0.1, 0.5]).is_err());
+        assert!(s.eval_many(&[0.5, f64::NAN]).is_err());
+        // The error names the query that failed, not the first one.
+        match s.eval_many(&[0.5, 7.0]) {
+            Err(Error::Domain { value, .. }) => assert_eq!(value, 7.0),
+            other => panic!("expected Domain, got {other:?}"),
         }
     }
 
