@@ -92,7 +92,7 @@ filesystem. Compiles to `wasm32-unknown-unknown`.
 | Benchmark | Baseline | Target |
 | --- | --- | --- |
 | OLS fit, 1e6 rows × 12 params | statsmodels `OLS` | ≥ 8× faster |
-| OLS with HC3 robust SE, 1e5 × 11 columns (10 predictors + intercept) | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.41×; see `docs/benchmarks.md`) |
+| OLS with HC3 robust SE, 1e5 × 11 columns (10 predictors + intercept) | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.35×; see `docs/benchmarks.md`) |
 | Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster |
 | Formula → design matrix, 20 terms | patsy `dmatrices` | ≥ 3× faster |
 
@@ -104,8 +104,8 @@ numbers by `crates/statforge/benches/regression.rs`. Recorded in
 
 * **Known-answer tests**: closed-form OLS on small matrices (hand-computed
   coefficients and SEs), R² identity, `X'X β = X'y` residual orthogonality.
-* **statsmodels parity fixtures** (`tests/golden/statsmodels_*.json`): OLS,
-  HC3, logit, Poisson, ANOVA F — `1e-10` tolerance.
+* **statsmodels parity fixtures**: HC0–HC3 inline in `tests/regression.rs`,
+  `1e-12` (p = 2 and p = 4 designs); logit, Poisson and ANOVA F still pending.
 * **Property tests**: adding a column never changes existing coefficients when
   the column is orthogonal to the rest; HC0 ≥ classical SE in the presence of
   heteroskedasticity for the constructed case; `p` in `[0,1]`; `df_resid`

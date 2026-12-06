@@ -16,7 +16,7 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-82 tests: 68 unit + 13 integration + 1 doc, all passing. Pedantic clippy, fmt
+85 tests: 68 unit + 16 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9.
@@ -48,7 +48,9 @@ and will delegate to `numforge::dist` in 0.2.
 
 ## Outstanding
 
-statsmodels parity fixtures were not produced in this environment (statsmodels
-was installed only after the crate landed). The exact-arithmetic reference is a
-stronger check of the algebra but does not prove numeric identity with
-statsmodels; the fixture pass is the first 0.2 task.
+HC0–HC3 standard errors are now pinned to statsmodels 0.15.0 values inline in
+`crates/statforge/tests/regression.rs` (p = 2 and p = 4 designs, 1e-12), plus
+an intercept-only case and a finite-output case for an exactly fitted point.
+Logit, Poisson and ANOVA F parity fixtures are still pending; the
+exact-arithmetic reference checks the algebra independently but does not prove
+numeric identity with statsmodels.

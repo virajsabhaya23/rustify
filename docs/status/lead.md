@@ -33,7 +33,7 @@ Updated 2026-12-06.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **541 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **542 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
@@ -44,7 +44,7 @@ committed for mathtext and six plotforge figures.
   called `eval` per point — and `CubicSpline::eval_many` now measures 1.9×
   faster than SciPy, 4.6× faster than the per-point loop. HC3 built a dense
   `p × p` matrix per observation; rank-one accumulation took it from 8.9 ms to
-  3.3 ms, turning 0.51× into 1.41× against statsmodels, pinned by a new
+  3.3 ms, turning 0.51× into 1.35× against statsmodels, pinned by a new
   reference test.
 * `learnforge` differentiation is thin per the gap analysis. Decision requested
   from the user; options are in `ROADMAP.md`.
