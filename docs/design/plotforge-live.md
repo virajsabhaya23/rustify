@@ -43,7 +43,10 @@ doc.save_html("dashboard.html")?;           // standalone, no external URLs
 * **HTTP** is hand-written HTTP/1.1 on `std::net::TcpListener`: thread per
   connection, `Connection: close`, 1 MiB body cap, 5 s timeout. No tokio, no
   hyper. The surface is four routes; a full server framework would be more code
-  than the feature.
+  than the feature. Transient `accept` failures (a peer that resets while its
+  connection waits in the backlog, descriptor pressure) are retried after a 2 ms
+  back-off instead of ending the loop, and a connection thread that cannot be
+  spawned drops only that connection.
 * **Client** is ~200 lines of vanilla JS embedded as a `const &str`: render
   widgets, POST state, swap `innerHTML`, drag-to-zoom, double-click reset, hover
   tooltips from `data-tip` attributes injected into the SVG.

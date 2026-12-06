@@ -19,12 +19,17 @@ Updated 2026-12-06.
 * `numforge::interp::CubicSpline::eval_many`: one validating pass, then a
   forward-cursor (sorted) or binary-search (unsorted) evaluation loop, measured
   at 87.5 µs → 22.6 µs for 10k points against the per-point API.
+* `plotforge-live` no longer stops serving when `accept` fails transiently
+  (ECONNABORTED from a reset client, EMFILE, EINTR), and a connection thread
+  that cannot spawn drops only that connection. Found by a flaky full-workspace
+  run under load: one aborted client killed the listener, and every later
+  request was reset.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **537 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **538 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
