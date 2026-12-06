@@ -48,11 +48,11 @@
 //! ([`RandomForestClassifier`], [`KMeans`], shuffled folds) takes a seed and
 //! defaults to a fixed one.
 
+// See docs/lints.md for the rationale behind each exception.
 #![allow(
-    clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::many_single_char_names
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
 )]
 
 // Numeric code legitimately converts between `usize` counts and `f64`; the

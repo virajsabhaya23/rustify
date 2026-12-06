@@ -47,27 +47,18 @@
 //! that exhaust their budget report [`Error::NotConverged`] rather than
 //! returning a silently wrong number. No public function panics on user data.
 
+// See docs/lints.md for the rationale behind each exception.
 #![allow(
-    clippy::cast_precision_loss,
+    clippy::cast_lossless,
     clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
     clippy::cast_sign_loss,
-    clippy::many_single_char_names,
-    clippy::similar_names,
-    // Published coefficient tables (QUADPACK, Dormand–Prince, DLMF) are
-    // transcribed verbatim from their sources; digit grouping would obscure them.
-    clippy::unreadable_literal,
-    clippy::excessive_precision,
-    // Numeric kernels are naturally long; splitting them hurts auditability.
-    clippy::too_many_lines,
-    clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
-    // Exact comparisons against sentinel values (0, 1, ±inf) and
-    // `0.5 * (a + b)` midpoints of bounded quantities are deliberate in numeric
-    // kernels; rewriting them as epsilon comparisons would hide the intent.
     clippy::float_cmp,
     clippy::manual_midpoint,
-    // Integer→f64 conversions are the idiom in coefficient recurrences.
-    clippy::cast_lossless
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::too_many_lines,
+    clippy::unreadable_literal
 )]
 
 pub mod dist;

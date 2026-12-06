@@ -1359,7 +1359,6 @@ fn draw_layer(
                 BarKind::Stacked => (0.8, 0),
             };
             let mut stack = vec![0.0_f64; labels.len()];
-            let base_y = prepared.y.forward(0.0).unwrap_or(prepared.panel.bottom());
             for (index, value) in values.iter().enumerate() {
                 if !value.is_finite() {
                     continue;
@@ -1398,7 +1397,6 @@ fn draw_layer(
                     stroke: None,
                 });
             }
-            let _ = base_y;
         }
         LayerKind::Hist { values, bins } => {
             let hist = stats::histogram(values, *bins);
