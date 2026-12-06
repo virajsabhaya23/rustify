@@ -45,8 +45,11 @@ doc.save_html("dashboard.html")?;           // standalone, no external URLs
   hyper. The surface is four routes; a full server framework would be more code
   than the feature. Transient `accept` failures (a peer that resets while its
   connection waits in the backlog, descriptor pressure) are retried after a 2 ms
-  back-off instead of ending the loop, and a connection thread that cannot be
-  spawned drops only that connection.
+  back-off instead of ending the loop,   and a connection thread that cannot be
+  spawned drops only that connection. The listener is non-blocking so the accept
+  loop can poll its stop flag, but each accepted socket is explicitly set back
+  to blocking: on macOS it inherits the listener's non-blocking flag, which
+  would make a handler drop a client that has not sent its request yet.
 * **Client** is ~200 lines of vanilla JS embedded as a `const &str`: render
   widgets, POST state, swap `innerHTML`, drag-to-zoom, double-click reset, hover
   tooltips from `data-tip` attributes injected into the SVG.

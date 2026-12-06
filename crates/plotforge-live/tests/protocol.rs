@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::thread;
 use std::time::Duration;
 
 use plotforge_live::{Column, Document, PlotSpec, Table};
@@ -308,18 +309,57 @@ fn wrong_method_is_a_405() {
     assert_eq!(post(server.addr, "/api/state", "{}").0, 405);
 }
 
+/// Connect with `SO_LINGER(0)` so closing sends RST instead of FIN.
+fn reset_connection(addr: SocketAddr) {
+    let socket =
+        socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).expect("socket");
+    socket
+        .set_linger(Some(Duration::ZERO))
+        .expect("set SO_LINGER(0)");
+    socket.connect(&addr.into()).expect("connect");
+    drop(socket);
+}
+
 #[test]
-fn clients_that_vanish_do_not_stop_the_server() {
+fn aborted_connections_do_not_stop_the_server() {
     let server = document().serve("127.0.0.1:0").unwrap();
-    // Port scanners and health-check probes connect and leave without sending
-    // a request. Each one must end only its own connection thread, never the
-    // accept loop.
-    for _ in 0..8 {
-        drop(TcpStream::connect(server.addr).expect("connect"));
+    // Port scanners and probes that reset instead of closing leave aborted
+    // connections in the backlog; `accept` can report ECONNABORTED for one of
+    // them. That is transient, and it must not end the accept loop, so the
+    // health check below has to succeed.
+    for _ in 0..64 {
+        reset_connection(server.addr);
     }
+    thread::sleep(Duration::from_millis(25));
     let (status, body) = get(server.addr, "/api/health");
-    assert_eq!(status, 200);
+    assert_eq!(status, 200, "server stopped after aborted connections");
     assert!(body.contains("\"status\":\"ok\""), "body: {body}");
+}
+
+#[test]
+fn a_client_that_connects_before_sending_is_served() {
+    let server = document().serve("127.0.0.1:0").unwrap();
+    let mut stream = TcpStream::connect(server.addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    // The server accepts and calls read before the request exists. If the
+    // accepted socket inherited the listener's non-blocking flag, that read
+    // returns WouldBlock and the handler drops the connection - a reset the
+    // caller cannot explain. The 5 s read timeout is the intended behaviour:
+    // wait for a slow client rather than discard it.
+    thread::sleep(Duration::from_millis(50));
+    stream
+        .write_all(b"GET /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .expect("write request");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .expect("read response to EOF");
+    assert!(
+        response.starts_with("HTTP/1.1 200"),
+        "slow client was dropped: {response:?}"
+    );
 }
 
 #[test]
