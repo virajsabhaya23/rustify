@@ -1,7 +1,7 @@
 # Benchmarks: measured, not estimated
 
 All numbers below were produced on **this machine** on **2026-12-06**, in one
-session at commit `77806b4`, by the two scripts committed in this repository
+continuous session, by the two scripts committed in this repository
 (the paired before/after numbers in the prose come from the criterion benchmark
 in `crates/numforge/benches/numerics.rs`). Nothing in this file is projected,
 extrapolated or copied from a blog post.
@@ -50,13 +50,13 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | Cubic spline build, 1k knots | 7.7 µs | 49.8 µs | **6.5×** | Rust wins |
 | Cubic spline evaluate, 10k points (vector `eval_many`) | 19.4 µs | 36.7 µs | **1.9×** | Rust wins |
 | `ln_gamma`, 1M scalar calls | 4.2 ns/call | 61.8 ns/call | **14.7×** | Rust wins |
-| `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element — **parity with NumPy** |
+| `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element, the same as our scalar loop |
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
 | OLS + HC3 robust SE, 100k × 10 | 9.17 ms | 4.71 ms | **0.51×** | statsmodels wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
-| `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.04×** | Rust wins |
+| `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
 | RandomForest, 50 trees, 5k × 20, 1 thread | 124.2 ms | 251.6 ms | **2.03×** | Rust wins |
 
 ## What the table actually says

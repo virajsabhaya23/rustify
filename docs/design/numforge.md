@@ -101,7 +101,7 @@ maps to WASM intrinsics.
 | `ode::solve_ivp` (Robertson-lite, 1e-8) | SciPy `solve_ivp` RK45 | within 2× wall time, fewer function evals |
 | `interp::CubicSpline` build+eval 1e5 | SciPy `CubicSpline` | ≥ 1.5× faster (met: build 6.5×, vector eval 1.9×) |
 
-The SciPy numbers are produced by `benches/python_baseline.py` in the lead's
+The SciPy numbers are produced by `scripts/python_baseline.py` in the lead's
 `.venv-bench`; results land in `docs/benchmarks.md`. Rust-side numbers come from
 `crates/numforge/benches/numerics.rs` (criterion).
 

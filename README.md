@@ -142,7 +142,7 @@ Same machine, 2026-12-06, best of repeated samples.
 | OLS + HC3 | 9.2 ms | 4.7 ms | **0.51× (slower)** |
 | Binomial GLM 100k × 10 | 130 ms | 89 ms | **0.68× (slower)** |
 | StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
-| ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.04× faster** |
+| ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |
 
 We publish the three remaining losses as prominently as every win; the roadmap
 lists them as the 0.2 correctness-and-performance debt.
@@ -199,8 +199,9 @@ Honest list, also in each crate's docs:
 * `rustify.ols_summary(csv, formula)` — a statsmodels-style report string.
 
 So a Python codebase can move one figure pipeline or one hot path at a time.
-It is a separate workspace and not a member of the main one; the abi3 wheel is
-verified by importing it and rendering SVG/PDF. See
+It is a separate workspace and not a member of the main one; the abi3 wheel was
+verified manually by importing it and rendering SVG/PDF, and CI builds it on
+every push (it does not import it). See
 [`bindings/python/README.md`](bindings/python/README.md).
 
 ## Repository map
