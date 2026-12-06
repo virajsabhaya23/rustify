@@ -1,0 +1,23 @@
+[package]
+name = "benchcmp"
+description = "Reproducible timing harness for the rustify crates, matching scripts/python_baseline.py."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+plotforge.workspace = true
+numforge.workspace = true
+statforge.workspace = true
+learnforge.workspace = true
+
+[[bin]]
+name = "benchcmp"
+path = "src/main.rs"

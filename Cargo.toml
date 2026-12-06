@@ -3,9 +3,12 @@ resolver = "3"
 members = [
     "crates/mathtext",
     "crates/geoproj",
+    "crates/plotforge",
+    "crates/plotforge-live",
     "crates/numforge",
     "crates/statforge",
     "crates/learnforge",
+    "crates/benchcmp",
 ]
 
 [workspace.package]
@@ -20,6 +23,7 @@ publish = false
 [workspace.dependencies]
 mathtext = { path = "crates/mathtext" }
 geoproj = { path = "crates/geoproj" }
+plotforge = { path = "crates/plotforge" }
 numforge = { path = "crates/numforge" }
 statforge = { path = "crates/statforge" }
 learnforge = { path = "crates/learnforge" }
