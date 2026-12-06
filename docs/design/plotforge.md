@@ -93,7 +93,7 @@ summary, and this document is corrected accordingly.
 
 1. **Verification** — six byte-compared SVG goldens, PDF structure assertions, a
    determinism test, and a published benchmark table that includes the loss to
-   matplotlib (0.86× on a 100k-point line). No equivalent published suite was
+   matplotlib (0.85× on a 100k-point line). No equivalent published suite was
    found for `dataviz`; that is an absence of evidence, not proof of absence.
 2. **Composability** — `mathtext` and `geoproj` are independent crates with zero
    dependencies, usable by any renderer.
@@ -112,13 +112,10 @@ crate compiles to `wasm32-unknown-unknown`; `save_*` is a thin wrapper over
 
 ## Benchmarks
 
-`crates/benchcmp` and `crates/plotforge/benches/render.rs`:
-
-| Workload | Ours | matplotlib | Verdict |
-| --- | ---: | ---: | --- |
-| 100k line → SVG | 16.8 ms | 14.4 ms | 0.86× |
-| 100k line → PDF | 16.5 ms | 16.0 ms | 0.97× |
-| 10k scatter → SVG | 21.7 ms | 55.5 ms | 2.56× |
+`crates/benchcmp` and `crates/plotforge/benches/render.rs`. The canonical,
+re-measurable table lives in [`../benchmarks.md`](../benchmarks.md); the
+`plotforge` rows there are 16.4 ms vs 14.0 ms for 100k SVG (0.85×), 15.8 vs
+15.3 for PDF (0.97×) and 21.6 vs 52.9 for 10k scatter (2.45×).
 
 Must-win target for 0.2: close the 100k-line gap (number formatting + path
 allocation) and batch scatter markers.

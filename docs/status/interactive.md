@@ -20,8 +20,9 @@ speak raw HTTP over `TcpStream` on an ephemeral port: `GET /` 200 (title,
 widgets, inline SVG), `/api/state` 200 JSON, `POST /api/update` 200 and changes
 output, malformed JSON 400, invalid widget 400, 2 MiB body 413, unknown route
 404, wrong method 405 with `Allow`, `/api/health` 200, HEAD mirroring GET's
-headers without a body, and 64 reset connections followed by a successful
-health check. Unit tests cover state merging,
+headers without a body, 64 reset connections followed by a successful health
+check, and a client that connects, waits 50 ms and only then sends its request
+(the regression test for the inherited non-blocking flag). Unit tests cover state merging,
 reserved keys, unknown keys, column errors, HTML escaping (XSS in title) and
 self-containment. Proptest: arbitrary widget JSON never panics the merge.
 `clippy -D warnings` and `fmt --check` clean.
