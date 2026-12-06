@@ -1,20 +1,22 @@
 # Benchmarks: measured, not estimated
 
-All numbers below were produced on **this machine** on **2026-12-06**, in one
-continuous session, by the two scripts committed in this repository
-(the paired before/after numbers in the prose come from the criterion benchmark
-in `crates/numforge/benches/numerics.rs`). Nothing in this file is projected,
+All numbers below were produced on **this machine** on **2026-12-06**, by the
+two scripts committed in this repository (the paired before/after numbers in
+the prose come from the criterion benchmark in
+`crates/numforge/benches/numerics.rs`). Nothing in this file is projected,
 extrapolated or copied from a blog post.
 
-This file is the canonical table; the README mirrors its twelve rows, and other
-design docs link here instead of restating numbers.
+This file is the canonical table; the README mirrors twelve of its rows, and
+other design docs link here instead of restating numbers.
 
-Provenance: one continuous session on 2026-12-06 — the non-spline rows were
-measured at commit `77806b4`, the spline rows after the interval-hoist change
-that became `cb1373d`, and the HC3 row after the rank-one change that became
-`11af73f`. No other code change separates them. The HC3 statsmodels number is
-from the same session; re-running that call alone later gave 3.6–5.1 ms, so
-1.41× is the mid-range ratio. The Rust column is
+Provenance: the non-spline rows were measured at commit `77806b4` and the
+spline rows after the interval-hoist change that became `cb1373d`, in one
+continuous session on 2026-12-06. The HC3 row is the exception: it was
+re-measured on its own, on both sides, at `b641dc2` after the rank-one change
+— 3.34 ms Rust (median of three `benchcmp` runs) against 4.50 ms statsmodels
+(median of three runs of the same formula). Repeated HC3 runs span 3.2–4.5 ms
+on the Rust side and 3.6–5.1 ms on the Python side, so the ratio moves between
+roughly parity and 1.5×; 1.35× is the ratio of the two medians. The Rust column is
 the median of three `benchcmp` runs; the Python column is one
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
 three samples. The machine was otherwise busy (load average 3–8 on
@@ -56,7 +58,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element, the same as our scalar loop |
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
-| OLS + HC3 robust SE, 100k × 10 | 3.33 ms | 4.71 ms | **1.41×** | Rust wins |
+| OLS + HC3 robust SE, 100k × 10 | 3.34 ms | 4.50 ms | **1.35×** | Rust wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
@@ -66,7 +68,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
 construction (6.5×), vectorised spline evaluation (1.9×), scalar special
-functions (14.7×), heteroskedasticity-robust standard errors (1.33×),
+functions (14.7×), heteroskedasticity-robust standard errors (1.35×),
 ranking-based AUC (6×), standardisation (1.5×) and single-threaded random
 forests (2×) are all cases where the Python side pays per-call overhead that a
 compiled loop does not.
@@ -94,7 +96,7 @@ product **per observation** and added it to the meat matrix — two allocations
 per row, 100k of them. The meat is now accumulated rank-one into the lower
 triangle (66 multiply-adds per row at `p = 11`) and mirrored once at the end:
 **8.9 ms → 3.3 ms**, a **2.7×** internal improvement that turns a 0.51× loss
-into a **1.41×** win against statsmodels. The estimator is unchanged, and a new
+into a win against statsmodels (table row). The estimator is unchanged, and a new
 test pins HC0–HC3 to statsmodels' values to 1e-12.
 
 **Losses we are not hiding.**

@@ -294,7 +294,7 @@ pub struct Ols { /* params, se, t, p, r2, adj_r2, aic, bic, ... */ }
 impl Ols {
     pub fn summary(&self) -> Summary;
     pub fn predict(&self, df: &DataFrame) -> Result<Vec<f64>>;
-    pub fn robust_se(&self, kind: CovKind) -> Vec<f64>;   // HC0..HC3, Cluster(&[usize])
+    pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>>;   // HC0..HC3, Cluster(Vec<usize>)
     pub fn diagnostics(&self) -> Diagnostics;
 }
 ```
