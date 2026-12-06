@@ -197,6 +197,16 @@ fn thomas(lower: &[f64], diag: &[f64], upper: &[f64], rhs: &[f64]) -> Option<Vec
     Some(x)
 }
 
+/// Value on one spline interval, with the interval passed by value so the
+/// vectorised path can keep it in registers between queries.
+#[inline]
+fn interpolate(x0: f64, x1: f64, y0: f64, y1: f64, m0: f64, m1: f64, q: f64) -> f64 {
+    let h = x1 - x0;
+    let a = (x1 - q) / h;
+    let b = (q - x0) / h;
+    y0 * a + y1 * b + ((a * a * a - a) * m0 + (b * b * b - b) * m1) * h * h / 6.0
+}
+
 /// Cubic spline interpolant in second-derivative (`M`) form.
 #[derive(Clone, Debug)]
 pub struct CubicSpline {
@@ -388,21 +398,21 @@ impl CubicSpline {
         let mut out = Vec::with_capacity(qs.len());
         let n = self.x.len();
         if qs.windows(2).all(|w| w[0] <= w[1]) {
+            // Hoist the interval into locals: the queries in a non-decreasing
+            // run mostly stay in one interval, so the loop body is then pure
+            // arithmetic with no slice indexing and no bounds checks.
             let mut i = 0usize;
+            let (mut x0, mut x1) = (self.x[0], self.x[1]);
+            let (mut y0, mut y1) = (self.y[0], self.y[1]);
+            let (mut m0, mut m1) = (self.m[0], self.m[1]);
             for &q in qs {
-                // Same interval as `locate`, advanced one step at a time.
-                while i + 2 < n && self.x[i + 1] <= q {
+                while i + 2 < n && x1 <= q {
                     i += 1;
+                    (x0, x1) = (x1, self.x[i + 1]);
+                    (y0, y1) = (y1, self.y[i + 1]);
+                    (m0, m1) = (m1, self.m[i + 1]);
                 }
-                let h = self.x[i + 1] - self.x[i];
-                let a = (self.x[i + 1] - q) / h;
-                let b = (q - self.x[i]) / h;
-                out.push(
-                    a * self.y[i]
-                        + b * self.y[i + 1]
-                        + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h
-                            / 6.0,
-                );
+                out.push(interpolate(x0, x1, y0, y1, m0, m1, q));
             }
         } else {
             for &q in qs {
@@ -414,12 +424,15 @@ impl CubicSpline {
 
     /// Value on interval `i`, assuming `q` lies in `[x[i], x[i + 1]]`.
     fn value(&self, i: usize, q: f64) -> f64 {
-        let h = self.x[i + 1] - self.x[i];
-        let a = (self.x[i + 1] - q) / h;
-        let b = (q - self.x[i]) / h;
-        a * self.y[i]
-            + b * self.y[i + 1]
-            + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0
+        interpolate(
+            self.x[i],
+            self.x[i + 1],
+            self.y[i],
+            self.y[i + 1],
+            self.m[i],
+            self.m[i + 1],
+            q,
+        )
     }
 
     /// First derivative at `q`.

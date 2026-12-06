@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 
 Per-crate line counts are deliberately not listed: they drifted within a single
 commit. The tree is about 29.8k lines of library source (34.0k including tests);
-`wc -l crates/*/src/**/*.rs` is the source of truth.
+`find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
 `numforge`, `statforge` — plus the two reusable cores they build on, `mathtext`
@@ -131,21 +131,21 @@ Same machine, 2026-12-06, best of repeated samples.
 
 | Workload | Rust | Python | Ratio |
 | --- | ---: | ---: | ---: |
-| 10k scatter → SVG | 21.7 ms | 55.5 ms | **2.56× faster** |
-| 100k line → SVG | 16.8 ms | 14.4 ms | **0.86× (slower)** |
-| 100k line → PDF | 16.5 ms | 16.0 ms | 0.97× (parity) |
-| Adaptive quadrature | 0.64 µs | 7.76 µs | **12.1× faster** |
-| Cubic spline build (1k) | 7.8 µs | 49.7 µs | **6.4× faster** |
-| Cubic spline eval (10k, vector) | 20.7 µs | 52.4 µs | **2.5× faster** |
-| `ln_gamma` (scalar) | 4.3 ns | 62.6 ns | **14.6× faster** |
-| OLS 100k × 10 | 16.6 ms | 17.3 ms | 1.04× |
-| OLS + HC3 | 9.3 ms | 5.5 ms | **0.60× (slower)** |
-| Binomial GLM 100k × 10 | 141 ms | 100 ms | **0.71× (slower)** |
-| StandardScaler 100k × 20 | 4.3 ms | 7.8 ms | **1.80× faster** |
-| ROC AUC, 1M scores | 20.3 ms | 121.0 ms | **5.96× faster** |
+| 10k scatter → SVG | 21.6 ms | 52.9 ms | **2.45× faster** |
+| 100k line → SVG | 16.4 ms | 14.0 ms | **0.85× (slower)** |
+| 100k line → PDF | 15.8 ms | 15.3 ms | 0.97× (parity) |
+| Adaptive quadrature | 0.64 µs | 7.71 µs | **12.0× faster** |
+| Cubic spline build (1k) | 7.7 µs | 49.8 µs | **6.5× faster** |
+| Cubic spline eval (10k, vector) | 19.4 µs | 36.7 µs | **1.9× faster** |
+| `ln_gamma` (scalar) | 4.2 ns | 61.8 ns | **14.7× faster** |
+| OLS 100k × 10 | 15.1 ms | 17.0 ms | 1.13× |
+| OLS + HC3 | 9.2 ms | 4.7 ms | **0.51× (slower)** |
+| Binomial GLM 100k × 10 | 130 ms | 89 ms | **0.68× (slower)** |
+| StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
+| ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |
 
-We publish the three remaining losses as prominently as the nine wins; the
-roadmap lists them as the 0.2 correctness-and-performance debt.
+We publish the three remaining losses as prominently as every win; the roadmap
+lists them as the 0.2 correctness-and-performance debt.
 
 ## How it is verified
 

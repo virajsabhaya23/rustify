@@ -22,9 +22,9 @@ API stabilises.
 These are the honest losses from `docs/benchmarks.md` and the limitations the
 crate docs list. Each is a measured problem, not a wish list.
 
-1. **`statforge` HC3** — 0.60× statsmodels. Replace the dense sandwich rebuild
+1. **`statforge` HC3** — 0.51× statsmodels. Replace the dense sandwich rebuild
    with rank-1 accumulation and, optionally, a `blas` feature.
-2. **`statforge` IRLS** — 0.71× statsmodels on binomial GLM. Reuse the QR
+2. **`statforge` IRLS** — 0.68× statsmodels on binomial GLM. Reuse the QR
    factorisation across iterations instead of refactoring each time.
 3. **`plotforge` SVG throughput** — 0.86× matplotlib on a 100k-point line.
    Profile number formatting and `PathOp` allocation; keep byte determinism.

@@ -99,7 +99,7 @@ maps to WASM intrinsics.
 | `special::ln_gamma` 1M calls | `statrs::function::gamma::ln_gamma` | ≥ 1.3× faster, same accuracy |
 | `quad::integrate` (smooth, 1e-12) | SciPy `quad` via `.venv-bench` | ≤ 1.2× the wall time, identical digits |
 | `ode::solve_ivp` (Robertson-lite, 1e-8) | SciPy `solve_ivp` RK45 | within 2× wall time, fewer function evals |
-| `interp::CubicSpline` build+eval 1e5 | SciPy `CubicSpline` | ≥ 1.5× faster (met: build 6.4×, vector eval 2.5×) |
+| `interp::CubicSpline` build+eval 1e5 | SciPy `CubicSpline` | ≥ 1.5× faster (met: build 6.5×, vector eval 1.9×) |
 
 The SciPy numbers are produced by `benches/python_baseline.py` in the lead's
 `.venv-bench`; results land in `docs/benchmarks.md`. Rust-side numbers come from
