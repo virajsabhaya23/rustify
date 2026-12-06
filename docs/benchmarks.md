@@ -20,14 +20,17 @@ fits a fresh model for every timed sample, and the row was re-measured
 interleaved — one `benchcmp` run, then one Python run, three rounds — on the
 code at `fcfa08f`: 3.59 ms Rust and 5.55 ms statsmodels, the medians of the
 three rounds. Repeated HC3 runs span 3.2–4.5 ms on the Rust side and 5.5–6.9 ms
-on the Python side. The GLM row was re-measured the same way at `2cffd68`, with
-one harness change: `benchcmp` now writes its 100k × 10 logit fixture to
-`target/benchcmp-logit.csv` and `scripts/python_baseline.py` fits those bytes,
-because the two harnesses had been generating statistically similar but
-different data, and an IRLS iteration count changes with the data, so the ratio
-was partly measuring the datasets. Three interleaved rounds: 34.5–35.1 ms Rust,
-85.7–88.2 ms statsmodels; the medians are the row below. Both sides fit the same
-file and report the same intercept to 1.2e-14. For the earlier rows the Rust
+on the Python side. The GLM row was re-measured the same way, twice: once at `2cffd68` (34.6 vs
+87.8 ms), and again with the covariance refactor described below, which adds one
+sweep over the data per fit. The row carries the later session, measured on top
+of `1ba5e19` with the refactor applied: three interleaved rounds, 37.3–38.2 ms
+Rust and 86.6–93.8 ms statsmodels, medians 37.8 and 87.2. One harness change
+came with the first of those sessions: `benchcmp`
+now writes its 100k × 10 logit fixture to `target/benchcmp-logit.csv` and
+`scripts/python_baseline.py` fits those bytes, because the two harnesses had
+been generating statistically similar but different data, and an IRLS iteration
+count changes with the data, so the ratio was partly measuring the datasets.
+Both sides fit the same file and report the same intercept to 1.2e-14. For the earlier rows the Rust
 column is the median of three `benchcmp` runs and the Python column is a single
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
 three samples; the HC3 and GLM rows are paired three-round medians on both
@@ -71,7 +74,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
 | OLS + HC3 robust SE, 100k × 10 | 3.59 ms | 5.55 ms | **1.55×** | Rust wins |
-| Binomial GLM (logit), 100k × 10 | 34.6 ms | 87.8 ms | **2.54×** | Rust wins |
+| Binomial GLM (logit), 100k × 10 | 37.8 ms | 87.2 ms | **2.31×** | Rust wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
 | RandomForest, 50 trees, 5k × 20, 1 thread | 124.2 ms | 251.6 ms | **2.03×** | Rust wins |
@@ -117,16 +120,20 @@ statsmodels' values to 1e-12.
 weighted design with a fresh Householder QR on every IRLS iteration. The
 weighted cross-product is only 11 × 11, so IRLS now builds `X'WX` and `X'Wz` in
 one sequential pass over a row-major copy of the design and factors them by
-Cholesky: **130.3 ms → 34.6 ms**, a **3.8×** internal improvement (134.5 ms when
-this session re-timed the 0.1 code, so 3.8–3.9×) that turns the row into a
-**2.54×** win against statsmodels' 87.8 ms. The guard matters: normal equations
+Cholesky: **130.3 ms → 37.8 ms**, a **3.4×** internal improvement (134.5 ms when
+this session re-timed the 0.1 code, so 3.4–3.6×) that turns the row into a
+**2.31×** win against statsmodels' 87.2 ms. The guard matters: normal equations
 square the condition number, so the columns are equilibrated before the
 factorisation and the finished fit is checked by evaluating the score in a fresh
 pass from the data, falling back to the QR path if it does not vanish to `1e-9`.
-Coefficients agree with statsmodels to 3e-11 on the committed fixture; our
-standard errors agree with a direct `inv(X'WX)` at the reported means to 1e-14,
-while statsmodels' `bse` is up to 4.3e-7 from that inverse because it whitens
-with an earlier IRLS step.
+Coefficients agree with statsmodels to 3e-11 on the committed fixture. Our
+standard errors come from a second factorisation at the coefficients we return:
+the first version reused the factorisation of the step that produced them — the
+same staleness this section used to attribute to statsmodels — and that refactor
+costs one more sweep (about 3 ms of the 37.8 ms). A test pins them to an
+independently inverted `X'WX` at the reported means to 1e-12; measured agreement
+is 1e-14. statsmodels' own `bse` is up to 4.3e-7 from that inverse because it
+whitens with an earlier IRLS step.
 
 **Losses we are not hiding.**
 

@@ -21,10 +21,14 @@ from __future__ import annotations
 
 import json
 import math
+import sys
+from pathlib import Path
 
 import numpy as np
 import statsmodels.api as sm
 
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURE = ROOT / "crates" / "statforge" / "tests" / "golden" / "glm_reference.json"
 MASK = (1 << 64) - 1
 MULTIPLIER = 6_364_136_223_846_793_005
 
@@ -69,20 +73,30 @@ def gamma_data() -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
-def se_report(name: str, x: np.ndarray, y: np.ndarray, family, weight_of) -> None:
-    result = sm.GLM(y, x, family=family).fit()
-    mu = result.fittedvalues
-    weight = weight_of(mu)
+def note(message: str) -> None:
+    """Diagnostics go to stderr, so stdout stays a clean JSON document."""
+    print(message, file=sys.stderr)
+
+
+def direct_se(x: np.ndarray, weight: np.ndarray) -> np.ndarray:
+    """`sqrt(diag(inv(X'WX)))`, computed without statsmodels."""
     cross = (x * weight[:, None]).T @ x
-    direct = np.sqrt(np.diag(np.linalg.inv(cross)))
-    print(f"# {name}: cond(X'WX) = {np.linalg.cond(cross):.4g}")
-    print(f"# {name}: statsmodels bse vs direct inv(X'WX) at its own mu:")
+    return np.sqrt(np.diag(np.linalg.inv(cross)))
+
+
+def se_report(name: str, x: np.ndarray, y: np.ndarray, family, weight_of) -> np.ndarray:
+    result = sm.GLM(y, x, family=family).fit()
+    weight = weight_of(result.fittedvalues)
+    direct = direct_se(x, weight)
+    note(f"# {name}: cond(X'WX) = {np.linalg.cond((x * weight[:, None]).T @ x):.4g}")
+    note(f"# {name}: statsmodels bse vs direct inv(X'WX) at its own mu:")
     for j, value in enumerate(result.bse):
-        print(f"#   [{j}] {abs(value - direct[j]) / direct[j]:.3e}")
-    print(f"# {name}: params = {[repr(float(v)) for v in result.params]}")
+        note(f"#   [{j}] {abs(value - direct[j]) / direct[j]:.3e}")
+    note(f"# {name}: params = {[repr(float(v)) for v in result.params]}")
+    return direct
 
 
-def main() -> None:
+def build() -> tuple[dict[str, float], list[int]]:
     x1, x2, y = binomial_data()
     exog = sm.add_constant(np.column_stack([x1, x2]))
     binomial = sm.GLM(y, exog, family=sm.families.Binomial()).fit()
@@ -96,12 +110,14 @@ def main() -> None:
     gx, gy = gamma_data()
     gexog = sm.add_constant(gx)
     gamma = sm.GLM(gy, gexog, family=sm.families.Gamma(sm.families.links.Log())).fit()
-    # The Gamma weight is `1 / (V(mu) (deta/dmu)^2) = 1`. statsmodels multiplies
-    # its covariance by the estimated dispersion; `statforge` reports the
-    # scale-free covariance, so the fixture records `bse / sqrt(scale)`.
+    # Every Gamma IRLS weight is `1 / (V(mu) (deta/dmu)^2) = 1`, so the
+    # scale-free covariance is exactly `inv(X'X)`. statsmodels multiplies its
+    # own by the estimated dispersion, which `statforge` does not, so the
+    # fixture records the direct inverse.
+    gamma_se = direct_se(gexog, np.ones_like(gy))
     se_report("gamma", gexog, gy, sm.families.Gamma(sm.families.links.Log()),
               lambda mu: np.ones_like(mu))
-    print(f"# gamma: statsmodels scale {gamma.scale:.17e} (ours is scale-free)")
+    note(f"# gamma: statsmodels scale {gamma.scale:.17e} (ours is scale-free)")
 
     fixture = {
         "binomial_intercept": float(binomial.params[0]),
@@ -122,22 +138,39 @@ def main() -> None:
         "poisson_loglik": float(poisson.llf),
         "gamma_intercept": float(gamma.params[0]),
         "gamma_x": float(gamma.params[1]),
-        "gamma_se_intercept": float(gamma.bse[0]) / math.sqrt(gamma.scale),
-        "gamma_se_x": float(gamma.bse[1]) / math.sqrt(gamma.scale),
+        "gamma_se_intercept": float(gamma_se[0]),
+        "gamma_se_x": float(gamma_se[1]),
         "gamma_deviance": float(gamma.deviance),
         "gamma_loglik": float(gamma.llf),
     }
+    note(f"# iterations: binomial {binomial.fit_history['iteration']}, "
+         f"poisson {poisson.fit_history['iteration']}, "
+         f"gamma {gamma.fit_history['iteration']}")
+    return fixture, [int(v) for v in y]
+
+
+def main() -> int:
+    fixture, response = build()
+    if "--check" in sys.argv[1:]:
+        committed = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        stale = sorted(
+            key for key in set(committed) | set(fixture) if committed.get(key) != fixture.get(key)
+        )
+        if stale:
+            for key in stale:
+                note(f"{key}: committed {committed.get(key)!r} != generated {fixture.get(key)!r}")
+            note(f"{FIXTURE} is stale: regenerate it with scripts/glm_reference.py")
+            return 1
+        note(f"ok: {len(fixture)} reference values match {FIXTURE.name}")
+        return 0
     print(json.dumps(fixture, indent=2))
-    print("# iterations: binomial", binomial.fit_history["iteration"],
-          "poisson", poisson.fit_history["iteration"],
-          "gamma", gamma.fit_history["iteration"])
-    literals = ", ".join(str(int(v)) for v in y)
     print("const BINOMIAL_Y: [u8; 200] = [")
     for start in range(0, 200, 32):
-        print("    " + ", ".join(str(int(v)) for v in y[start : start + 32]) + ",")
+        print("    " + ", ".join(str(v) for v in response[start : start + 32]) + ",")
     print("];")
-    print(f"# length check: {len(y)} rows; {int(y.sum())} ones")
+    note(f"# length check: {len(response)} rows; {sum(response)} ones")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

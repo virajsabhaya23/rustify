@@ -406,23 +406,35 @@ impl Lcg {
     }
 }
 
-/// The fixture data with each predictor scaled by a constant.
-fn binomial_frame(scale1: f64, scale2: f64) -> DataFrame {
+/// The fixture predictors, drawn from the same LCG stream as the response.
+fn binomial_predictors() -> (Vec<f64>, Vec<f64>) {
     let mut rng = Lcg(11);
     let mut x1 = Vec::with_capacity(BINOMIAL_Y.len());
     let mut x2 = Vec::with_capacity(BINOMIAL_Y.len());
     for _ in 0..BINOMIAL_Y.len() {
-        x1.push((rng.next() * 4.0 - 2.0) * scale1);
-        x2.push((rng.next() * 4.0 - 2.0) * scale2);
+        x1.push(rng.next() * 4.0 - 2.0);
+        x2.push(rng.next() * 4.0 - 2.0);
         // The generator draws the response from the same stream; consume it so
         // the predictors stay aligned with `BINOMIAL_Y`.
         let _ = rng.next();
     }
+    (x1, x2)
+}
+
+/// The fixture data with each predictor scaled by a constant.
+fn binomial_frame(scale1: f64, scale2: f64) -> DataFrame {
+    let (x1, x2) = binomial_predictors();
     let y: Vec<f64> = BINOMIAL_Y.iter().map(|value| f64::from(*value)).collect();
     DataFrame::from_columns(vec![
         ("y", Column::Numeric(y)),
-        ("x1", Column::Numeric(x1)),
-        ("x2", Column::Numeric(x2)),
+        (
+            "x1",
+            Column::Numeric(x1.iter().map(|value| value * scale1).collect()),
+        ),
+        (
+            "x2",
+            Column::Numeric(x2.iter().map(|value| value * scale2).collect()),
+        ),
     ])
     .unwrap()
 }
@@ -442,8 +454,8 @@ fn binomial_glm_matches_statsmodels() {
         // 1e-6 rather than 1e-10: statsmodels takes `bse` from the whitened
         // design of an earlier IRLS step, so its standard errors lag its own
         // coefficients by up to 4.3e-7 here (measured against a direct
-        // `inv(X'WX)` at its reported means). Ours agrees with that inverse to
-        // 1e-14; see `scripts/glm_reference.py`.
+        // `inv(X'WX)` at its reported means). Ours is checked against that
+        // inverse at 1e-12 by `binomial_standard_errors_use_the_reported_means`.
         close(
             model.se[j],
             expected_glm(&format!("binomial_se_{name}")),
@@ -578,6 +590,62 @@ fn gamma_glm_matches_statsmodels() {
         1e-10,
         "gamma loglik",
     );
+}
+
+/// Inverse of a 3×3 matrix by the adjugate: the standard-error check needs an
+/// inverse that does not come from the code under test.
+fn inverse3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let determinant = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    [
+        [
+            (m[1][1] * m[2][2] - m[1][2] * m[2][1]) / determinant,
+            (m[0][2] * m[2][1] - m[0][1] * m[2][2]) / determinant,
+            (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / determinant,
+        ],
+        [
+            (m[1][2] * m[2][0] - m[1][0] * m[2][2]) / determinant,
+            (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / determinant,
+            (m[0][2] * m[1][0] - m[0][0] * m[1][2]) / determinant,
+        ],
+        [
+            (m[1][0] * m[2][1] - m[1][1] * m[2][0]) / determinant,
+            (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / determinant,
+            (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / determinant,
+        ],
+    ]
+}
+
+#[test]
+fn binomial_standard_errors_use_the_reported_means() {
+    // Rebuild `X'WX` at the fitted means the model reports, invert it
+    // independently, and require the reported standard errors to match. An IRLS
+    // that factors its covariance at an earlier iterate fails this: the last
+    // step is only bounded by the 1e-8 convergence tolerance, which is 1e4
+    // times looser than this assertion.
+    let df = binomial_frame(1.0, 1.0);
+    let model = glm(&df, "y ~ x1 + x2", Family::Binomial).unwrap();
+    let (x1, x2) = binomial_predictors();
+    let mut cross = [[0.0_f64; 3]; 3];
+    for (i, mu) in model.fitted().iter().enumerate() {
+        let weight = mu * (1.0 - mu);
+        let row = [1.0, x1[i], x2[i]];
+        for (j, xj) in row.iter().enumerate() {
+            for (k, xk) in row.iter().enumerate() {
+                cross[j][k] += weight * xj * xk;
+            }
+        }
+    }
+    let inverse = inverse3(cross);
+    for j in 0..3 {
+        close(
+            model.se[j],
+            inverse[j][j].max(0.0).sqrt(),
+            1e-12,
+            "standard error at the reported means",
+        );
+    }
 }
 
 #[test]
