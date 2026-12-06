@@ -125,7 +125,7 @@ allocation) and batch scatter markers.
 
 ## Test plan (as built)
 
-96 unit + 18 integration + 24 doc tests; goldens for line/scatter with mathtext,
+99 unit + 19 integration + 24 doc tests; goldens for line/scatter with mathtext,
 grouped bar, boxplot, heatmap, log–log and a geo map; PDF structural tests;
 determinism test (two renders, identical bytes); proptest for no-panic and
 no-`NaN`; an example gallery that writes 10 figures in both formats.

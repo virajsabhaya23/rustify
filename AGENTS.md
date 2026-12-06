@@ -19,7 +19,14 @@ here. It is short on purpose.
 5. **Do not weaken a test to make it pass.** If a golden changes, say why in the
    commit and regenerate it with `UPDATE_GOLDEN=1`.
 6. **Do not commit generated artifacts**: `target/`, `.venv-bench/`, `*.pdf`
-   produced by examples, temporary HTML.
+   produced by examples, temporary HTML. The nested bindings workspace has its
+   own `target/` (ignored separately); do not add a `dist/` or a wheel.
+7. **Never push to `main` directly.** Every change goes through a branch and a
+   PR. The only exception in this repository's history was the initial import
+   (`78ab511`, plus `4a956f5` which followed it), which had to be pushed before
+   a base branch existed to open a PR against; it left `main` briefly
+   unbuildable. Recorded so it is not repeated: if a repo has no base branch
+   yet, create one with a minimal commit first, then PR everything else.
 
 ## Definition of done
 
