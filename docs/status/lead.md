@@ -44,8 +44,10 @@ committed for mathtext and six plotforge figures.
   called `eval` per point — and `CubicSpline::eval_many` now measures 1.9×
   faster than SciPy, 4.6× faster than the per-point loop. HC3 built a dense
   `p × p` matrix per observation; rank-one accumulation took it from 8.9 ms to
-  3.3 ms, turning 0.51× into 1.35× against statsmodels, pinned by a new
-  reference test.
+  3.6 ms, 1.55× faster than statsmodels' 5.55 ms. The old row's 0.51× compared
+  against a cached statsmodels call misread as 4.71 ms (it was 4.71 µs); the
+  baseline harness now fits a fresh model per sample. Both are pinned by
+  reference tests.
 * `learnforge` differentiation is thin per the gap analysis. Decision requested
   from the user; options are in `ROADMAP.md`.
 * PDF is base-14 only; Greek maps to Symbol, non-WinAnsi becomes `?` (documented).

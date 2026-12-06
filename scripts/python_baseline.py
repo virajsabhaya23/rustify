@@ -134,14 +134,19 @@ def main() -> None:
     )
     formula = "y ~ " + " + ".join(f"x{i}" for i in range(n_cols))
 
-    fitted = smf.ols(formula, data=frame).fit()
     rows.append(("statsmodels.ols_100k_x10", best_of(3, 1, lambda: smf.ols(formula, data=frame).fit())))
-    rows.append(
-        (
-            "statsmodels.hc3_100k_x10",
-            best_of(3, 1, lambda: fitted.get_robustcov_results(cov_type="HC3")),
-        )
-    )
+
+    # get_robustcov_results caches the covariance on the results instance, so
+    # timing repeated calls would measure a dict lookup. Give each sample its
+    # own fitted model and fit outside the timed region.
+    hc3_models = [smf.ols(formula, data=frame).fit() for _ in range(5)]
+    hc3_ns = float("inf")
+    for model in hc3_models:
+        start = time.perf_counter()
+        robust = model.get_robustcov_results(cov_type="HC3")
+        hc3_ns = min(hc3_ns, (time.perf_counter() - start) * 1e9)
+        assert robust.bse[0] > 0.0
+    rows.append(("statsmodels.hc3_100k_x10", hc3_ns))
 
     logit_frame = pd.DataFrame({f"x{i}": rng.normal(0, 1, n_rows) * 2 for i in range(n_cols)})
     score = sum((i * 0.3) * logit_frame[f"x{i}"] for i in range(n_cols)) + 0.4
