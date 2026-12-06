@@ -87,6 +87,11 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
+* Split `plotforge/src/axes.rs` (1,839 lines, the last monolith) along its
+  responsibilities — scales, ticks, layout, marks — before adding more marks.
+  Tracked here because review has flagged it twice and it keeps absorbing
+  features.
+
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.
 * Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
