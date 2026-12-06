@@ -28,16 +28,16 @@ CDFs ≤1e-15.
 ## Measured performance
 
 ln_gamma 7.3 ns/call, gamma 9.6 ns, erf 11.5 ns, betainc 94 ns, bessel_j0 10.6 ns,
-normal_cdf 39 ns, quadrature 664 ns, spline build 1k 8.0 µs, spline eval 9.0 ns
+normal_cdf 39 ns, quadrature 0.64 µs, spline build 1k 8.0 µs, spline eval 9.0 ns
 per point through `eval`, 2.0 ns per point through the vectorised `eval_many`
 (10k points: 90.1 µs vs 19.6 µs in one criterion run), solve_ivp 19.5 µs,
 Brent 95 ns, BFGS Rosenbrock 12.4 µs.
 
-Against SciPy 1.18.1 on this machine, per `docs/benchmarks.md`: quadrature 12×
-faster, spline build 6.5×, spline evaluation 1.9× vector-to-vector (the per-point
-loop used to make this a 0.60× loss),
-Brent 48×, `gammaln` 15× faster than a Python loop but only on par with
-vectorised NumPy (8.7 ns/element) — stated plainly in `docs/benchmarks.md`.
+Against SciPy 1.18.1 on this machine: the canonical table is
+[`docs/benchmarks.md`](../benchmarks.md) — quadrature and spline construction are
+clear wins, vectorised spline evaluation is 1.9× (the per-point loop used to
+make this a 0.60× loss), and the scalar `ln_gamma` loop is on par with SciPy's
+vectorised one (4.3 ns/element).
 
 ## Deliberate deviations
 

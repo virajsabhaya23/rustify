@@ -20,6 +20,13 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
 
+  benchmarks:
+    name: benchmark table check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_benchmarks.py
+
   clippy:
     name: clippy (deny warnings)
     runs-on: ubuntu-latest
