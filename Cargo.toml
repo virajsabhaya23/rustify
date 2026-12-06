@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/mathtext",
+    "crates/geoproj",
+    "crates/numforge",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/virajsabhaya23/rustify"
+authors = ["Viraj Sabhaya"]
+publish = false
+
+[workspace.dependencies]
+mathtext = { path = "crates/mathtext" }
+geoproj = { path = "crates/geoproj" }
+numforge = { path = "crates/numforge" }
+nalgebra = "0.35"
+rand = "0.10"
+rayon = "1.12"
+serde_json = "1"
+criterion = "0.8"
+proptest = "1.12"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"

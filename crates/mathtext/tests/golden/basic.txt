@@ -1,0 +1,72 @@
+=== math: x
+width 5.000 ascent 6.830 descent 2.170
+run x=0.000 y=6.830 size=10.0 serif italic=true bold=false text="x"
+=== math: x^2
+width 8.900 ascent 8.981 descent 2.170
+run x=0.000 y=8.981 size=10.0 serif italic=true bold=false text="x"
+run x=5.400 y=4.781 size=7.0 serif italic=false bold=false text="2"
+=== math: x_i^2
+width 8.900 ascent 8.981 descent 3.719
+run x=0.000 y=8.981 size=10.0 serif italic=true bold=false text="x"
+run x=5.400 y=4.781 size=7.0 serif italic=false bold=false text="2"
+run x=5.400 y=11.181 size=7.0 serif italic=true bold=false text="i"
+=== math: \frac{a}{b}
+width 6.300 ascent 10.025 descent 5.025
+run x=1.596 y=4.781 size=7.0 serif italic=true bold=false text="a"
+run x=1.400 y=13.531 size=7.0 serif italic=true bold=false text="b"
+stroke width=0.450 points=(0.000,7.525) (6.300,7.525)
+=== math: \sqrt{x+1}
+width 25.540 ascent 8.630 descent 2.770
+run x=4.500 y=8.630 size=10.0 serif italic=true bold=false text="x"
+run x=11.700 y=8.630 size=10.0 serif italic=false bold=false text="+"
+run x=19.540 y=8.630 size=10.0 serif italic=false bold=false text="1"
+stroke width=0.500 points=(0.000,5.630) (1.400,7.030) (4.500,0.600) (25.540,0.600)
+=== math: \hat{\beta}
+width 5.200 ascent 9.630 descent 2.170
+run x=0.000 y=9.630 size=10.0 serif italic=true bold=false text="β"
+stroke width=0.500 points=(-0.104,1.800) (2.600,0.400) (5.304,1.800)
+=== math: \vec{v}
+width 5.000 ascent 9.430 descent 2.170
+run x=0.000 y=9.430 size=10.0 serif italic=true bold=false text="v"
+stroke width=0.400 points=(0.000,1.200) (5.000,1.200)
+stroke width=0.400 points=(3.400,0.400) (5.000,1.200) (3.400,2.000)
+=== math: \sum_{i=1}^{n} x_i
+width 32.260 ascent 8.981 descent 3.719
+run x=0.000 y=8.981 size=10.0 serif italic=false bold=false text="∑"
+run x=9.900 y=4.781 size=7.0 serif italic=true bold=false text="n"
+run x=9.900 y=11.181 size=7.0 serif italic=true bold=false text="i"
+run x=13.806 y=11.181 size=7.0 serif italic=false bold=false text="="
+run x=19.714 y=11.181 size=7.0 serif italic=false bold=false text="1"
+run x=24.914 y=8.981 size=10.0 serif italic=true bold=false text="x"
+run x=30.314 y=11.181 size=7.0 serif italic=true bold=false text="i"
+=== math: \int_0^\infty e^{-t}\,dt
+width 33.164 ascent 8.981 descent 3.719
+run x=0.000 y=8.981 size=10.0 serif italic=false bold=false text="∫"
+run x=5.900 y=4.781 size=7.0 serif italic=false bold=false text="∞"
+run x=5.900 y=11.181 size=7.0 serif italic=false bold=false text="0"
+run x=13.060 y=8.981 size=10.0 serif italic=true bold=false text="e"
+run x=17.900 y=4.781 size=7.0 serif italic=false bold=false text="-"
+run x=21.771 y=4.781 size=7.0 serif italic=true bold=false text="t"
+run x=25.384 y=8.981 size=10.0 serif italic=true bold=false text="d"
+run x=30.384 y=8.981 size=10.0 serif italic=true bold=false text="t"
+=== math: \alpha\beta\gamma
+width 15.600 ascent 6.830 descent 2.170
+run x=0.000 y=6.830 size=10.0 serif italic=true bold=false text="α"
+run x=5.200 y=6.830 size=10.0 serif italic=true bold=false text="β"
+run x=10.400 y=6.830 size=10.0 serif italic=true bold=false text="γ"
+=== math: \text{density} \rho
+width 34.090 ascent 6.830 descent 2.170
+run x=0.000 y=6.830 size=10.0 serif italic=false bold=false text="density"
+run x=28.890 y=6.830 size=10.0 serif italic=true bold=false text="ρ"
+=== math: \frac{\partial L}{\partial w}
+width 11.494 ascent 10.025 descent 5.025
+run x=1.789 y=4.781 size=7.0 serif italic=true bold=false text="∂"
+run x=5.429 y=4.781 size=7.0 serif italic=true bold=false text="L"
+run x=1.400 y=13.531 size=7.0 serif italic=true bold=false text="∂"
+run x=5.040 y=13.531 size=7.0 serif italic=true bold=false text="w"
+stroke width=0.450 points=(0.000,7.525) (11.494,7.525)
+=== mixed: speed $v$ (m/s)
+width 53.880 ascent 6.830 descent 2.170
+run x=0.000 y=6.830 size=10.0 serif italic=false bold=false text="speed "
+run x=25.270 y=6.830 size=10.0 serif italic=true bold=false text="v"
+run x=30.270 y=6.830 size=10.0 serif italic=false bold=false text=" (m/s)"
