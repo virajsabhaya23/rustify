@@ -93,6 +93,16 @@ impl Family {
             Self::Gaussian => (1.0, observed),
         }
     }
+
+    /// Whether every observation carries weight exactly 1, which makes `X'WX`
+    /// the same at every iterate.
+    ///
+    /// The identity link of a Gaussian mean and the log link of a Gamma mean
+    /// both give `1 / (V(μ)(dη/dμ)²) = 1`. IRLS can then skip refactoring at the
+    /// answer: the factorisation it already has belongs to every `β`.
+    fn weights_are_constant(self) -> bool {
+        matches!(self, Self::Gaussian | Self::Gamma)
+    }
 }
 
 impl fmt::Display for Family {
@@ -182,7 +192,6 @@ impl Glm {
         }
 
         let (beta, r_inv, iterations) = irls(&x, &y, family, beta, &spec.names)?;
-        let converged = true;
 
         let eta = x * DVector::from_column_slice(&beta);
         let fitted: Vec<f64> = eta
@@ -221,7 +230,7 @@ impl Glm {
             pseudo_r2,
             aic,
             loglik,
-            converged,
+            converged: true,
             iterations,
             family,
             response,
@@ -326,7 +335,8 @@ fn validate_response(family: Family, y: &[f64], response: &str) -> Result<()> {
 /// from the data. If the cross-product is not positive definite or the score
 /// does not vanish to working precision, the fit is redone with [`irls_qr`].
 /// Both guards cost one extra sweep over the data each — the score check once,
-/// and the covariance refactor at the end once — on top of the iterations.
+/// and the covariance refactor at the end once, for the families whose weights
+/// vary with `β` — on top of the iterations.
 fn irls(
     x: &DMatrix<f64>,
     y: &[f64],
@@ -382,12 +392,19 @@ fn irls_normal(
         beta = new_beta;
         if finished {
             // The covariance must belong to the coefficients we return, not to
-            // the iterate this step started from. Refactoring at the answer
-            // costs one more pass and removes a staleness that would otherwise
-            // be bounded only by the convergence tolerance.
-            let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
-            let (cross, _, scale) = equilibrate(cross, rhs, p)?;
-            let lower = cholesky(&cross, p)?;
+            // the iterate this step started from: refactoring at the answer
+            // removes a staleness that would otherwise be bounded only by the
+            // convergence tolerance. It costs one pass, except for the families
+            // whose weight is identically 1 — there the cross-product is the
+            // same at every iterate and the factor in hand already is the
+            // answer's.
+            let (lower, scale) = if family.weights_are_constant() {
+                (lower, scale)
+            } else {
+                let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
+                let (cross, _, scale) = equilibrate(cross, rhs, p)?;
+                (cholesky(&cross, p)?, scale)
+            };
             return Some((beta, cross_inverse(&lower, &scale, p), iteration + 1));
         }
     }
@@ -494,10 +511,12 @@ fn irls_qr(
         let finished = settled(&new_beta, &beta);
         beta = new_beta;
         if finished {
-            // One more factorisation at the answer, so the covariance and the
-            // coefficients come from the same weighted design.
+            // Factor once at the answer and keep that factorisation, discarding
+            // the step it produces: the covariance and the returned coefficients
+            // must come from the same weighted design, and at a fixed point the
+            // step is below the convergence tolerance anyway.
             let (weighted_x, weighted_z) = weighted_design(x, y, family, &beta);
-            let (beta, r_inv) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
+            let (_, r_inv) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
             return Ok((beta, r_inv, iterations));
         }
     }
@@ -849,6 +868,24 @@ mod tests {
             &spec.names,
         )
         .unwrap();
+        // `irls` takes the normal-equations path only when the cross-product is
+        // positive definite and the score check passes. Assert both, so this
+        // compares the two solvers rather than running QR twice.
+        let (n, p) = (design.nrows(), design.ncols());
+        let mut rows = vec![0.0_f64; n * p];
+        for j in 0..p {
+            for (i, value) in design.column(j).iter().enumerate() {
+                rows[i * p + j] = *value;
+            }
+        }
+        assert!(
+            super::irls_normal(&rows, &response, Family::Binomial, &start, n, p).is_some(),
+            "the fixture must be solvable on the normal equations"
+        );
+        assert!(
+            super::score_is_small(&rows, &response, Family::Binomial, &fast, n, p),
+            "the fixture must pass the score guard, so `irls` uses the fast path"
+        );
         let (slow, slow_cov, slow_iterations) =
             super::irls_qr(&design, &response, Family::Binomial, start, &spec.names).unwrap();
         assert!(fast_iterations > 0 && slow_iterations > 0);

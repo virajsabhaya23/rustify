@@ -21,14 +21,15 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. The
-binomial and Poisson fits are checked against committed statsmodels 0.15.0
+binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
 values (coefficients to 1e-10, standard errors to 1e-6) from
-`tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates.
+`tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
+and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
 
 Criterion (1e5×10, release): OLS 16.2 ms, WLS 16.8 ms, HC3 3.6 ms (9.0 ms before
 rank-one accumulation), design matrix
 (11 terms incl. interaction) 2.58 ms, logit IRLS 43.2 ms (169 ms before the
-normal-equations change; `benchcmp` times the same fit at 34.6 ms).
+normal-equations change; `benchcmp` times the same fit at 37.8 ms).
 
 ## Bugs found and fixed
 
