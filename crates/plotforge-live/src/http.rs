@@ -26,6 +26,31 @@ const MAX_CONNECTIONS: usize = 64;
 /// Socket read and write timeout.
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// One in-flight connection, counted while it is alive.
+///
+/// The slot is released on drop, so a connection thread that panics cannot
+/// leak it and turn the server into permanent 503s.
+struct ActiveGuard {
+    counter: Arc<AtomicUsize>,
+}
+
+impl ActiveGuard {
+    fn acquire(counter: Arc<AtomicUsize>) -> Self {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self { counter }
+    }
+
+    fn over_capacity(&self) -> bool {
+        self.counter.load(Ordering::SeqCst) > MAX_CONNECTIONS
+    }
+}
+
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// A running server. Dropping the handle stops the accept loop.
 pub struct ServerHandle {
     /// The address the server is listening on (useful with port `0`).
@@ -81,28 +106,22 @@ pub(crate) fn serve(document: Document, addr: &str) -> Result<ServerHandle> {
         while !flag.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, _peer)) => {
-                    if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-                        active.fetch_sub(1, Ordering::SeqCst);
+                    let guard = ActiveGuard::acquire(Arc::clone(&active));
+                    if guard.over_capacity() {
                         let mut stream = stream;
                         let _ =
                             write_response(&mut stream, &Response::text(503, "server busy"), true);
                         continue;
                     }
                     let document = Arc::clone(&document);
-                    let active_guard = Arc::clone(&active);
-                    let active_failed = Arc::clone(&active);
-                    // A failed spawn (descriptor or thread limit) must not take
-                    // the accept loop down with it: the connection is dropped
-                    // and the next one is still served.
-                    if thread::Builder::new()
-                        .spawn(move || {
-                            let _ = handle(stream, &document);
-                            active_guard.fetch_sub(1, Ordering::SeqCst);
-                        })
-                        .is_err()
-                    {
-                        active_failed.fetch_sub(1, Ordering::SeqCst);
-                    }
+                    // The guard moves into the connection thread and releases
+                    // the slot when the thread ends, panics included. If the
+                    // spawn fails, the closure (and the guard) is dropped here
+                    // and the accept loop keeps running.
+                    let _ = thread::Builder::new().spawn(move || {
+                        let _guard = guard;
+                        let _ = handle(stream, &document);
+                    });
                 }
                 Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(2));
@@ -127,6 +146,13 @@ pub(crate) fn serve(document: Document, addr: &str) -> Result<ServerHandle> {
 }
 
 fn handle(mut stream: TcpStream, document: &Document) -> std::io::Result<()> {
+    // The listener is non-blocking so the accept loop can poll its stop flag.
+    // BSD-derived systems (macOS) let the accepted socket inherit that flag,
+    // unlike Linux: without this line a handler that wins the race against the
+    // client's request gets `WouldBlock` from its first read and drops the
+    // connection, which the client sees as a reset. POSIX leaves inheritance
+    // unspecified, so set it explicitly on every platform.
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
