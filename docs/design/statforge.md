@@ -93,7 +93,7 @@ filesystem. Compiles to `wasm32-unknown-unknown`.
 | --- | --- | --- |
 | OLS fit, 1e6 rows × 12 params | statsmodels `OLS` | ≥ 8× faster |
 | OLS with HC3 robust SE, 1e5 × 11 columns (10 predictors + intercept) | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.55×; see `docs/benchmarks.md`) |
-| Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster (2.54× measured — a miss; see `docs/benchmarks.md`) |
+| Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster (2.31× measured — a miss; see `docs/benchmarks.md`) |
 | Formula → design matrix, 20 terms | patsy `dmatrices` | ≥ 3× faster |
 
 Baselines are measured by `benches/python_baseline.py` in `.venv-bench`; Rust

@@ -22,8 +22,8 @@ API stabilises.
 These are the honest losses from `docs/benchmarks.md` and the limitations the
 crate docs list. One is a cross-language loss (SVG), one is an
 absolute-throughput target (scatter batching is already 2.45× faster than
-matplotlib, but 21.6 ms is slower than it needs to be), one is duplication debt
-found in review. None is a wish list.
+matplotlib, but 21.6 ms is slower than it needs to be), and two are duplication
+debt found in review. None is a wish list.
 
 1. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
    Profile number formatting and `PathOp` allocation; keep byte determinism.

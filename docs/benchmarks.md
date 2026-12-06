@@ -22,10 +22,10 @@ code at `fcfa08f`: 3.59 ms Rust and 5.55 ms statsmodels, the medians of the
 three rounds. Repeated HC3 runs span 3.2–4.5 ms on the Rust side and 5.5–6.9 ms
 on the Python side. The GLM row was re-measured the same way, twice: once at `2cffd68` (34.6 vs
 87.8 ms), and again with the covariance refactor described below, which adds one
-sweep over the data per fit. The row carries the later session, measured on top
-of `1ba5e19` with the refactor applied: three interleaved rounds, 37.3–38.2 ms
-Rust and 86.6–93.8 ms statsmodels, medians 37.8 and 87.2. One harness change
-came with the first of those sessions: `benchcmp`
+sweep over the data per fit. The row carries the later session, measured on top of `1ba5e19` with the
+refactor applied: three interleaved rounds, 37.3–38.2 ms Rust and 86.6–93.8 ms
+statsmodels, medians 37.8 and 87.2. One harness change came with the first of
+those sessions: `benchcmp`
 now writes its 100k × 10 logit fixture to `target/benchcmp-logit.csv` and
 `scripts/python_baseline.py` fits those bytes, because the two harnesses had
 been generating statistically similar but different data, and an IRLS iteration
@@ -84,7 +84,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
 construction (6.5×), vectorised spline evaluation (1.9×), scalar special
 functions (14.7×), heteroskedasticity-robust standard errors (1.55×), binomial
-IRLS (2.54×), ranking-based AUC (6×), standardisation (1.5×) and single-threaded
+IRLS (2.31×), ranking-based AUC (6×), standardisation (1.5×) and single-threaded
 random forests (2×) are all cases where the Python side pays per-call overhead
 that a compiled loop does not.
 
@@ -131,9 +131,9 @@ standard errors come from a second factorisation at the coefficients we return:
 the first version reused the factorisation of the step that produced them — the
 same staleness this section used to attribute to statsmodels — and that refactor
 costs one more sweep (about 3 ms of the 37.8 ms). A test pins them to an
-independently inverted `X'WX` at the reported means to 1e-12; measured agreement
-is 1e-14. statsmodels' own `bse` is up to 4.3e-7 from that inverse because it
-whitens with an earlier IRLS step.
+independently inverted `X'WX` at the reported means to 1e-12. statsmodels' own
+`bse` is up to 4.3e-7 from that inverse because it whitens with an earlier IRLS
+step.
 
 **Losses we are not hiding.**
 

@@ -23,6 +23,7 @@ import json
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import statsmodels.api as sm
@@ -84,7 +85,10 @@ def direct_se(x: np.ndarray, weight: np.ndarray) -> np.ndarray:
     return np.sqrt(np.diag(np.linalg.inv(cross)))
 
 
-def se_report(name: str, x: np.ndarray, y: np.ndarray, family, weight_of) -> np.ndarray:
+def se_report(
+    name: str, x: np.ndarray, y: np.ndarray, family, weight_of
+) -> tuple[Any, np.ndarray]:
+    """Fit one family and return its result with the direct standard errors."""
     result = sm.GLM(y, x, family=family).fit()
     weight = weight_of(result.fittedvalues)
     direct = direct_se(x, weight)
@@ -93,30 +97,33 @@ def se_report(name: str, x: np.ndarray, y: np.ndarray, family, weight_of) -> np.
     for j, value in enumerate(result.bse):
         note(f"#   [{j}] {abs(value - direct[j]) / direct[j]:.3e}")
     note(f"# {name}: params = {[repr(float(v)) for v in result.params]}")
-    return direct
+    return result, direct
 
 
 def build() -> tuple[dict[str, float], list[int]]:
     x1, x2, y = binomial_data()
     exog = sm.add_constant(np.column_stack([x1, x2]))
-    binomial = sm.GLM(y, exog, family=sm.families.Binomial()).fit()
-    se_report("binomial", exog, y, sm.families.Binomial(), lambda mu: mu * (1.0 - mu))
+    binomial, _ = se_report(
+        "binomial", exog, y, sm.families.Binomial(), lambda mu: mu * (1.0 - mu)
+    )
 
     px, py = poisson_data()
     pexog = sm.add_constant(px)
-    poisson = sm.GLM(py, pexog, family=sm.families.Poisson()).fit()
-    se_report("poisson", pexog, py, sm.families.Poisson(), lambda mu: mu)
+    poisson, _ = se_report("poisson", pexog, py, sm.families.Poisson(), lambda mu: mu)
 
     gx, gy = gamma_data()
     gexog = sm.add_constant(gx)
-    gamma = sm.GLM(gy, gexog, family=sm.families.Gamma(sm.families.links.Log())).fit()
     # Every Gamma IRLS weight is `1 / (V(mu) (deta/dmu)^2) = 1`, so the
     # scale-free covariance is exactly `inv(X'X)`. statsmodels multiplies its
     # own by the estimated dispersion, which `statforge` does not, so the
     # fixture records the direct inverse.
-    gamma_se = direct_se(gexog, np.ones_like(gy))
-    se_report("gamma", gexog, gy, sm.families.Gamma(sm.families.links.Log()),
-              lambda mu: np.ones_like(mu))
+    gamma, gamma_se = se_report(
+        "gamma",
+        gexog,
+        gy,
+        sm.families.Gamma(sm.families.links.Log()),
+        lambda mu: np.ones_like(mu),
+    )
     note(f"# gamma: statsmodels scale {gamma.scale:.17e} (ours is scale-free)")
 
     fixture = {
@@ -153,15 +160,26 @@ def main() -> int:
     fixture, response = build()
     if "--check" in sys.argv[1:]:
         committed = json.loads(FIXTURE.read_text(encoding="utf-8"))
-        stale = sorted(
-            key for key in set(committed) | set(fixture) if committed.get(key) != fixture.get(key)
-        )
+        # A different BLAS or statsmodels patch release moves these values in the
+        # last few bits, so the guard is a tolerance, not bit equality. 1e-10 is
+        # orders below the 4.3e-7 `bse` lag the fixture documents.
+        worst = 0.0
+        stale = []
+        for key in sorted(set(committed) | set(fixture)):
+            if key not in committed or key not in fixture:
+                stale.append((key, committed.get(key), fixture.get(key), math.inf))
+                continue
+            difference = abs(committed[key] - fixture[key]) / max(abs(committed[key]), 1e-12)
+            worst = max(worst, difference)
+            if difference > 1e-10:
+                stale.append((key, committed[key], fixture[key], difference))
         if stale:
-            for key in stale:
-                note(f"{key}: committed {committed.get(key)!r} != generated {fixture.get(key)!r}")
+            for key, want, got, difference in stale:
+                note(f"{key}: committed {want!r} vs generated {got!r} ({difference:.3e})")
             note(f"{FIXTURE} is stale: regenerate it with scripts/glm_reference.py")
             return 1
-        note(f"ok: {len(fixture)} reference values match {FIXTURE.name}")
+        note(f"ok: {len(fixture)} reference values within 1e-10 of {FIXTURE.name} "
+             f"(worst {worst:.1e})")
         return 0
     print(json.dumps(fixture, indent=2))
     print("const BINOMIAL_Y: [u8; 200] = [")
