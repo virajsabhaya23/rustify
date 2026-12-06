@@ -20,20 +20,23 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. Two are cross-language losses (GLM, SVG), one is an
+crate docs list. One is a cross-language loss (SVG), one is an
 absolute-throughput target (scatter batching is already 2.45× faster than
 matplotlib, but 21.6 ms is slower than it needs to be), one is duplication debt
 found in review. None is a wish list.
 
-1. **`statforge` IRLS** — 0.68× statsmodels on binomial GLM. Reuse the QR
-   factorisation across iterations instead of refactoring each time.
-2. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
+1. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
    Profile number formatting and `PathOp` allocation; keep byte determinism.
-3. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
+2. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
    (21.6 ms). Batch into a single path with per-point offsets and keep tooltips.
-4. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
+3. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
    beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
    in `docs/design/statforge.md`.
+
+The 0.1 binomial-GLM loss is closed: IRLS solves equilibrated normal equations
+with a verified-score guard and a QR fallback, 2.54× faster than statsmodels
+(`docs/benchmarks.md`). Reusing one QR factorisation across iterations, which
+this item used to propose, is not possible — the weights change every step.
 
 ## 0.2 — API and feature work
 

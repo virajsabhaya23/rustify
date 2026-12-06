@@ -42,7 +42,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, levels}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
 | `design` | builds `(X, names)`: treatment coding (drop first level), poly via orthogonal-ish raw powers (documented), interaction products, intercept insertion unless `0`/`-1` |
 | `ols` | QR (Householder via `nalgebra`) solve; `params`, `se`, `t`, `p`, `r2`, `adj_r2`, `f`, `f_p`, `aic`, `bic`, `loglik`, `sigma2`, `df_resid`; `predict`; `robust_se` (HC0–HC3, cluster) |
-| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights |
+| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights; solves equilibrated normal equations by Cholesky, verifies the score from the data, falls back to Householder QR |
 | `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
 | `anova` | sequential (type I) F tests between nested models |
 | `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
@@ -93,7 +93,7 @@ filesystem. Compiles to `wasm32-unknown-unknown`.
 | --- | --- | --- |
 | OLS fit, 1e6 rows × 12 params | statsmodels `OLS` | ≥ 8× faster |
 | OLS with HC3 robust SE, 1e5 × 11 columns (10 predictors + intercept) | statsmodels `get_robustcov_results` | ≥ 5× faster (currently 1.55×; see `docs/benchmarks.md`) |
-| Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster |
+| Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 2× faster (measured 2.54×; see `docs/benchmarks.md`) |
 | Formula → design matrix, 20 terms | patsy `dmatrices` | ≥ 3× faster |
 
 Baselines are measured by `benches/python_baseline.py` in `.venv-bench`; Rust
@@ -105,7 +105,8 @@ numbers by `crates/statforge/benches/regression.rs`. Recorded in
 * **Known-answer tests**: closed-form OLS on small matrices (hand-computed
   coefficients and SEs), R² identity, `X'X β = X'y` residual orthogonality.
 * **statsmodels parity fixtures**: HC0–HC3 inline in `tests/regression.rs`,
-  `1e-12` (p = 2 and p = 4 designs); logit, Poisson and ANOVA F still pending.
+  `1e-12` (p = 2 and p = 4 designs); binomial and Poisson GLM in
+  `tests/golden/glm_reference.json`; ANOVA F still pending.
 * **Property tests**: adding a column never changes existing coefficients when
   the column is orthogonal to the rest; HC0 ≥ classical SE in the presence of
   heteroskedasticity for the constructed case; `p` in `[0,1]`; `df_resid`

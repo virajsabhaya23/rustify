@@ -33,20 +33,23 @@ Updated 2026-12-06.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **542 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **545 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
 
-* Two benchmark losses (100k-line SVG, binomial GLM) are documented rather than
-  hidden, and both are in `ROADMAP.md` 0.2. Two former losses were fixed. Spline
-  evaluation was a harness artefact — SciPy was called once on a vector while we
-  called `eval` per point — and `CubicSpline::eval_many` now measures 1.9×
-  faster than SciPy, 4.6× faster than the per-point loop. HC3 built a dense
-  `p × p` matrix per observation; rank-one accumulation took it from 8.9 ms to
-  3.6 ms, 1.55× faster than statsmodels' 5.55 ms. The old row's 0.51× compared
+* One benchmark loss (100k-line SVG) is documented rather than hidden, and it
+  is in `ROADMAP.md` 0.2. Three former losses were fixed. Spline evaluation was
+  a harness artefact — SciPy was called once on a vector while we called `eval`
+  per point — and `CubicSpline::eval_many` now measures 1.9× faster than SciPy,
+  4.6× faster than the per-point loop. HC3 built a dense `p × p` matrix per
+  observation; rank-one accumulation took it from 8.9 ms to 3.6 ms, 1.55×
+  faster than statsmodels' 5.55 ms. Binomial GLM IRLS refactored the weighted
+  design with a fresh QR every iteration; equilibrated normal equations with a
+  verified-score guard took it from 130.3 ms to 34.6 ms, 2.54× faster than
+  statsmodels' 87.8 ms on the same bytes. The old HC3 row's 0.51× compared
   against a cached statsmodels call misread as 4.71 ms (it was 4.71 µs); the
-  baseline harness now fits a fresh model per sample. Both are pinned by
+  baseline harness now fits a fresh model per sample. All three are pinned by
   reference tests.
 * `learnforge` differentiation is thin per the gap analysis. Decision requested
   from the user; options are in `ROADMAP.md`.
@@ -54,6 +57,6 @@ committed for mathtext and six plotforge figures.
 
 ## Next
 
-0.2 performance debt (IRLS, SVG throughput, scatter batching), the `learnforge`
+0.2 performance debt (SVG throughput, scatter batching), the `learnforge`
 keep/drop decision, and approval to rewrite the 69 MB of committed build
 artifacts out of history.

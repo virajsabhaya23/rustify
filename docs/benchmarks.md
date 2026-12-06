@@ -1,9 +1,10 @@
 # Benchmarks: measured, not estimated
 
 All numbers below were produced on **this machine** on **2026-12-06**, by the
-two scripts committed in this repository (the paired before/after numbers in
-the prose come from the criterion benchmark in
-`crates/numforge/benches/numerics.rs`). Nothing in this file is projected,
+two scripts committed in this repository (the spline before/after numbers in the
+prose come from the criterion benchmark in
+`crates/numforge/benches/numerics.rs`; the GLM before/after is `benchcmp` on the
+same dataset, before and after the change). Nothing in this file is projected,
 extrapolated or copied from a blog post.
 
 This file is the canonical table; the README mirrors twelve of its rows, and
@@ -19,10 +20,18 @@ fits a fresh model for every timed sample, and the row was re-measured
 interleaved — one `benchcmp` run, then one Python run, three rounds — on the
 code at `fcfa08f`: 3.59 ms Rust and 5.55 ms statsmodels, the medians of the
 three rounds. Repeated HC3 runs span 3.2–4.5 ms on the Rust side and 5.5–6.9 ms
-on the Python side. The Rust column is
-the median of three `benchcmp` runs; the Python column is one
+on the Python side. The GLM row was re-measured the same way at `2cffd68`, with
+one harness change: `benchcmp` now writes its 100k × 10 logit fixture to
+`target/benchcmp-logit.csv` and `scripts/python_baseline.py` fits those bytes,
+because the two harnesses had been generating statistically similar but
+different data, and an IRLS iteration count changes with the data, so the ratio
+was partly measuring the datasets. Three interleaved rounds: 34.5–35.1 ms Rust,
+85.7–88.2 ms statsmodels; the medians are the row below. Both sides fit the same
+file and report the same intercept to 1.2e-14. For the earlier rows the Rust
+column is the median of three `benchcmp` runs and the Python column is a single
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
-three samples. The machine was otherwise busy (load average 3–8 on
+three samples; the HC3 and GLM rows are paired three-round medians on both
+sides. The machine was otherwise busy (load average 3–8 on
 15 cores), so absolute times carry a few percent of noise: across that session
 SciPy's `spline(qs)` varied from 36.7 to 50.8 µs while our vector path stayed
 within 3%, which is why the spline row uses the conservative end of the Python
@@ -62,7 +71,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
 | OLS + HC3 robust SE, 100k × 10 | 3.59 ms | 5.55 ms | **1.55×** | Rust wins |
-| Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
+| Binomial GLM (logit), 100k × 10 | 34.6 ms | 87.8 ms | **2.54×** | Rust wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
 | RandomForest, 50 trees, 5k × 20, 1 thread | 124.2 ms | 251.6 ms | **2.03×** | Rust wins |
@@ -71,10 +80,10 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
 construction (6.5×), vectorised spline evaluation (1.9×), scalar special
-functions (14.7×), heteroskedasticity-robust standard errors (1.55×),
-ranking-based AUC (6×), standardisation (1.5×) and single-threaded random
-forests (2×) are all cases where the Python side pays per-call overhead that a
-compiled loop does not.
+functions (14.7×), heteroskedasticity-robust standard errors (1.55×), binomial
+IRLS (2.54×), ranking-based AUC (6×), standardisation (1.5×) and single-threaded
+random forests (2×) are all cases where the Python side pays per-call overhead
+that a compiled loop does not.
 
 **Parity where the Python side is already C.** A 100k-point line to SVG is
 0.85× — 15% slower than matplotlib. That is the honest number: matplotlib's
@@ -104,11 +113,23 @@ triangle (66 multiply-adds per row at `p = 11`) and mirrored once at the end:
 measurement.) The estimator is unchanged, and tests pin HC0–HC3 to
 statsmodels' values to 1e-12.
 
+**Binomial GLM, before and after.** The 0.1 implementation refactored the
+weighted design with a fresh Householder QR on every IRLS iteration. The
+weighted cross-product is only 11 × 11, so IRLS now builds `X'WX` and `X'Wz` in
+one sequential pass over a row-major copy of the design and factors them by
+Cholesky: **130.3 ms → 34.6 ms**, a **3.8×** internal improvement (134.5 ms when
+this session re-timed the 0.1 code, so 3.8–3.9×) that turns the row into a
+**2.54×** win against statsmodels' 87.8 ms. The guard matters: normal equations
+square the condition number, so the columns are equilibrated before the
+factorisation and the finished fit is checked by evaluating the score in a fresh
+pass from the data, falling back to the QR path if it does not vanish to `1e-9`.
+Coefficients agree with statsmodels to 3e-11 on the committed fixture; our
+standard errors agree with a direct `inv(X'WX)` at the reported means to 1e-14,
+while statsmodels' `bse` is up to 4.3e-7 from that inverse because it whitens
+with an earlier IRLS step.
+
 **Losses we are not hiding.**
 
-* **Binomial GLM (0.68×).** Our IRLS does a fresh QR per iteration;
-  statsmodels reuses a factorisation across iterations. Fix: reuse the
-  factorisation when the weights change slowly (roadmap).
 * **100k-line SVG (0.85×).** Acceptable, but the gap is number formatting and
   per-point `PathOp` allocation, not the layout engine.
 
@@ -127,5 +148,7 @@ cargo run --release -p benchcmp
 ```
 
 The Rust harness prints `name<TAB>nanoseconds` on stdout so the two outputs can
-be diffed mechanically. `crates/*/benches/*.rs` hold the finer-grained criterion
+be diffed mechanically. It also writes `target/benchcmp-logit.csv`, and the
+Python script fits that file rather than generating its own GLM data, which is
+why the Rust command must run first. `crates/*/benches/*.rs` hold the finer-grained criterion
 benchmarks used during development; they are not the source of this table.

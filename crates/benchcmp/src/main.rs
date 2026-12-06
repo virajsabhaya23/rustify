@@ -252,6 +252,18 @@ fn main() {
         }
         logit_csv.push('\n');
     }
+    // Write the fixture where `scripts/python_baseline.py` reads it, so the
+    // statsmodels side fits exactly these bytes. Separate generators would make
+    // the two sides fit different datasets, and the ratio would then measure
+    // the data (iteration counts differ) rather than the implementation.
+    std::fs::write(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../target/benchcmp-logit.csv"
+        ),
+        &logit_csv,
+    )
+    .expect("writing the shared GLM fixture");
     let logit_df = statforge::DataFrame::from_csv_str(&logit_csv).unwrap();
     let logit_ns = time(1, 3, || {
         let g = statforge::glm(black_box(&logit_df), formula, statforge::Family::Binomial).unwrap();
@@ -344,6 +356,10 @@ fn main() {
     for r in &results {
         println!("{}\t{:.1}", r.name, r.ns_per_op);
     }
+    eprintln!(
+        "\nwrote target/benchcmp-logit.csv (the shared GLM fixture; \
+         scripts/python_baseline.py fits the same bytes)"
+    );
     eprintln!("\n{:<34} {:>14}", "workload", "time/op");
     eprintln!("{}", "-".repeat(50));
     for r in &results {
