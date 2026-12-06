@@ -1,0 +1,10 @@
+/Users/virajsabhaya/Desktop/AI-tools/rustify/bindings/python/target/release/build/num-complex/b53edf82a0f9d94a/out/num_complex-b53edf82a0f9d94a.d: /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/lib.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/cast.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/pow.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/complex_float.rs
+
+/Users/virajsabhaya/Desktop/AI-tools/rustify/bindings/python/target/release/build/num-complex/b53edf82a0f9d94a/out/libnum_complex-b53edf82a0f9d94a.rlib: /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/lib.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/cast.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/pow.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/complex_float.rs
+
+/Users/virajsabhaya/Desktop/AI-tools/rustify/bindings/python/target/release/build/num-complex/b53edf82a0f9d94a/out/libnum_complex-b53edf82a0f9d94a.rmeta: /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/lib.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/cast.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/pow.rs /Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/complex_float.rs
+
+/Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/lib.rs:
+/Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/cast.rs:
+/Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/pow.rs:
+/Users/virajsabhaya/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-complex-0.4.6/src/complex_float.rs:

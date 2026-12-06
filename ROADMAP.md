@@ -1,0 +1,105 @@
+# Roadmap
+
+Status: 0.1 is **shipped as source** (seven crates, all tests green, benchmarks
+measured). Nothing is published to crates.io: every crate has `publish = false`
+until the API stabilises.
+
+## 0.1 — what exists
+
+| Crate | Status | Tests |
+| --- | --- | --- |
+| `mathtext` | TeX-subset layout, metrics, mixed prose/math | see `README.md` |
+| `geoproj` | 8 projections with inverses, graticules, antimeridian, great circles | |
+| `plotforge` | SVG + PDF, 5 themes, 13 marks, ticks, legends, faceting, geo axes | |
+| `plotforge-live` | document model, widgets, server-rendered SVG, standalone HTML | |
+| `numforge` | special functions, quadrature, RK45, optimisation, interpolation, distributions | |
+| `statforge` | formula OLS/WLS/GLM, robust SEs, diagnostics, ANOVA, ARIMA | |
+| `learnforge` | transformers, estimators, pipeline, CV, grid search, metrics | |
+
+## 0.2 — correctness and performance debt (highest priority)
+
+These are the honest losses from `docs/benchmarks.md` and the limitations the
+crate docs list. Each is a measured problem, not a wish list.
+
+1. **`numforge::interp::CubicSpline::eval_many`** — a vectorised evaluation path.
+   Currently 0.60× SciPy on 10k points because of a `Result` per point in a loop.
+2. **`statforge` HC3** — 0.60× statsmodels. Replace the dense sandwich rebuild
+   with rank-1 accumulation and, optionally, a `blas` feature.
+3. **`statforge` IRLS** — 0.71× statsmodels on binomial GLM. Reuse the QR
+   factorisation across iterations instead of refactoring each time.
+4. **`plotforge` SVG throughput** — 0.86× matplotlib on a 100k-point line.
+   Profile number formatting and `PathOp` allocation; keep byte determinism.
+5. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
+   (21.7 ms). Batch into a single path with per-point offsets and keep tooltips.
+6. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
+   beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
+   in `docs/design/statforge.md`.
+
+## 0.2 — API and feature work
+
+### `plotforge`
+* PNG export via an optional `raster` feature (own deflate + bitmap font, or a
+  documented `resvg` bridge — decide with a spike, do not ship half-quality text).
+* Violin plots, 2D histogram/hexbin, stream graphs, polar axes.
+* Minor log ticks (computed but not drawn in 0.1).
+* A proper legend solver (current placement is a density heuristic).
+* `serde` representation of `Scene` for caching and remote rendering.
+
+### `mathtext`
+* `\left…\right` auto-sizing delimiters, `\begin{matrix}`, `\sqrt[n]{}`.
+* Kerning pairs for the base-14 faces; optional OpenType shaping behind a feature.
+* A `strict` parse mode exposed as a build-time lint for figure labels.
+
+### `geoproj`
+* Ellipsoidal (PROJ-compatible) variants for Albers/LCC/TM, behind a feature.
+* Natural Earth coastline data as an optional crate (no embedded blobs in core).
+* Conic and interrupted projections (Goode homolosine).
+
+### `plotforge-live`
+* WebSocket push for streaming data (currently request/response only).
+* Server-side sessions (one document per process today).
+* Auth hook and per-user state; TLS is explicitly out of scope (put it behind a
+  reverse proxy).
+
+### `numforge`
+* Stiff ODE solvers (BDF/Radau), `solve_bvp`.
+* Multi-dimensional quadrature, `quad_vec`.
+* FFT is deliberately delegated to `rustfft`.
+* Vectorised distribution evaluation over slices (`cdf_many`, `ppf_many`).
+
+### `statforge`
+* Sum/Helmert/polynomial contrasts.
+* Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares.
+* Mixed-effects and survival models: out of scope until the core is stable.
+
+### `learnforge` — scope decision required
+The gap analysis ranks it last (gap 3.5, differentiation 4/10) because
+`anofox-ml` already covers pipeline + CV + grid search. Options, in preference
+order:
+1. Add a `linfa` adapter and position it as "the sklearn-shaped façade over
+   Rust estimators" (reuse, do not rewrite).
+2. Fold the useful parts (metrics, CV, `Table`) into `statforge` and archive the
+   estimators.
+3. Keep as-is for reference, with the README stating the differentiation is
+   educational rather than competitive.
+
+Not decided in 0.1 because it does not block anything else.
+
+## 0.3 — ecosystem
+
+* Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
+  first, then follow semver.
+* Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
+  crate (PyO3 + maturin). The binding surface exists; wheels are not built in CI
+  yet.
+* A Quarto/Markdown figure pipeline? Only if a user asks; not a goal.
+* WASM demo page: `plotforge` is `no-fs` in its core and already compiles to
+  `wasm32-unknown-unknown`.
+
+## Explicit non-goals
+
+* A GUI toolkit, a notebook replacement, or a dataframe engine (use `polars`).
+* Re-implementing BLAS, FFT or GPU kernels (use `nalgebra`, `rustfft`, `burn`).
+* A JavaScript charting library. The live server sends SVG; that is the point.
+* Bit-for-bit matplotlib compatibility. We target the *figures people publish*,
+  not matplotlib's API.

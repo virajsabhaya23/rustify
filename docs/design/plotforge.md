@@ -1,0 +1,131 @@
+# Design: `plotforge` — publication-oriented vector figures
+
+Owner: Visualization agent · Status: 0.1 built · Contract: `docs/api-contracts.md` §4
+
+## Problem
+
+`matplotlib` is downloaded **207.7M times/month** and remains the default for
+figures that go into papers. Rust's most-used plotting crate, `plotters`, has
+**74.9M downloads in 90 days** but last released **2024-09-08**, and it is a
+*drawing* toolkit: you place shapes on a canvas and own every layout decision.
+There is no tick algorithm, no legend placement, no statistical marks, no
+mathtext, no map projection — and no golden-image suite, so visual regressions
+are invisible.
+
+`plotforge` is the figure system: scales, ticks, layout, marks, themes and two
+vector backends, with the output pinned by committed goldens.
+
+## API
+
+```rust
+let mut fig = Figure::new(6.0, 4.0);              // inches
+fig.theme(Theme::paper()).title("Residuals");
+fig.axes(0)
+    .scatter(&x, &y).color(Color::hex("#D55E00")).size(3.0).label("data")
+    .line(&fit_x, &fit_y).color(Color::hex("#0072B2")).width(1.4).label("fit");
+fig.axes(0)
+    .set_xlabel("fitted $\\hat{y}$")
+    .set_ylabel("residual $r$")
+    .set_yscale(ScaleKind::SymLog { linthresh: 1e-3 })
+    .legend(true)
+    .grid(true);
+fig.save_svg("residuals.svg")?;   // or fig.svg() / fig.pdf() / fig.save_pdf()
+```
+
+Additive surface beyond the contract: `bar_stacked`, `boxplot`, `heatmap`,
+`contour`, `ribbon`/`fill_between`, `step`, `errorbar(_asym)`, `hline`/`vline`,
+`annotate`, `geo_line`/`geo_scatter`, `set_xticks`/`set_yticks`, `Axes::geo`.
+
+## Architecture
+
+```
+Figure (inches) ──layout──> Scene { primitives in points, y down } ──> SVG
+                                                             └────> PDF
+```
+
+* **`canvas`** — `Primitive::{Path, Rect, Text, Group}`; `Text` carries
+  `Vec<mathtext::TextRun>`, an anchor and an `angle` for rotated labels. A
+  `Group` may clip. Nothing backend-specific leaks into layout.
+* **`scale`** — linear, log10, symlog, sqrt, reverse and categorical, each with
+  `forward`/`inverse` and a tick generator.
+* **Ticks** — Talbot, Lin & Hanrahan's extended Wilkinson algorithm: candidate
+  steps from {1, 2, 2.5, 5, 10}×10ᵏ scored on simplicity, coverage, density and
+  legibility. Labels go through `fmt` (fixed/scientific/SI/percent) rather than
+  `Debug`, because `1e-7` in a paper is `10⁻⁷` or `0.0000001`, never `1e-7`.
+* **`stats`** — Freedman–Diaconis/Sturges histogram bins, linear-interpolated
+  quartiles for boxplots, marching squares for contours. Kept here (not in
+  `numforge`) so the renderer stays dependency-light and the algorithms are
+  tested against hand values.
+* **`axes`** — a deliberate two-pass layout: compute data limits, choose ticks,
+  *measure* the resulting labels, then size the panel. Single-pass layout is why
+  many Rust charts clip their y-axis labels.
+* **`svg` / `pdf`** — both consume the same `Scene`. The PDF writer emits a
+  minimal PDF 1.4: base-14 fonts (Times/Helvetica/Courier/Symbol), vector paths,
+  clipping and text matrices, with a real xref table. Greek letters are mapped to
+  the Symbol font; anything outside WinAnsi becomes `?` and is documented.
+* **`geo`** — `LonLat` data with a `geoproj::Projection`: great-circle
+  densification, antimeridian splitting, graticules.
+
+## Why it is differentiated
+
+1. **Verified, not just rendered.** Six committed SVG goldens compared
+   byte-for-byte, PDF structure assertions (not "it opens"), and a
+   `proptest` property that arbitrary finite data never produces `NaN` in the
+   output.
+2. **Determinism by construction.** Coordinates round through `fmt::num` to three
+   decimals; no layer iterates a hash map. A diff means a change.
+3. **Typography is a first-class crate.** `mathtext` produces positioned runs and
+   strokes with real AFM metrics, so a label like `$\frac{\partial L}{\partial
+   w}$` is laid out, not approximated.
+4. **One scene, two backends.** SVG and PDF cannot drift because they consume
+   identical primitives.
+5. **Honest limits.** No raster output, base-14 fonts only, heuristic legend
+   placement, spherical projections — all stated in the crate docs.
+
+## Meets the competition where it is
+
+`dataviz` 1.0 (2026-11-20) is **ahead on features**: 120+ chart types, PNG/JPEG/
+WebP/HTML/GIF/MP4, GPU and WASM backends, nine projections, bundled country
+outlines. Its README was read directly on 2026-12-06 rather than trusting a
+summary, and this document is corrected accordingly.
+
+`plotforge` therefore does **not** compete on chart count. It competes on:
+
+1. **Verification** — six byte-compared SVG goldens, PDF structure assertions, a
+   determinism test, and a published benchmark table that includes the loss to
+   matplotlib (0.86× on a 100k-point line). No equivalent published suite was
+   found for `dataviz`; that is an absence of evidence, not proof of absence.
+2. **Composability** — `mathtext` and `geoproj` are independent crates with zero
+   dependencies, usable by any renderer.
+3. **The server story** — `plotforge-live` is the Bokeh/Dash gap; `dataviz` has
+   interactive *windows* and single-file HTML, not a document server with
+   widget callbacks.
+
+A user who needs breadth today should use `dataviz`. A user who needs auditable
+figures, or a dashboard, has no verified alternative yet.
+
+## WASM and native
+
+The layout and SVG backends use `std` only (no filesystem, no threads), so the
+crate compiles to `wasm32-unknown-unknown`; `save_*` is a thin wrapper over
+`svg()`/`pdf()`. No wasm-bindgen dependency in the library.
+
+## Benchmarks
+
+`crates/benchcmp` and `crates/plotforge/benches/render.rs`:
+
+| Workload | Ours | matplotlib | Verdict |
+| --- | ---: | ---: | --- |
+| 100k line → SVG | 16.8 ms | 14.4 ms | 0.86× |
+| 100k line → PDF | 16.5 ms | 16.0 ms | 0.97× |
+| 10k scatter → SVG | 21.7 ms | 55.5 ms | 2.56× |
+
+Must-win target for 0.2: close the 100k-line gap (number formatting + path
+allocation) and batch scatter markers.
+
+## Test plan (as built)
+
+96 unit + 18 integration + 24 doc tests; goldens for line/scatter with mathtext,
+grouped bar, boxplot, heatmap, log–log and a geo map; PDF structural tests;
+determinism test (two renders, identical bytes); proptest for no-panic and
+no-`NaN`; an example gallery that writes 10 figures in both formats.

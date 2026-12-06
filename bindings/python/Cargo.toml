@@ -1,0 +1,22 @@
+[package]
+name = "rustify-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Python bindings for the rustify crates (plotforge, numforge, statforge)"
+publish = false
+
+# Its own workspace: the bindings must not make the library workspace depend on
+# PyO3 or on a Python interpreter being present.
+[workspace]
+
+[lib]
+name = "rustify"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+plotforge = { path = "../../crates/plotforge" }
+numforge = { path = "../../crates/numforge" }
+statforge = { path = "../../crates/statforge" }

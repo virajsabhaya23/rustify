@@ -1,0 +1,200 @@
+# rustify
+
+Native Rust replacements for the Python scientific stack — starting with the
+part Python still does best: **figures**.
+
+Seven crates, 32.7k lines, **526 passing tests**, no `unsafe`, no Python, no
+JavaScript runtime, no LaTeX install.
+
+```rust
+use plotforge::{Color, Figure, Theme};
+
+let x: Vec<f64> = (0..200).map(|i| f64::from(i) / 20.0).collect();
+let y: Vec<f64> = x.iter().map(|v| v.sin() * (-v / 6.0).exp()).collect();
+
+let mut fig = Figure::new(6.0, 3.6);
+fig.theme(Theme::paper()).title("Damped response $y = e^{-t/6}\\sin t$");
+fig.axes(0)
+    .line(&x, &y)
+    .color(Color::hex("#0072B2"))
+    .width(1.6)
+    .label("response");
+fig.axes(0)
+    .set_xlabel("time $t$ (s)")
+    .set_ylabel("amplitude")
+    .legend(true)
+    .grid(true);
+
+fig.save_svg("figure.svg")?;
+fig.save_pdf("figure.pdf")?;
+```
+
+Both files are vector, both come from the same scene graph, and both are
+byte-identical across runs.
+
+---
+
+## Why this exists
+
+The gap analysis in [`docs/gap-analysis.md`](docs/gap-analysis.md) is built from
+PyPI downloads, crates.io release data and a feature audit done on **2026-12-06**.
+The short version:
+
+* The dominant Rust plotting crate, `plotters`, has **74.9M downloads in 90 days**
+  but its last release was **2024-09-08**, and it is a drawing toolkit: no
+  mathtext, no map projections, no statistical marks.
+* `dataviz` 1.0 (2026-11-20) is genuinely capable — 120+ chart types,
+  PNG/SVG/PDF/HTML/WASM, TeX math, nine projections, a bundled world map — and
+  has **792 downloads in 90 days**. Capability exists; adoption and published
+  verification do not. We say so in the design doc and do not compete on chart
+  count.
+* A Bokeh/Dash-style server **does not exist natively** — every Rust option wraps
+  JavaScript.
+* `statsmodels`-shaped inference exists only as `inferust` 0.9.1, released
+  **2026-12-05**, with **108 downloads in 90 days**.
+* scikit-learn glue (`anofox-ml`) and SciPy numerics (`scirs2`, `sci-rs`) are
+  partially covered — which is why those two targets are scoped narrowly and
+  ranked last.
+
+So the thesis is not "nothing exists". It is: **Rust has prototypes; it lacks
+verified, maintained, benchmarked replacements.**
+
+## The crates
+
+| Crate | What it does | Lines | Key idea |
+| --- | --- | ---: | --- |
+| [`plotforge`](crates/plotforge) | publication-oriented SVG + PDF figures | 7,606 | one `Scene`, two backends, byte-deterministic output |
+| [`mathtext`](crates/mathtext) | TeX-subset math layout in labels | 2,254 | real metrics + fractions/radicals/accents without LaTeX |
+| [`geoproj`](crates/geoproj) | 8 map projections with inverses | 1,038 | spherical formulas, tested round-trips, antimeridian clipping |
+| [`plotforge-live`](crates/plotforge-live) | Bokeh/Dash-style server dashboards | 3,205 | server renders SVG; browser only swaps markup |
+| [`numforge`](crates/numforge) | SciPy-shaped numerics | 5,799 | one `Result`, error estimates, 1e-12 accuracy contract |
+| [`statforge`](crates/statforge) | statsmodels-shaped inference | 5,418 | formula interface, HC0–HC3, diagnostics, ANOVA |
+| [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | 7,349 | pipeline, CV, grid search (see scope note) |
+
+`crates/benchcmp` is the cross-language timing harness; it is not a library.
+
+### Server-rendered dashboards
+
+```rust
+let mut doc = Document::new("Sales");
+doc.add_table("sales", table);
+doc.add_plot(PlotSpec::line("sales", "day", "revenue").title("Revenue"));
+doc.slider("window", 1.0, 90.0, 30.0);
+doc.on_change(|state, doc| {
+    let window = state.number("window").unwrap_or(30.0) as usize;
+    doc.replace_table("sales", windowed(window));
+    Ok(())
+});
+let server = doc.serve("127.0.0.1:8080")?;
+```
+
+The browser gets HTML, inline CSS and an inline script; every widget change posts
+JSON and receives fresh SVG. There is no charting library on the client, no
+bundler, and no client-side data model to drift out of sync.
+
+### Inference, not just prediction
+
+```rust
+let df = DataFrame::from_csv_str(csv)?;
+let model = ols(&df, "y ~ x1 + C(group) + x1:x2")?;
+println!("{}", model.summary());
+let robust = model.robust_se(CovKind::Hc3)?;
+let diag = model.diagnostics();
+```
+
+### Numerics with an accuracy contract
+
+```rust
+let r = quad::integrate(|x| (-x * x).exp(), 0.0, f64::INFINITY, &Default::default())?;
+assert!(r.converged);
+assert!((r.value - std::f64::consts::FRAC_PI_4.sqrt()).abs() < 1e-9);
+```
+
+## Measured performance
+
+Full methodology and the losses in [`docs/benchmarks.md`](docs/benchmarks.md).
+Same machine, 2026-12-06, best mean of 3 samples.
+
+| Workload | Rust | Python | Ratio |
+| --- | ---: | ---: | ---: |
+| 10k scatter → SVG | 21.7 ms | 55.5 ms | **2.56× faster** |
+| 100k line → SVG | 16.8 ms | 14.4 ms | **0.86× (slower)** |
+| 100k line → PDF | 16.5 ms | 16.0 ms | 0.97× (parity) |
+| Adaptive quadrature | 0.64 µs | 7.76 µs | **12.1× faster** |
+| Cubic spline build (1k) | 7.8 µs | 49.7 µs | **6.4× faster** |
+| Cubic spline eval (10k) | 85.3 µs | 50.8 µs | **0.60× (slower)** |
+| `ln_gamma` (scalar) | 4.3 ns | 62.6 ns | **14.6× faster** |
+| OLS 100k × 10 | 16.6 ms | 17.3 ms | 1.04× |
+| OLS + HC3 | 9.3 ms | 5.5 ms | **0.60× (slower)** |
+| Binomial GLM 100k × 10 | 141 ms | 100 ms | **0.71× (slower)** |
+| StandardScaler 100k × 20 | 4.3 ms | 7.8 ms | **1.80× faster** |
+| ROC AUC, 1M scores | 20.3 ms | 121.0 ms | **5.96× faster** |
+
+We publish the four losses as prominently as the eight wins; the roadmap lists
+them as the 0.2 correctness-and-performance debt.
+
+## How it is verified
+
+* **526 tests**: unit, integration, property (`proptest`), doc tests.
+* **Golden images**: six committed SVG goldens (line+scatter with mathtext,
+  grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
+  regenerate explicitly with `UPDATE_GOLDEN=1`.
+* **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
+  with coordinates, so a metrics change is visible in review.
+* **PDF structure**: header, xref byte offsets, page count and balanced graphics
+  state are asserted, not eyeballed.
+* **Reference values**: `numforge` compares 109 fixtures against mpmath
+  (40-digit) values; `statforge` checks OLS/p-values against exact rational
+  arithmetic; `plotforge` checks quartiles and tick selection against hand
+  values.
+* **Determinism**: two renders of the same figure produce identical bytes, so a
+  diff in CI means a real change.
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+```
+
+## What does not work (yet)
+
+Honest list, also in each crate's docs:
+
+* **No PNG/raster export.** Needs a text rasteriser; use `resvg` on the SVG.
+* **PDF uses base-14 fonts only** — no font embedding, so PDF text metrics can
+  differ slightly from SVG.
+* **Mathtext is a subset**: no `\begin{align}`, no `\left…\right` sizing, no
+  colour.
+* **Projections are spherical**, not PROJ/EPSG-exact.
+* **Dashboards are request/response**, not websockets; one document per process.
+* **No sparse/SciPy-specialised** structures, no stiff ODE solvers.
+* **`learnforge`'s differentiation is thin** — `anofox-ml` already covers the
+  glue. `ROADMAP.md` records the scope decision.
+* **Not published to crates.io.** `publish = false` until the API stabilises.
+
+## Python interop
+
+`bindings/python` is a PyO3 + maturin module exposing `plotforge.Figure`,
+`numforge.integrate/special/dist` and `statforge.ols`, so a Python codebase can
+move one hot path at a time. It is a separate workspace and not a member of the
+main one; see [`bindings/python/README.md`](bindings/python/README.md).
+
+## Repository map
+
+```
+crates/           the seven libraries + benchcmp
+docs/
+  gap-analysis.md the evidence behind the selection
+  api-contracts.md the frozen interfaces between crates
+  benchmarks.md   measured, reproducible comparison
+  design/         one-page design docs per crate
+  status/         per-agent progress reports
+scripts/          evidence collection + Python baselines
+bindings/python/  PyO3 bindings
+```
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your
+option.

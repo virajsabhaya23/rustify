@@ -1,0 +1,116 @@
+# Design: `statforge` — statsmodels-shaped statistics in Rust
+
+Owner: Statistics agent · Status: 0.1 spec, frozen · Contract: `docs/api-contracts.md` §7
+
+## Problem
+
+`statsmodels` is downloaded **44M times/month**. Its job is the one thing
+`scikit-learn` deliberately refuses to do: *inference*. Coefficients with
+standard errors, t and F statistics, p-values, R², AIC/BIC, robust (heteroskedasticity-consistent)
+covariance, ANOVA tables, and a formula interface that turns `"y ~ x1 + C(g) + x1:x2"`
+into a design matrix.
+
+Rust has **no equivalent**. `smartcore` (646k downloads) and `linfa` (2.3M) are
+prediction-first: no formula parsing, no p-values, no robust SE, no diagnostics,
+no summary table. Anyone doing econometrics or A/B analysis in Rust today
+hand-rolls the design matrix and the covariance math — the exact place where a
+silent bug produces a wrong published number.
+
+## API
+
+```rust
+use statforge::{DataFrame, ols, glm, Family, CovKind};
+
+let df = DataFrame::from_csv_str(CSV)?;                  // f64 + categorical columns
+let m = ols(&df, "y ~ x1 + C(group) + x1:x2 + log(x3)")?;
+
+m.summary();                    // aligned, printable coefficient table
+m.coef("x1");                   // Option<f64>
+m.robust_se(CovKind::Hc3);      // heteroskedasticity-consistent SEs
+m.predict(&df)?;                // fitted values for new data
+m.diagnostics();                // residuals, leverage, Cook's D, VIF, DW, JB
+statforge::anova(&[&m_reduced, &m_full]);   // sequential F test
+
+let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
+```
+
+## Architecture
+
+| Module | Contents |
+| --- | --- |
+| `data` | `DataFrame`: ordered columns, `f64` or categorical (`String`); `from_csv_str`, `from_columns`, `select`, `push_column`; deterministic level ordering (sorted) |
+| `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, levels}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
+| `design` | builds `(X, names)`: treatment coding (drop first level), poly via orthogonal-ish raw powers (documented), interaction products, intercept insertion unless `0`/`-1` |
+| `ols` | QR (Householder via `nalgebra`) solve; `params`, `se`, `t`, `p`, `r2`, `adj_r2`, `f`, `f_p`, `aic`, `bic`, `loglik`, `sigma2`, `df_resid`; `predict`; `robust_se` (HC0–HC3, cluster) |
+| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights |
+| `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
+| `anova` | sequential (type I) F tests between nested models |
+| `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
+| `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by conditional sum of squares + Nelder–Mead (local, 60 lines; consolidated into `numforge` in 0.2) |
+| `summary` | `Summary` with `Display` (plain-text aligned table) and `to_rows()` for plotting |
+
+The p-value machinery (`betainc`, `gammainc`) is a small internal `pval` module
+in 0.1 — ~70 lines of continued fractions, tested against published t/F/χ²
+values. **Known duplication:** `numforge::dist` will own this in 0.2 and
+`statforge` will delegate; tracked as a roadmap item so the boundary is honest
+rather than pretended.
+
+## Why it is differentiated
+
+1. **Formula interface with categorical coding.** No Rust crate has one. This is
+   the actual adoption blocker for statsmodels users.
+2. **Inference, not prediction.** p-values, robust SEs, diagnostics and ANOVA
+   tables are the product.
+3. **Deterministic level ordering and column names** so a summary is diffable in
+   CI — reproducible research in a way statsmodels is not (patsy orders by first
+   appearance).
+4. Numerically identical to statsmodels on the reference datasets (checked to
+   `1e-10`); see the benchmark table below.
+
+## Non-goals for 0.1
+
+Mixed-effects models, GEE, state-space models, survival analysis, penalised
+regression, and formula macros (`I()`, `bs()`, `cr()`) beyond the listed set.
+Each is a `ROADMAP.md` entry, not a silent stub. Unknown formula syntax is a
+hard `Err` with the offending token and column, never a silently dropped term.
+
+## Python interop
+
+`bindings/python` exposes `statforge.ols(formula, data_dict)` returning a Python
+object with `.params`, `.bse`, `.pvalues`, `.rsquared`, `.summary()`, designed to
+be a drop-in for the read-only parts of `statsmodels.OLSResults`. This is the
+gradual-adoption path: run Rust for the fit, keep Python for plotting the
+summary.
+
+## WASM / native
+
+Pure computation, no I/O. `DataFrame::from_csv_str` keeps WASM builds free of a
+filesystem. Compiles to `wasm32-unknown-unknown`.
+
+## Benchmarks it must beat
+
+| Benchmark | Baseline | Target |
+| --- | --- | --- |
+| OLS fit, 1e6 rows × 12 params | statsmodels `OLS` | ≥ 8× faster |
+| OLS with HC3 robust SE, 1e5 × 12 | statsmodels `get_robustcov_results` | ≥ 5× faster |
+| Binomial GLM, 1e5 × 10, 20 IRLS iters | statsmodels `GLM` | ≥ 4× faster |
+| Formula → design matrix, 20 terms | patsy `dmatrices` | ≥ 3× faster |
+
+Baselines are measured by `benches/python_baseline.py` in `.venv-bench`; Rust
+numbers by `crates/statforge/benches/regression.rs`. Recorded in
+`docs/benchmarks.md` with the exact command, so a reader can reproduce them.
+
+## Test plan
+
+* **Known-answer tests**: closed-form OLS on small matrices (hand-computed
+  coefficients and SEs), R² identity, `X'X β = X'y` residual orthogonality.
+* **statsmodels parity fixtures** (`tests/golden/statsmodels_*.json`): OLS,
+  HC3, logit, Poisson, ANOVA F — `1e-10` tolerance.
+* **Property tests**: adding a column never changes existing coefficients when
+  the column is orthogonal to the rest; HC0 ≥ classical SE in the presence of
+  heteroskedasticity for the constructed case; `p` in `[0,1]`; `df_resid`
+  arithmetic.
+* **Formula tests**: every term type, interactions, no-intercept, unknown
+  column errors, duplicate terms, categorical with a single level.
+* **Edge cases**: perfect collinearity (`Err(Collinear)`), zero variance,
+  n < p, empty frame, non-finite values.
