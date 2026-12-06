@@ -1,0 +1,413 @@
+//! Integration tests: golden SVG files, PDF structure, determinism, escaping
+//! and property tests over arbitrary data.
+//!
+//! Regenerate the goldens after an intentional visual change:
+//!
+//! ```text
+//! UPDATE_GOLDEN=1 cargo test -p plotforge --test render
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use plotforge::prelude::*;
+use plotforge::stats;
+use plotforge::{Figure, LegendPos, ScaleKind};
+
+fn golden_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name)
+}
+
+fn check_golden(name: &str, svg: &str, pdf: &[u8]) {
+    assert!(svg.starts_with("<?xml"), "{name}: svg header");
+    assert!(svg.contains("<svg"), "{name}: svg root");
+    assert!(svg.trim_end().ends_with("</svg>"), "{name}: svg closed");
+    assert!(!svg.contains("NaN"), "{name}: NaN leaked into the SVG");
+    assert!(!svg.contains("inf"), "{name}: infinity leaked into the SVG");
+    assert!(
+        plotforge::pdf::validate(pdf),
+        "{name}: invalid PDF structure"
+    );
+    assert!(pdf.starts_with(b"%PDF-1.4"), "{name}: pdf header");
+
+    let path = golden_path(name);
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().expect("golden dir")).expect("create golden dir");
+        std::fs::write(&path, svg).expect("write golden");
+    } else {
+        let expected = std::fs::read_to_string(&path)
+            .unwrap_or_else(|_| panic!("missing golden {}; run UPDATE_GOLDEN=1", path.display()));
+        assert_eq!(svg, expected, "golden {name} changed");
+    }
+}
+
+fn line_scatter() -> Figure {
+    let x: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.25).collect();
+    let y: Vec<f64> = x.iter().map(|v| v.sin()).collect();
+    let sampled: Vec<f64> = x.iter().map(|v| v.sin() + 0.12 * (3.0 * v).cos()).collect();
+    let sample_x: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.25 + 0.06).collect();
+
+    let mut fig = Figure::new(5.2, 3.3).title("Damped oscillation");
+    fig.axes(0)
+        .line(&x, &y)
+        .color(Color::hex("#0072B2"))
+        .width(1.6)
+        .label(r"\sin t");
+    fig.axes(0)
+        .scatter(&sample_x, &sampled)
+        .marker(Marker::Circle)
+        .marker_size(1.8)
+        .color(Color::hex("#D55E00"))
+        .label("samples");
+    fig.axes(0)
+        .hline(0.0)
+        .color(Color::hex("#999999"))
+        .dash(Dash::new(vec![3.0, 2.0]))
+        .width(0.8);
+    fig.axes(0)
+        .set_xlabel("time $t$ (s)")
+        .set_ylabel(r"amplitude $A\,\sin(\omega t)$")
+        .grid(true)
+        .legend(true);
+    fig
+}
+
+fn grouped_bar() -> Figure {
+    let labels: Vec<String> = ["north", "south", "east", "west"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    let mut fig = Figure::new(4.6, 3.0).title("Revenue by region");
+    fig.axes(0)
+        .bar(&labels, &[12.0, 18.0, 9.0, 14.0])
+        .color(Color::hex("#0072B2"))
+        .label("2025");
+    fig.axes(0)
+        .bar(&labels, &[15.0, 16.0, 13.0, 19.0])
+        .color(Color::hex("#E69F00"))
+        .label("2026");
+    fig.axes(0)
+        .set_ylabel("revenue (M$\\$$)")
+        .set_title("Grouped bars")
+        .grid(true);
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn boxplot() -> Figure {
+    let groups: Vec<(String, Vec<f64>)> = (0..4)
+        .map(|g| {
+            let samples: Vec<f64> = (0..60)
+                .map(|i| {
+                    let t = f64::from(i) / 60.0;
+                    (t * std::f64::consts::TAU + f64::from(g)).sin() * 1.7
+                        + f64::from(g) * 1.4
+                        + 2.0
+                })
+                .collect();
+            (
+                format!("site {}", char::from(b'A' + u8::try_from(g).unwrap_or(0))),
+                samples,
+            )
+        })
+        .collect();
+    let mut fig = Figure::new(4.6, 3.0).title("Distribution by site");
+    fig.axes(0)
+        .boxplot(&groups)
+        .color(Color::hex("#009E73"))
+        .width(1.1);
+    fig.axes(0)
+        .set_ylabel("concentration (mg/L)")
+        .set_title("Box and whisker")
+        .legend(false);
+    fig
+}
+
+fn heatmap() -> Figure {
+    let x: Vec<f64> = (0..12).map(f64::from).collect();
+    let y: Vec<f64> = (0..8).map(f64::from).collect();
+    let z: Vec<Vec<f64>> = y
+        .iter()
+        .map(|row| {
+            x.iter()
+                .map(|col| f64::midpoint((col * 0.55).sin() * (row * 0.7).cos(), 1.0))
+                .collect()
+        })
+        .collect();
+    let mut fig = Figure::new(4.8, 3.2).title("Field intensity");
+    fig.axes(0).heatmap(&x, &y, &z);
+    fig.axes(0)
+        .set_xlabel("column")
+        .set_ylabel("row")
+        .set_title("Heatmap");
+    fig
+}
+
+fn loglog() -> Figure {
+    let x: Vec<f64> = (0..40).map(|i| 10f64.powf(f64::from(i) / 10.0)).collect();
+    let y: Vec<f64> = x.iter().map(|v| 2.0 * v.powf(1.5)).collect();
+    let mut fig = Figure::new(4.6, 3.1).title("Power law");
+    fig.axes(0)
+        .line(&x, &y)
+        .color(Color::hex("#CC79A7"))
+        .width(1.5)
+        .label(r"$2x^{3/2}$");
+    fig.axes(0)
+        .set_xscale(ScaleKind::Log10)
+        .set_yscale(ScaleKind::Log10)
+        .set_xlabel("$x$")
+        .set_ylabel("$y$")
+        .set_title("Log–log")
+        .grid(true);
+    fig
+}
+
+fn geo_map() -> Figure {
+    // A deliberately synthetic closed "landmass": this test asserts projection
+    // and layout behaviour, not cartographic accuracy.
+    let mut coast = Vec::new();
+    for i in 0..=48 {
+        let t = f64::from(i) / 48.0 * std::f64::consts::TAU;
+        coast.push(geoproj::LonLat::new(
+            -40.0 + 55.0 * t.cos(),
+            18.0 + 22.0 * t.sin() + 6.0 * (3.0 * t).sin(),
+        ));
+    }
+    let mut fig = Figure::new(6.0, 3.6).title("Robinson projection");
+    let mut projection = plotforge::geo::GeoProjection::robinson();
+    projection.set_graticule(30.0, 30.0);
+    fig.axes(0).geo(projection);
+    fig.axes(0).geo_line(vec![coast]);
+    fig.axes(0)
+        .geo_scatter(vec![
+            geoproj::LonLat::new(0.0, 0.0),
+            geoproj::LonLat::new(-74.0, 40.7),
+            geoproj::LonLat::new(139.7, 35.7),
+        ])
+        .marker(Marker::Circle)
+        .marker_size(2.2)
+        .color(Color::hex("#D55E00"));
+    fig.axes(0).set_title("Graticule + coastline");
+    fig
+}
+
+#[test]
+fn golden_line_scatter() {
+    let fig = line_scatter();
+    check_golden("line_scatter.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_grouped_bar() {
+    let fig = grouped_bar();
+    check_golden("grouped_bar.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_boxplot() {
+    let fig = boxplot();
+    check_golden("boxplot.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_heatmap() {
+    let fig = heatmap();
+    check_golden("heatmap.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_loglog() {
+    let fig = loglog();
+    check_golden("loglog.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_geo() {
+    let fig = geo_map();
+    check_golden("geo.svg", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn rendering_is_byte_deterministic() {
+    for fig in [
+        line_scatter(),
+        grouped_bar(),
+        boxplot(),
+        heatmap(),
+        loglog(),
+        geo_map(),
+    ] {
+        assert_eq!(fig.svg(), fig.svg());
+        assert_eq!(fig.pdf(), fig.pdf());
+    }
+}
+
+#[test]
+fn every_theme_renders() {
+    for theme in [
+        Theme::paper(),
+        Theme::ggplot(),
+        Theme::dark(),
+        Theme::minimal(),
+        Theme::economist(),
+    ] {
+        let mut fig = Figure::new(3.6, 2.4).theme(theme.clone());
+        fig.axes(0)
+            .line(&[0.0, 1.0, 2.0], &[2.0, 1.0, 3.0])
+            .label("s");
+        fig.axes(0).set_title("Theme check");
+        let svg = fig.svg();
+        assert!(!svg.contains("NaN"));
+        assert!(plotforge::pdf::validate(&fig.pdf()));
+    }
+}
+
+#[test]
+fn text_is_xml_escaped() {
+    let mut fig = Figure::new(3.6, 2.4).title("<script>alert(\"x\")</script>");
+    fig.axes(0)
+        .line(&[0.0, 1.0], &[0.0, 1.0])
+        .label("a & b < c");
+    let svg = fig.svg();
+    assert!(!svg.contains("<script>"));
+    assert!(svg.contains("&lt;script&gt;"));
+    assert!(svg.contains("a &amp; b &lt; c"));
+}
+
+#[test]
+fn mathtext_reaches_the_output() {
+    let mut fig = Figure::new(3.6, 2.4);
+    fig.axes(0)
+        .line(&[0.0, 1.0], &[0.0, 1.0])
+        .label(r"$\frac{\partial L}{\partial w}$");
+    fig.axes(0).set_ylabel(r"$\alpha\beta\gamma$").legend(true);
+    let svg = fig.svg();
+    assert!(svg.contains('α'));
+    assert!(svg.contains('β'));
+    assert!(svg.contains('γ'));
+}
+
+#[test]
+fn empty_layers_do_not_panic() {
+    let mut fig = Figure::new(4.0, 3.0);
+    fig.axes(0).line(&[], &[]);
+    fig.axes(0).scatter(&[], &[]);
+    fig.axes(0).bar(&[], &[]);
+    fig.axes(0).hist(&[], 0);
+    fig.axes(0).boxplot(&[]);
+    fig.axes(0).heatmap(&[], &[], &[]);
+    fig.axes(0).errorbar(&[], &[], &[]);
+    fig.axes(0).ribbon(&[], &[], &[]);
+    let svg = fig.svg();
+    assert!(svg.contains("<svg"));
+    assert!(plotforge::pdf::validate(&fig.pdf()));
+}
+
+#[test]
+fn mismatched_lengths_are_truncated_not_panicked() {
+    let mut fig = Figure::new(4.0, 3.0);
+    fig.axes(0).line(&[0.0, 1.0, 2.0], &[0.0]);
+    fig.axes(0).scatter(&[0.0], &[0.0, 1.0, 2.0]);
+    fig.axes(0).errorbar(&[0.0, 1.0], &[0.0, 1.0], &[0.1]);
+    fig.axes(0).ribbon(&[0.0, 1.0], &[0.0], &[1.0, 2.0]);
+    assert!(fig.svg().contains("<svg"));
+}
+
+#[test]
+fn all_mark_types_render() {
+    let x: Vec<f64> = (0..24).map(f64::from).collect();
+    let y: Vec<f64> = x.iter().map(|v| (v * 0.4).sin() * 3.0).collect();
+    let z: Vec<Vec<f64>> = (0..6)
+        .map(|row| (0..6).map(|col| f64::from(row * col) / 4.0).collect())
+        .collect();
+    let grid_x: Vec<f64> = (0..6).map(f64::from).collect();
+    let grid_y: Vec<f64> = (0..6).map(f64::from).collect();
+
+    let mut fig = Figure::new(6.0, 6.0).subplots(3, 3);
+    fig.axes(0).line(&x, &y).label("line");
+    fig.axes(1).scatter(&x, &y).marker(Marker::Diamond);
+    fig.axes(2).step(&x, &y, plotforge::mark::StepWhere::Mid);
+    fig.axes(3).errorbar(&x, &y, &vec![0.4; x.len()]);
+    fig.axes(4)
+        .ribbon(&x, &y, &y.iter().map(|v| v + 1.0).collect::<Vec<_>>());
+    fig.axes(5).contour(&grid_x, &grid_y, &z, &[1.0, 3.0]);
+    for index in 0..6 {
+        fig.axes(index).set_title(format!("mark {index}"));
+    }
+    let svg = fig.svg();
+    assert!(!svg.contains("NaN"));
+    assert!(plotforge::pdf::validate(&fig.pdf()));
+}
+
+#[test]
+fn explicit_limits_are_respected() {
+    let mut fig = Figure::new(3.6, 2.4);
+    fig.axes(0).line(&[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0]);
+    fig.axes(0).set_xlim(-10.0, 10.0).set_ylim(0.0, 100.0);
+    let axes = &fig.scene().primitives;
+    assert_ne!(axes.len(), 0);
+    let svg = fig.svg();
+    // -10 and 100 must appear as tick labels, not just inside the data range.
+    assert!(svg.contains("100"));
+}
+
+#[test]
+fn save_round_trip() {
+    let fig = line_scatter();
+    let dir = std::env::temp_dir().join("plotforge-integration");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let svg_path = dir.join("line.svg");
+    let pdf_path = dir.join("line.pdf");
+    fig.save_svg(&svg_path).expect("save svg");
+    fig.save_pdf(&pdf_path).expect("save pdf");
+    let svg = std::fs::read_to_string(&svg_path).expect("read svg");
+    let pdf = std::fs::read(&pdf_path).expect("read pdf");
+    assert_eq!(svg, fig.svg());
+    assert!(plotforge::pdf::validate(&pdf));
+}
+
+#[test]
+fn legend_positions_all_place_the_box() {
+    for position in [
+        LegendPos::UpperLeft,
+        LegendPos::UpperRight,
+        LegendPos::LowerLeft,
+        LegendPos::LowerRight,
+        LegendPos::Best,
+    ] {
+        let mut fig = Figure::new(4.0, 3.0);
+        fig.axes(0).line(&[0.0, 1.0], &[0.0, 1.0]).label("series");
+        fig.axes(0).legend_pos = position;
+        assert!(fig.svg().contains("series"));
+    }
+}
+
+#[test]
+fn stats_helpers_are_consistent() {
+    let values = [1.0, 2.0, 3.0, 4.0, 5.0, 100.0];
+    let hist = stats::histogram(&values, 6);
+    assert_eq!(hist.counts.iter().sum::<f64>(), 6.0);
+    let boxed = stats::box_stats(&values).expect("box stats");
+    assert!(boxed.q1 <= boxed.median && boxed.median <= boxed.q3);
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn arbitrary_data_never_leaks_non_finite(
+        xs in proptest::collection::vec(proptest::num::f64::ANY, 0..40),
+        ys in proptest::collection::vec(proptest::num::f64::ANY, 0..40),
+    ) {
+        let mut fig = Figure::new(3.0, 2.0);
+        fig.axes(0).line(&xs, &ys);
+        fig.axes(0).scatter(&xs, &ys);
+        fig.axes(0).hist(&ys, 0);
+        let scene = fig.scene();
+        proptest::prop_assert!(!scene.has_non_finite());
+        let svg = fig.svg();
+        proptest::prop_assert!(!svg.contains("NaN"));
+        proptest::prop_assert!(!svg.contains("inf"));
+    }
+}

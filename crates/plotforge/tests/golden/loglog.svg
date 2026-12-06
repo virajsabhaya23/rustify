@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="331.200pt" height="223.200pt" viewBox="0 0 331.200 223.200">
+<defs>
+<clipPath id="c0"><rect x="54.000" y="49.010" width="261.200" height="131.490"/></clipPath>
+</defs>
+<rect x="0.000" y="0.000" width="331.200" height="223.200" fill="#ffffff"/>
+<text x="135.220" y="20.300" font-family="Times New Roman, Times, serif" font-size="14.300" fill="#141414">Power law</text>
+<rect x="54.000" y="49.010" width="261.200" height="131.490" fill="none"/>
+<g clip-path="url(#c0)">
+<path d="M 55.404 180.027 L 62.029 176.680 L 68.655 173.333 L 75.280 169.985 L 81.906 166.638 L 88.531 163.291 L 95.157 159.943 L 101.782 156.596 L 108.407 153.249 L 115.033 149.902 L 121.658 146.554 L 128.284 143.207 L 134.909 139.860 L 141.535 136.512 L 148.160 133.165 L 154.786 129.818 L 161.411 126.471 L 168.036 123.123 L 174.662 119.776 L 181.287 116.429 L 187.913 113.081 L 194.538 109.734 L 201.164 106.387 L 207.789 103.039 L 214.414 99.692 L 221.040 96.345 L 227.665 92.998 L 234.291 89.650 L 240.916 86.303 L 247.542 82.956 L 254.167 79.608 L 260.793 76.261 L 267.418 72.914 L 274.043 69.567 L 280.669 66.219 L 287.294 62.872 L 293.920 59.525 L 300.545 56.177 L 307.171 52.830 L 313.796 49.483" fill="none" stroke="#cc79a7" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M 54.000 49.010 L 54.000 180.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 54.000 180.500 L 315.200 180.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 55.404 180.500 L 55.404 183.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="53.404" y="194.000" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">1</text>
+<path d="M 121.658 180.500 L 121.658 183.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="117.658" y="194.000" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">10</text>
+<path d="M 187.913 180.500 L 187.913 183.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="181.913" y="194.000" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">100</text>
+<path d="M 254.167 180.500 L 254.167 183.500" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="246.167" y="194.000" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">1000</text>
+<path d="M 51.000 164.429 L 54.000 164.429" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40.500" y="167.229" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">10</text>
+<path d="M 51.000 142.114 L 54.000 142.114" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="36.500" y="144.914" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">100</text>
+<path d="M 51.000 119.799 L 54.000 119.799" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32.500" y="122.599" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">1000</text>
+<path d="M 51.000 97.484 L 54.000 97.484" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="28.500" y="100.284" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">10000</text>
+<path d="M 51.000 75.168 L 54.000 75.168" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24.500" y="77.968" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">100000</text>
+<path d="M 51.000 52.853 L 54.000 52.853" fill="none" stroke="#3c3c3c" stroke-width="0.600" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="36.948" y="55.653" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">1e6</text>
+<text x="182.350" y="211.700" font-family="Times New Roman, Times, serif" font-size="9.000" font-style="italic" fill="#282828">x</text>
+<text x="21.450" y="114.755" font-family="Times New Roman, Times, serif" font-size="9.000" font-style="italic" fill="#282828" transform="rotate(-90.000 23.700 114.755)">y</text>
+<text x="165.685" y="44.010" font-family="Times New Roman, Times, serif" font-size="11.000" fill="#141414">Log–log</text>
+<g>
+<rect x="58.000" y="53.010" width="41.477" height="18.400" fill="#ffffff" fill-opacity="0.878"/>
+<path d="M 62.000 62.210 L 73.000 62.210" fill="none" stroke="#cc79a7" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 69.700 62.210 C 69.700 63.425 68.715 64.410 67.500 64.410 C 66.285 64.410 65.300 63.425 65.300 62.210 C 65.300 60.995 66.285 60.010 67.500 60.010 C 68.715 60.010 69.700 60.995 69.700 62.210 Z" fill="#cc79a7"/>
+<text x="77.000" y="65.010" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">2</text>
+<text x="81.000" y="65.010" font-family="Times New Roman, Times, serif" font-size="8.000" font-style="italic" fill="#282828">x</text>
+<text x="85.320" y="61.650" font-family="Times New Roman, Times, serif" font-size="5.600" fill="#282828">3</text>
+<text x="88.120" y="61.650" font-family="Times New Roman, Times, serif" font-size="5.600" fill="#282828">/</text>
+<text x="89.677" y="61.650" font-family="Times New Roman, Times, serif" font-size="5.600" fill="#282828">2</text>
+</g>
+</svg>
