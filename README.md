@@ -139,7 +139,7 @@ Same machine, 2026-12-06, best of repeated samples.
 | Cubic spline eval (10k, vector) | 19.4 µs | 36.7 µs | **1.9× faster** |
 | `ln_gamma` (scalar) | 4.2 ns | 61.8 ns | **14.7× faster** |
 | OLS 100k × 10 | 15.1 ms | 17.0 ms | 1.13× |
-| OLS + HC3 | 3.34 ms | 4.50 ms | **1.35× faster** |
+| OLS + HC3 | 3.59 ms | 5.55 ms | **1.55× faster** |
 | Binomial GLM 100k × 10 | 130 ms | 89 ms | **0.68× (slower)** |
 | StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
 | ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |

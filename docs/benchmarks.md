@@ -11,12 +11,15 @@ other design docs link here instead of restating numbers.
 
 Provenance: the non-spline rows were measured at commit `77806b4` and the
 spline rows after the interval-hoist change that became `cb1373d`, in one
-continuous session on 2026-12-06. The HC3 row is the exception: it was
-re-measured on its own, on both sides, at `b641dc2` after the rank-one change
-— 3.34 ms Rust (median of three `benchcmp` runs) against 4.50 ms statsmodels
-(median of three runs of the same formula). Repeated HC3 runs span 3.2–4.5 ms
-on the Rust side and 3.6–5.1 ms on the Python side, so the ratio moves between
-roughly parity and 1.5×; 1.35× is the ratio of the two medians. The Rust column is
+continuous session on 2026-12-06. The HC3 row is the exception, and it corrects
+an earlier error: statsmodels caches `get_robustcov_results` on the results
+object, so the original 4.71 ms was a cached call misread (the script prints
+nanoseconds; a cached call takes ~4.7 µs). `scripts/python_baseline.py` now
+fits a fresh model for every timed sample, and the row was re-measured
+interleaved — one `benchcmp` run, then one Python run, three rounds — on the
+code at `fcfa08f`: 3.59 ms Rust and 5.55 ms statsmodels, the medians of the
+three rounds. Repeated HC3 runs span 3.2–4.5 ms on the Rust side and 5.5–6.9 ms
+on the Python side. The Rust column is
 the median of three `benchcmp` runs; the Python column is one
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
 three samples. The machine was otherwise busy (load average 3–8 on
@@ -58,7 +61,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element, the same as our scalar loop |
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
-| OLS + HC3 robust SE, 100k × 10 | 3.34 ms | 4.50 ms | **1.35×** | Rust wins |
+| OLS + HC3 robust SE, 100k × 10 | 3.59 ms | 5.55 ms | **1.55×** | Rust wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
@@ -68,7 +71,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
 construction (6.5×), vectorised spline evaluation (1.9×), scalar special
-functions (14.7×), heteroskedasticity-robust standard errors (1.35×),
+functions (14.7×), heteroskedasticity-robust standard errors (1.55×),
 ranking-based AUC (6×), standardisation (1.5×) and single-threaded random
 forests (2×) are all cases where the Python side pays per-call overhead that a
 compiled loop does not.
@@ -95,9 +98,11 @@ The per-point `eval` remains for single calls — it is not the fast path.
 product **per observation** and added it to the meat matrix — two allocations
 per row, 100k of them. The meat is now accumulated rank-one into the lower
 triangle (66 multiply-adds per row at `p = 11`) and mirrored once at the end:
-**8.9 ms → 3.3 ms**, a **2.7×** internal improvement that turns a 0.51× loss
-into a win against statsmodels (table row). The estimator is unchanged, and a new
-test pins HC0–HC3 to statsmodels' values to 1e-12.
+**8.9 ms → 3.6 ms**, a **2.5×** internal improvement that makes the row a
+**1.55×** win against statsmodels' 5.55 ms. (The original table called HC3 a
+0.51× loss; its statsmodels number was a cached call misread, not a
+measurement.) The estimator is unchanged, and tests pin HC0–HC3 to
+statsmodels' values to 1e-12.
 
 **Losses we are not hiding.**
 
