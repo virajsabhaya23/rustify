@@ -12,6 +12,10 @@
 //! for the coefficients and sums of squares, and adaptive Simpson quadrature on
 //! the Student-t density for the p-values. That makes it a genuine cross-check of
 //! both the linear algebra and the incomplete-beta kernel.
+//!
+//! `tests/golden/glm_reference.json` comes from `statsmodels.GLM(...).fit()`
+//! (statsmodels 0.15.0, `SciPy` 1.18.1) on the observations the tests build below:
+//! a non-separable binary logit and a Poisson count model with a log link.
 
 use proptest::prelude::*;
 use statforge::{
@@ -22,8 +26,12 @@ use statforge::{
 const CSV: &str = "y,x\n\
 2.3,1\n4.1,2\n6.2,3\n7.9,4\n10.2,5\n12.1,6\n13.8,7\n16.2,8\n18.1,9\n19.9,10\n";
 
-fn reference() -> Vec<(String, f64)> {
-    let text = include_str!("golden/ols_reference.json");
+fn golden(name: &str) -> Vec<(String, f64)> {
+    let text = match name {
+        "ols" => include_str!("golden/ols_reference.json"),
+        "glm" => include_str!("golden/glm_reference.json"),
+        other => panic!("unknown golden file `{other}`"),
+    };
     let mut out = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
@@ -43,6 +51,17 @@ fn reference() -> Vec<(String, f64)> {
 fn expected(key: &str) -> f64 {
     let Some((_, value)) = reference().into_iter().find(|(name, _)| name == key) else {
         panic!("missing reference value `{key}`");
+    };
+    value
+}
+
+fn reference() -> Vec<(String, f64)> {
+    golden("ols")
+}
+
+fn expected_glm(key: &str) -> f64 {
+    let Some((_, value)) = golden("glm").into_iter().find(|(name, _)| name == key) else {
+        panic!("missing GLM reference value `{key}`");
     };
     value
 }
@@ -344,6 +363,13 @@ fn glm_gaussian_matches_ols_and_poisson_matches_the_mean() {
     for (a, b) in linear.params.iter().zip(&gaussian.params) {
         close(*b, *a, 1e-9, "glm coefficient");
     }
+    // The GLM covariance comes from a Cholesky factor of `X'WX`; OLS uses the
+    // Householder QR. Both must report the classical standard errors.
+    // A Gaussian GLM reports the model-based covariance at scale 1, so its
+    // standard errors are the OLS ones divided by the residual sigma.
+    for (a, b) in linear.se.iter().zip(&gaussian.se) {
+        close(*b, *a / linear.sigma, 1e-10, "glm standard error");
+    }
 
     let counts = DataFrame::from_columns(vec![
         ("y", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0, 10.0])),
@@ -352,6 +378,177 @@ fn glm_gaussian_matches_ols_and_poisson_matches_the_mean() {
     .unwrap();
     let poisson = glm(&counts, "y ~ 1", Family::Poisson).unwrap();
     close(poisson.params[0], 4.0_f64.ln(), 1e-8, "log mean");
+}
+
+/// The binary responses of the statsmodels fixture, generated together with the
+/// predictors by `scripts/glm_reference.py`.
+const BINOMIAL_Y: [u8; 200] = [
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0,
+    1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0,
+    1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0,
+    1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0,
+    0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0,
+    1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0,
+    1, 1, 0, 0, 0, 1, 1, 1,
+];
+
+/// The 64-bit LCG that generated the fixture, also used by `benchcmp`. It is
+/// integer arithmetic only, so Rust and Python build bit-identical predictors.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        ((self.0 >> 11) as f64) / ((1_u64 << 53) as f64)
+    }
+}
+
+/// The fixture data with each predictor scaled by a constant.
+fn binomial_frame(scale1: f64, scale2: f64) -> DataFrame {
+    let mut rng = Lcg(11);
+    let mut x1 = Vec::with_capacity(BINOMIAL_Y.len());
+    let mut x2 = Vec::with_capacity(BINOMIAL_Y.len());
+    for _ in 0..BINOMIAL_Y.len() {
+        x1.push((rng.next() * 4.0 - 2.0) * scale1);
+        x2.push((rng.next() * 4.0 - 2.0) * scale2);
+        // The generator draws the response from the same stream; consume it so
+        // the predictors stay aligned with `BINOMIAL_Y`.
+        let _ = rng.next();
+    }
+    let y: Vec<f64> = BINOMIAL_Y.iter().map(|value| f64::from(*value)).collect();
+    DataFrame::from_columns(vec![
+        ("y", Column::Numeric(y)),
+        ("x1", Column::Numeric(x1)),
+        ("x2", Column::Numeric(x2)),
+    ])
+    .unwrap()
+}
+
+#[test]
+fn binomial_glm_matches_statsmodels() {
+    let df = binomial_frame(1.0, 1.0);
+    let model = glm(&df, "y ~ x1 + x2", Family::Binomial).unwrap();
+    assert!(model.iterations > 0);
+    for (j, name) in ["intercept", "x1", "x2"].iter().enumerate() {
+        close(
+            model.params[j],
+            expected_glm(&format!("binomial_{name}")),
+            1e-10,
+            "binomial coefficient",
+        );
+        // 1e-6 rather than 1e-10: statsmodels takes `bse` from the whitened
+        // design of an earlier IRLS step, so its standard errors lag its own
+        // coefficients by up to 4.3e-7 here (measured against a direct
+        // `inv(X'WX)` at its reported means). Ours agrees with that inverse to
+        // 1e-14; see `scripts/glm_reference.py`.
+        close(
+            model.se[j],
+            expected_glm(&format!("binomial_se_{name}")),
+            1e-6,
+            "binomial standard error",
+        );
+    }
+    close(
+        model.deviance,
+        expected_glm("binomial_deviance"),
+        1e-11,
+        "binomial deviance",
+    );
+    close(
+        model.null_deviance,
+        expected_glm("binomial_null_deviance"),
+        1e-11,
+        "binomial null deviance",
+    );
+    close(
+        model.loglik,
+        expected_glm("binomial_loglik"),
+        1e-11,
+        "binomial loglik",
+    );
+    close(
+        model.aic,
+        expected_glm("binomial_aic"),
+        1e-11,
+        "binomial aic",
+    );
+    assert!(model.fitted().iter().all(|mu| *mu > 0.0 && *mu < 1.0));
+    assert!(model.converged);
+}
+
+#[test]
+fn poisson_glm_matches_statsmodels() {
+    let x: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.5).collect();
+    let y: Vec<f64> = (0..40).map(|i| f64::from((i * 7) % 5)).collect();
+    let df = DataFrame::from_columns(vec![("y", Column::Numeric(y)), ("x", Column::Numeric(x))])
+        .unwrap();
+    let model = glm(&df, "y ~ x", Family::Poisson).unwrap();
+    close(
+        model.params[0],
+        expected_glm("poisson_intercept"),
+        1e-11,
+        "poisson coefficient",
+    );
+    close(
+        model.params[1],
+        expected_glm("poisson_x"),
+        1e-11,
+        "poisson slope",
+    );
+    // Same story as the binomial fixture: statsmodels' `bse` is 1.4e-6 from a
+    // direct inverse of its own `X'WX`, ours is 1e-13 from it.
+    close(
+        model.se[0],
+        expected_glm("poisson_se_intercept"),
+        1e-5,
+        "poisson standard error",
+    );
+    close(
+        model.se[1],
+        expected_glm("poisson_se_x"),
+        1e-5,
+        "poisson slope standard error",
+    );
+    close(
+        model.deviance,
+        expected_glm("poisson_deviance"),
+        1e-11,
+        "poisson deviance",
+    );
+    close(
+        model.loglik,
+        expected_glm("poisson_loglik"),
+        1e-11,
+        "poisson loglik",
+    );
+}
+
+#[test]
+fn predictor_scaling_does_not_change_the_fit() {
+    // Equilibrating the cross-product is what keeps a design whose columns span
+    // nine orders of magnitude on the fast path. The fit itself must be
+    // invariant: scaling a predictor scales its coefficient by the inverse.
+    let base = glm(&binomial_frame(1.0, 1.0), "y ~ x1 + x2", Family::Binomial).unwrap();
+    let scaled = glm(&binomial_frame(1e6, 1e-3), "y ~ x1 + x2", Family::Binomial).unwrap();
+    close(scaled.params[0], base.params[0], 1e-9, "scaled intercept");
+    close(
+        scaled.params[1] * 1e6,
+        base.params[1],
+        1e-9,
+        "scaled x1 coefficient",
+    );
+    close(
+        scaled.params[2] * 1e-3,
+        base.params[2],
+        1e-9,
+        "scaled x2 coefficient",
+    );
+    close(scaled.se[1] * 1e6, base.se[1], 1e-9, "scaled x1 se");
+    close(scaled.deviance, base.deviance, 1e-10, "scaled deviance");
+    close(scaled.loglik, base.loglik, 1e-10, "scaled loglik");
 }
 
 #[test]
