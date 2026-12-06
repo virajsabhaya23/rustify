@@ -32,11 +32,18 @@ found in review. None is a wish list.
 3. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
    beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
    in `docs/design/statforge.md`.
+4. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
+   factor, triangular solve and inverse duplicate `numforge::linalg::{cholesky,
+   solve, inv}`. Consolidating means taking the dependency and avoiding an
+   allocation per IRLS iteration, so it is a real design change, not a move.
 
 The 0.1 binomial-GLM loss is closed: IRLS solves equilibrated normal equations
-with a verified-score guard and a QR fallback, 2.54× faster than statsmodels
+with a verified-score guard and a QR fallback, 2.31× faster than statsmodels
 (`docs/benchmarks.md`). Reusing one QR factorisation across iterations, which
-this item used to propose, is not possible — the weights change every step.
+this item used to propose, is not possible — the weights change every step. The
+design doc's 0.1 target of 4× is still a miss at 2.31×; closing it needs either
+a sparse/streaming cross-product or a linearly-converging Poisson starting
+point, not another refactor of the solve.
 
 ## 0.2 — API and feature work
 

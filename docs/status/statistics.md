@@ -17,7 +17,7 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-89 tests: 68 unit + 20 integration + 1 doc, all passing. Pedantic clippy, fmt
+91 tests: 69 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. The
@@ -38,6 +38,11 @@ normal-equations change; `benchcmp` times the same fit at 34.6 ms).
 3. IRLS floored `V(μ)(dη/dμ)²` before inverting it, so a point the model already
    fitted (`μ ≈ 1e-12`) kept a weight of `1e12` instead of the `μ(1 - μ) ≈ 0` the
    likelihood asks for. The canonical links now use their closed-form weights.
+4. IRLS built `se` from a factorisation of the *previous* iterate's weighted
+   design — the same staleness the benchmarks page attributes to statsmodels.
+   The fit is now refactored at the coefficients it returns, and
+   `binomial_standard_errors_use_the_reported_means` pins `se` to an
+   independently inverted `X'WX` at the reported means to 1e-12.
 
 ## Deviations from the contract
 

@@ -256,11 +256,9 @@ impl Glm {
     /// for unseen categorical levels.
     pub fn predict(&self, df: &DataFrame) -> Result<Vec<f64>> {
         let x = self.spec.apply(df)?;
-        Ok((0..x.nrows())
-            .map(|i| {
-                let eta: f64 = (0..x.ncols()).map(|j| x[(i, j)] * self.params[j]).sum();
-                self.family.clamp_mu(self.family.inv_link(eta))
-            })
+        Ok((x * DVector::from_column_slice(&self.params))
+            .iter()
+            .map(|eta| self.family.clamp_mu(self.family.inv_link(*eta)))
             .collect())
     }
 
@@ -327,6 +325,8 @@ fn validate_response(family: Family, y: &[f64], response: &str) -> Result<()> {
 /// the factorisation, and the finished fit is checked by evaluating the score
 /// from the data. If the cross-product is not positive definite or the score
 /// does not vanish to working precision, the fit is redone with [`irls_qr`].
+/// Both guards cost one extra sweep over the data each — the score check once,
+/// and the covariance refactor at the end once — on top of the iterations.
 fn irls(
     x: &DMatrix<f64>,
     y: &[f64],
@@ -355,10 +355,10 @@ fn irls(
 
 /// IRLS on the equilibrated normal equations.
 ///
-/// Returns the coefficients, `R⁻¹` of the final weighted cross-product and the
-/// iteration count. `None` when the cross-product is not positive definite to
-/// working precision, or when the step size does not settle within 100
-/// iterations; both send the caller to the QR path.
+/// Returns the coefficients, `R⁻¹` of the weighted cross-product at those
+/// coefficients and the iteration count. `None` when the cross-product is not
+/// positive definite to working precision, or when the step size does not
+/// settle within 100 iterations; both send the caller to the QR path.
 fn irls_normal(
     rows: &[f64],
     y: &[f64],
@@ -368,70 +368,111 @@ fn irls_normal(
     p: usize,
 ) -> Option<(Vec<f64>, DMatrix<f64>, usize)> {
     let mut beta = start.to_vec();
-    let mut cross = vec![0.0_f64; p * p];
-    let mut rhs = vec![0.0_f64; p];
     for iteration in 0..100 {
-        cross.fill(0.0);
-        rhs.fill(0.0);
-        for i in 0..n {
-            let row = &rows[i * p..(i + 1) * p];
-            let eta: f64 = row.iter().zip(&beta).map(|(xj, b)| xj * b).sum();
-            let (weight, working) = family.weights_and_working(y[i], eta);
-            let scaled = weight * working;
-            for (accumulator, xj) in rhs.iter_mut().zip(row) {
-                *accumulator += scaled * xj;
-            }
-            // Lower triangle only: `p(p + 1) / 2` multiply-adds for the row.
-            for (j, xj) in row.iter().enumerate() {
-                let wxj = weight * xj;
-                let column = &mut cross[j * p..=j * p + j];
-                for (accumulator, xk) in column.iter_mut().zip(row) {
-                    *accumulator += wxj * xk;
-                }
-            }
-        }
-        // Equilibrate the columns so the factorisation sees a correlation-sized
-        // matrix (unit diagonal) instead of one scaled by `x'x`.
-        let mut scale = vec![0.0_f64; p];
-        for (j, s) in scale.iter_mut().enumerate() {
-            let diagonal = cross[j * p + j];
-            if !diagonal.is_finite() || diagonal <= 0.0 {
-                return None;
-            }
-            *s = 1.0 / diagonal.sqrt();
-        }
-        for (j, sj) in scale.iter().enumerate() {
-            for (k, sk) in scale.iter().enumerate().take(j + 1) {
-                cross[j * p + k] *= sj * sk;
-            }
-            rhs[j] *= sj;
-        }
+        let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
+        let (cross, rhs, scale) = equilibrate(cross, rhs, p)?;
         let lower = cholesky(&cross, p)?;
-        let fitted = cholesky_solve(&lower, &rhs, p);
-        let new_beta: Vec<f64> = fitted
+        let step = cholesky_solve(&lower, &rhs, p);
+        let new_beta: Vec<f64> = step
             .iter()
             .zip(&scale)
             .map(|(value, s)| value * s)
             .collect();
-        let mut delta = 0.0_f64;
-        for (new, old) in new_beta.iter().zip(&beta) {
-            delta = delta.max((new - old).abs());
-        }
-        let magnitude = beta.iter().fold(1.0_f64, |acc, b| acc.max(b.abs()));
+        let finished = settled(&new_beta, &beta);
         beta = new_beta;
-        if delta <= 1e-8 * magnitude {
-            // `r_inv = D L⁻ᵀ`, so `r_inv r_inv' = (X'WX)⁻¹`.
-            let inverse = lower_inverse(&lower, p);
-            let mut r_inv = DMatrix::<f64>::zeros(p, p);
-            for (i, si) in scale.iter().enumerate() {
-                for j in i..p {
-                    r_inv[(i, j)] = si * inverse[j * p + i];
-                }
-            }
-            return Some((beta, r_inv, iteration + 1));
+        if finished {
+            // The covariance must belong to the coefficients we return, not to
+            // the iterate this step started from. Refactoring at the answer
+            // costs one more pass and removes a staleness that would otherwise
+            // be bounded only by the convergence tolerance.
+            let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
+            let (cross, _, scale) = equilibrate(cross, rhs, p)?;
+            let lower = cholesky(&cross, p)?;
+            return Some((beta, cross_inverse(&lower, &scale, p), iteration + 1));
         }
     }
     None
+}
+
+/// `X'WX` (lower triangle) and `X'Wz` at `beta`, in one pass over the design.
+fn weighted_cross(
+    rows: &[f64],
+    y: &[f64],
+    family: Family,
+    beta: &[f64],
+    n: usize,
+    p: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let mut cross = vec![0.0_f64; p * p];
+    let mut rhs = vec![0.0_f64; p];
+    for i in 0..n {
+        let row = &rows[i * p..(i + 1) * p];
+        let eta: f64 = row.iter().zip(beta).map(|(xj, b)| xj * b).sum();
+        let (weight, working) = family.weights_and_working(y[i], eta);
+        let scaled = weight * working;
+        for (accumulator, xj) in rhs.iter_mut().zip(row) {
+            *accumulator += scaled * xj;
+        }
+        // Lower triangle only: `p(p + 1) / 2` multiply-adds for the row.
+        for (j, xj) in row.iter().enumerate() {
+            let wxj = weight * xj;
+            let column = &mut cross[j * p..=j * p + j];
+            for (accumulator, xk) in column.iter_mut().zip(row) {
+                *accumulator += wxj * xk;
+            }
+        }
+    }
+    (cross, rhs)
+}
+
+/// Scale the columns to a unit diagonal and return the scaled system and `D`'s
+/// diagonal.
+///
+/// The factorisation then sees a correlation-sized matrix instead of one scaled
+/// by `x'x`, and `D` maps the scaled solution back.
+fn equilibrate(
+    mut cross: Vec<f64>,
+    mut rhs: Vec<f64>,
+    p: usize,
+) -> Option<(Vec<f64>, Vec<f64>, Vec<f64>)> {
+    let mut scale = vec![0.0_f64; p];
+    for (j, s) in scale.iter_mut().enumerate() {
+        let diagonal = cross[j * p + j];
+        if !diagonal.is_finite() || diagonal <= 0.0 {
+            return None;
+        }
+        *s = 1.0 / diagonal.sqrt();
+    }
+    for (j, sj) in scale.iter().enumerate() {
+        for (k, sk) in scale.iter().enumerate().take(j + 1) {
+            cross[j * p + k] *= sj * sk;
+        }
+        rhs[j] *= sj;
+    }
+    Some((cross, rhs, scale))
+}
+
+/// `R⁻¹` with `R⁻ᵀR⁻¹ = X'WX`, from an equilibrated lower Cholesky factor.
+fn cross_inverse(lower: &[f64], scale: &[f64], p: usize) -> DMatrix<f64> {
+    let inverse = lower_inverse(lower, p);
+    let mut r_inv = DMatrix::<f64>::zeros(p, p);
+    for (i, si) in scale.iter().enumerate() {
+        for j in i..p {
+            r_inv[(i, j)] = si * inverse[j * p + i];
+        }
+    }
+    r_inv
+}
+
+/// True when the step `new - old` is at most `1e-8` relative to the size of
+/// the coefficients.
+fn settled(new: &[f64], old: &[f64]) -> bool {
+    let mut delta = 0.0_f64;
+    for (a, b) in new.iter().zip(old) {
+        delta = delta.max((a - b).abs());
+    }
+    let magnitude = old.iter().fold(1.0_f64, |acc, b| acc.max(b.abs()));
+    delta <= 1e-8 * magnitude
 }
 
 /// IRLS with a Householder QR solve per iteration.
@@ -446,40 +487,52 @@ fn irls_qr(
     mut beta: Vec<f64>,
     names: &[String],
 ) -> Result<(Vec<f64>, DMatrix<f64>, usize)> {
-    let n = x.nrows();
-    let p = x.ncols();
-    let mut weighted_x = DMatrix::<f64>::zeros(n, p);
-    let mut weighted_z = vec![0.0; n];
-    let mut scales = vec![0.0; n];
     for iteration in 0..100 {
         let iterations = iteration + 1;
-        let eta = x * DVector::from_column_slice(&beta);
-        for i in 0..n {
-            let (weight, working) = family.weights_and_working(y[i], eta[i]);
-            scales[i] = weight.sqrt();
-            weighted_z[i] = working * scales[i];
-        }
-        // Column at a time: the design is column-major, so this writes both
-        // matrices sequentially instead of striding over one of them.
-        for j in 0..p {
-            let source = x.column(j);
-            let mut target = weighted_x.column_mut(j);
-            for i in 0..n {
-                target[i] = source[i] * scales[i];
-            }
-        }
-        let (new_beta, r_inv) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
-        let mut delta = 0.0_f64;
-        for j in 0..p {
-            delta = delta.max((new_beta[j] - beta[j]).abs());
-        }
-        let scale = beta.iter().fold(1.0_f64, |acc, b| acc.max(b.abs()));
+        let (weighted_x, weighted_z) = weighted_design(x, y, family, &beta);
+        let (new_beta, _) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
+        let finished = settled(&new_beta, &beta);
         beta = new_beta;
-        if delta <= 1e-8 * scale {
+        if finished {
+            // One more factorisation at the answer, so the covariance and the
+            // coefficients come from the same weighted design.
+            let (weighted_x, weighted_z) = weighted_design(x, y, family, &beta);
+            let (beta, r_inv) = crate::ols::solve_qr(&weighted_x, &weighted_z, names)?;
             return Ok((beta, r_inv, iterations));
         }
     }
     Err(Error::Convergence { iterations: 100 })
+}
+
+/// The weighted design `(√w X, √w z)` at `beta`.
+///
+/// The design is column-major, so each weighted column is written sequentially
+/// instead of striding over one row at a time.
+fn weighted_design(
+    x: &DMatrix<f64>,
+    y: &[f64],
+    family: Family,
+    beta: &[f64],
+) -> (DMatrix<f64>, Vec<f64>) {
+    let n = x.nrows();
+    let p = x.ncols();
+    let eta = x * DVector::from_column_slice(beta);
+    let mut scales = vec![0.0_f64; n];
+    let mut weighted_z = vec![0.0_f64; n];
+    for i in 0..n {
+        let (weight, working) = family.weights_and_working(y[i], eta[i]);
+        scales[i] = weight.sqrt();
+        weighted_z[i] = working * scales[i];
+    }
+    let mut weighted_x = DMatrix::<f64>::zeros(n, p);
+    for j in 0..p {
+        let source = x.column(j);
+        let mut target = weighted_x.column_mut(j);
+        for i in 0..n {
+            target[i] = source[i] * scales[i];
+        }
+    }
+    (weighted_x, weighted_z)
 }
 
 /// True when the fitted score `Σ wᵢ xᵢ (zᵢ - xᵢ'β)` vanishes to working
@@ -768,6 +821,54 @@ mod tests {
         let predicted = g.predict(&df).unwrap();
         for (a, b) in predicted.iter().zip(g.fitted()) {
             assert!((a - b).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn the_qr_fallback_reaches_the_same_fit() {
+        // The normal-equations path is guarded and falls back to `irls_qr`, so
+        // both solvers must land on the same coefficients and covariance. This
+        // exercises the fallback's success path, which no guard test reaches.
+        let x: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.25).collect();
+        let y: Vec<f64> = (0..40)
+            .map(|i| f64::from(u8::from((i * 7) % 3 != 0)))
+            .collect();
+        let df =
+            DataFrame::from_columns(vec![("y", Column::Numeric(y)), ("x", Column::Numeric(x))])
+                .unwrap();
+        let parsed = crate::formula::parse("y ~ x").unwrap();
+        let spec = crate::design::DesignSpec::fit(&df, &parsed).unwrap();
+        let design = spec.apply(&df).unwrap();
+        let response = df.numeric("y").unwrap().to_vec();
+        let start = vec![0.0, 0.0];
+        let (fast, fast_cov, fast_iterations) = super::irls(
+            &design,
+            &response,
+            Family::Binomial,
+            start.clone(),
+            &spec.names,
+        )
+        .unwrap();
+        let (slow, slow_cov, slow_iterations) =
+            super::irls_qr(&design, &response, Family::Binomial, start, &spec.names).unwrap();
+        assert!(fast_iterations > 0 && slow_iterations > 0);
+        for (a, b) in fast.iter().zip(&slow) {
+            assert!((a - b).abs() < 1e-10, "coefficients {a} vs {b}");
+        }
+        // `r_inv` is only defined up to a sign pattern (Householder QR may give
+        // `R` a negative diagonal), so compare the covariance it produces.
+        let fast_covariance = &fast_cov * fast_cov.transpose();
+        let slow_covariance = &slow_cov * slow_cov.transpose();
+        for j in 0..fast_covariance.nrows() {
+            for k in 0..fast_covariance.ncols() {
+                let scale = fast_covariance[(j, k)].abs().max(1.0);
+                assert!(
+                    (fast_covariance[(j, k)] - slow_covariance[(j, k)]).abs() < 1e-10 * scale,
+                    "covariance ({j}, {k}): {} vs {}",
+                    fast_covariance[(j, k)],
+                    slow_covariance[(j, k)]
+                );
+            }
         }
     }
 }

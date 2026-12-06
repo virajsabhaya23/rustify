@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **29.9k source lines** (34.1k with
-tests), **546 passing tests**, no `unsafe`, no Python, no
+tests), **548 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -140,7 +140,7 @@ Same machine, 2026-12-06, best of repeated samples.
 | `ln_gamma` (scalar) | 4.2 ns | 61.8 ns | **14.7× faster** |
 | OLS 100k × 10 | 15.1 ms | 17.0 ms | 1.13× |
 | OLS + HC3 | 3.59 ms | 5.55 ms | **1.55× faster** |
-| Binomial GLM 100k × 10 | 34.6 ms | 87.8 ms | **2.54× faster** |
+| Binomial GLM 100k × 10 | 37.8 ms | 87.2 ms | **2.31× faster** |
 | StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
 | ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |
 
@@ -149,7 +149,7 @@ roadmap lists it as 0.2 performance debt.
 
 ## How it is verified
 
-* **546 tests**: unit, integration, property (`proptest`), doc tests.
+* **548 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG goldens (line+scatter with mathtext,
   grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.

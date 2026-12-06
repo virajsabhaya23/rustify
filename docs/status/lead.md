@@ -33,7 +33,7 @@ Updated 2026-12-06.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **546 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **548 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
@@ -46,8 +46,8 @@ committed for mathtext and six plotforge figures.
   observation; rank-one accumulation took it from 8.9 ms to 3.6 ms, 1.55×
   faster than statsmodels' 5.55 ms. Binomial GLM IRLS refactored the weighted
   design with a fresh QR every iteration; equilibrated normal equations with a
-  verified-score guard took it from 130.3 ms to 34.6 ms, 2.54× faster than
-  statsmodels' 87.8 ms on the same bytes. The old HC3 row's 0.51× compared
+  verified-score guard took it from 130.3 ms to 37.8 ms, 2.31× faster than
+  statsmodels' 87.2 ms on the same bytes. The old HC3 row's 0.51× compared
   against a cached statsmodels call misread as 4.71 ms (it was 4.71 µs); the
   baseline harness now fits a fresh model per sample. All three are pinned by
   reference tests.
