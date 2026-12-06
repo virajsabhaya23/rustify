@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import math
 import time
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def best_of(samples: int, iters: int, fn: Callable[[], None]) -> float:
@@ -148,17 +151,6 @@ def main() -> None:
         assert robust.bse[0] > 0.0
     rows.append(("statsmodels.hc3_100k_x10", hc3_ns))
 
-    logit_frame = pd.DataFrame({f"x{i}": rng.normal(0, 1, n_rows) * 2 for i in range(n_cols)})
-    score = sum((i * 0.3) * logit_frame[f"x{i}"] for i in range(n_cols)) + 0.4
-    probability = 1.0 / (1.0 + np.exp(-score))
-    logit_frame["y"] = (rng.random(n_rows) < probability).astype(int)
-    rows.append(
-        (
-            "statsmodels.logit_100k_x10",
-            best_of(3, 1, lambda: smf.glm(formula, data=logit_frame, family=sm.families.Binomial()).fit()),
-        )
-    )
-
     # ---------- scikit-learn ----------
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.metrics import roc_auc_score
@@ -189,6 +181,30 @@ def main() -> None:
                 lambda: RandomForestClassifier(
                     n_estimators=50, n_jobs=1, random_state=0
                 ).fit(rf_X, rf_y),
+            ),
+        )
+    )
+
+    # ---------- GLM: the same bytes benchcmp fits ----------
+    # This section comes last because it reads the fixture `benchcmp` wrote
+    # instead of drawing from `rng`: every row above must keep generating the
+    # data it was recorded on, and a draw here or there would shift all of it.
+    logit_path = ROOT / "target" / "benchcmp-logit.csv"
+    if not logit_path.exists():
+        raise SystemExit(
+            f"{logit_path} is missing: run `cargo run --release -p benchcmp` first "
+            "so both sides fit the same GLM data"
+        )
+    logit_frame = pd.read_csv(logit_path)
+    rows.append(
+        (
+            "statsmodels.logit_100k_x10",
+            best_of(
+                3,
+                1,
+                lambda: smf.glm(
+                    formula, data=logit_frame, family=sm.families.Binomial()
+                ).fit(),
             ),
         )
     )
