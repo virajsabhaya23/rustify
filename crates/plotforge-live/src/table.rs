@@ -42,6 +42,10 @@ impl Column {
     }
 
     /// Borrow the column as numbers, or explain why it is not numeric.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::ColumnType`] when the column holds text.
     pub fn as_float(&self, name: &str) -> Result<&[f64]> {
         match self {
             Column::Float(values) => Ok(values),
@@ -54,6 +58,10 @@ impl Column {
     }
 
     /// Borrow the column as text, or explain why it is not text.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::ColumnType`] when the column holds numbers.
     pub fn as_text(&self, name: &str) -> Result<&[String]> {
         match self {
             Column::Text(values) => Ok(values),
@@ -88,6 +96,11 @@ impl Table {
     }
 
     /// Build a table from `(name, column)` pairs, validating lengths.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::LengthMismatch`] when a column's length differs from
+    /// the first, or [`Error::DuplicateColumn`] when a name repeats.
     pub fn from_columns(columns: Vec<(String, Column)>) -> Result<Self> {
         let mut table = Self::new();
         for (name, column) in columns {
@@ -97,12 +110,22 @@ impl Table {
     }
 
     /// Add a numeric column, returning the table for chaining.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the length differs from the existing columns or the name is
+    /// already present.
     pub fn with_float(mut self, name: &str, values: Vec<f64>) -> Result<Self> {
         self.push_column(name.to_string(), Column::Float(values))?;
         Ok(self)
     }
 
     /// Add a text column, returning the table for chaining.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the length differs from the existing columns or the name is
+    /// already present.
     pub fn with_text(mut self, name: &str, values: Vec<String>) -> Result<Self> {
         self.push_column(name.to_string(), Column::Text(values))?;
         Ok(self)
@@ -159,6 +182,11 @@ impl Table {
     }
 
     /// Borrow a numeric column.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::UnknownColumn`] when the name is absent, or
+    /// [`Error::ColumnType`] when the column holds text.
     pub fn float(&self, name: &str) -> Result<&[f64]> {
         let column = self.column(name).ok_or_else(|| Error::UnknownColumn {
             column: name.to_string(),
@@ -168,6 +196,11 @@ impl Table {
     }
 
     /// Borrow a text column.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::UnknownColumn`] when the name is absent, or
+    /// [`Error::ColumnType`] when the column holds numbers.
     pub fn text(&self, name: &str) -> Result<&[String]> {
         let column = self.column(name).ok_or_else(|| Error::UnknownColumn {
             column: name.to_string(),

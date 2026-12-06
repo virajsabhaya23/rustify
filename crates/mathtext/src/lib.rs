@@ -59,7 +59,6 @@
     clippy::manual_midpoint,
     clippy::many_single_char_names,
     clippy::match_same_arms,
-    clippy::missing_errors_doc,
     clippy::similar_names,
     clippy::single_match_else,
     clippy::struct_excessive_bools,
@@ -314,6 +313,11 @@ pub fn render_mixed_diagnosed(input: &str, opts: &LayoutOptions) -> (PlacedText,
 
 /// Strict variant: rejects unknown commands and malformed input instead of
 /// degrading to literal text.
+///
+/// # Errors
+///
+/// Returns [`MathError::Syntax`] when parsing or layout produced at least one
+/// warning (an unknown command, an unclosed group, a missing operand).
 ///
 /// ```
 /// use mathtext::{render_mixed_strict, LayoutOptions};
