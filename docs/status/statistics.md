@@ -17,7 +17,7 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-88 tests: 68 unit + 19 integration + 1 doc, all passing. Pedantic clippy, fmt
+89 tests: 68 unit + 20 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. The
@@ -52,7 +52,10 @@ normal-equations change; `benchcmp` times the same fit at 34.6 ms).
 Treatment coding only; `poly()` uses raw powers (reports rank deficiency instead
 of returning garbage); ARIMA is conditional sum of squares, not exact MLE; no
 mixed-effects/GEE/state-space/survival. The p-value kernels are internal in 0.1
-and will delegate to `numforge::dist` in 0.2.
+and will delegate to `numforge::dist` in 0.2. GLM `se` is the scale-free
+covariance for every family: Gamma's dispersion is estimated for the
+log-likelihood but not applied to `se`, where statsmodels scales it (0.0422 on
+the reference fixture, so its `bse` is 4.9× smaller than the scale-free value).
 
 ## Outstanding
 

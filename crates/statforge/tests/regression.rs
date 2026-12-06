@@ -527,6 +527,60 @@ fn poisson_glm_matches_statsmodels() {
 }
 
 #[test]
+fn gamma_glm_matches_statsmodels() {
+    // Positive continuous response with a log link. Every IRLS weight is 1 for
+    // this family, so the covariance is `(X'X)⁻¹` and only the fit is tested.
+    let x: Vec<f64> = (0..60).map(|i| f64::from(i) * 0.25).collect();
+    let y: Vec<f64> = x
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (0.3 + 0.1 * v).exp() * (1.0 + 0.2 * ((i * 7) % 5) as f64))
+        .collect();
+    let df = DataFrame::from_columns(vec![("y", Column::Numeric(y)), ("x", Column::Numeric(x))])
+        .unwrap();
+    let model = glm(&df, "y ~ x", Family::Gamma).unwrap();
+    close(
+        model.params[0],
+        expected_glm("gamma_intercept"),
+        1e-10,
+        "gamma intercept",
+    );
+    close(
+        model.params[1],
+        expected_glm("gamma_x"),
+        1e-10,
+        "gamma slope",
+    );
+    // statsmodels multiplies its covariance by the estimated dispersion (0.0422
+    // on this fixture); a `statforge` GLM reports the scale-free covariance for
+    // every family, so the fixture records `bse / sqrt(scale)`.
+    close(
+        model.se[0],
+        expected_glm("gamma_se_intercept"),
+        1e-8,
+        "gamma standard error",
+    );
+    close(
+        model.se[1],
+        expected_glm("gamma_se_x"),
+        1e-8,
+        "gamma slope standard error",
+    );
+    close(
+        model.deviance,
+        expected_glm("gamma_deviance"),
+        1e-11,
+        "gamma deviance",
+    );
+    close(
+        model.loglik,
+        expected_glm("gamma_loglik"),
+        1e-10,
+        "gamma loglik",
+    );
+}
+
+#[test]
 fn predictor_scaling_does_not_change_the_fit() {
     // Equilibrating the cross-product is what keeps a design whose columns span
     // nine orders of magnitude on the fast path. The fit itself must be

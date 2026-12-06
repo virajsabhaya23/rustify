@@ -14,5 +14,11 @@
   "poisson_se_intercept": 0.22375354156098445,
   "poisson_se_x": 0.019381873837840288,
   "poisson_deviance": 52.58326784091812,
-  "poisson_loglik": -69.77684838871636
+  "poisson_loglik": -69.77684838871636,
+  "gamma_intercept": 0.6223788289080523,
+  "gamma_x": 0.10190635469775432,
+  "gamma_se_intercept": 0.255004553693402858,
+  "gamma_se_x": 0.0298183814295024871,
+  "gamma_deviance": 2.53456527496635919,
+  "gamma_loglik": -71.5865768190938354
 }

@@ -3,7 +3,10 @@
 //! Supported families and links: Gaussian/identity, Binomial/logit,
 //! Poisson/log and Gamma/log. Inference is the model-based covariance
 //! `(X'WX)⁻¹` with a normal (Wald) approximation, matching `statsmodels.GLM`
-//! with its default non-robust covariance.
+//! with its default non-robust covariance for Gaussian, binomial and Poisson.
+//! `se` is scale-free for every family: statsmodels additionally multiplies a
+//! Gamma model's covariance by its estimated dispersion, so divide its `bse` by
+//! that scale to compare.
 
 use std::fmt;
 
