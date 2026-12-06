@@ -308,6 +308,35 @@ fn hc_matches_statsmodels_for_one_and_four_columns() {
 }
 
 #[test]
+fn hc3_is_finite_when_a_point_is_fitted_exactly() {
+    // A deterministic design whose first four points interpolate exactly:
+    // h = 1 for the first observation, where HC3 is undefined. statsmodels
+    // divides through and reports a meaningless 1.007 on this fixture; we
+    // clamp the denominator and must stay finite.
+    let df = DataFrame::from_columns(vec![
+        (
+            "y",
+            Column::Numeric(vec![1.2, 2.1, 3.4, 4.8, 4.1, 6.2, 7.9, 7.2, 9.4, 10.1]),
+        ),
+        ("x1", Column::Numeric((0..10).map(f64::from).collect())),
+        (
+            "x2",
+            Column::Numeric(vec![1.0, 0.0, 3.0, 2.0, 5.0, 4.0, 7.0, 6.0, 9.0, 8.0]),
+        ),
+        (
+            "x3",
+            Column::Numeric(vec![2.0, 3.0, 1.0, 4.0, 2.0, 5.0, 3.0, 6.0, 4.0, 7.0]),
+        ),
+    ])
+    .unwrap();
+    let se = ols(&df, "y ~ x1 + x2 + x3")
+        .unwrap()
+        .robust_se(CovKind::Hc3)
+        .unwrap();
+    assert!(se.iter().all(|v| v.is_finite() && *v > 0.0), "{se:?}");
+}
+
+#[test]
 fn glm_gaussian_matches_ols_and_poisson_matches_the_mean() {
     let df = DataFrame::from_csv_str(CSV).unwrap();
     let linear = ols(&df, "y ~ x").unwrap();

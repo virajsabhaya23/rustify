@@ -167,30 +167,46 @@ impl Ols {
     ///
     /// [`Error::LengthMismatch`] when a cluster vector does not have one id per
     /// observation, and [`Error::InvalidValue`] for fewer than two clusters.
+    /// Heteroskedasticity-robust standard errors.
+    ///
+    /// `CovKind::Classical` returns the classical `se` unchanged. The HC2/HC3
+    /// leverage factor is clamped at `1e-12`: at `h = 1` the leave-one-out
+    /// refit is undefined, so statsmodels divides through and can return
+    /// arbitrary values; the clamp gives such a point effectively zero weight
+    /// and keeps the result finite.
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>> {
         let n = self.nobs;
         let p = self.params.len();
+        let squared_residual = |i: usize| self.residuals[i] * self.residuals[i];
         // Every estimator below is a sandwich with the same bread, so build the
         // meat first (Classical returns before any of it) and the bread once.
         // Only HC2/HC3 need the leverage vector; HC0/HC1 and cluster do not.
         let meat = match kind {
             CovKind::Classical => return Ok(self.se.clone()),
             CovKind::Cluster(ids) => self.cluster_meat(&ids)?,
-            CovKind::Hc0 => self.meat(|i| self.residuals[i] * self.residuals[i]),
+            CovKind::Hc0 => self.meat(squared_residual),
             CovKind::Hc1 => {
-                let mut meat = self.meat(|i| self.residuals[i] * self.residuals[i]);
+                let mut meat = self.meat(squared_residual);
                 meat.scale_mut(n as f64 / (n as f64 - p as f64));
                 meat
             }
-            CovKind::Hc2 => self.hc_leverage_meat(1),
-            CovKind::Hc3 => self.hc_leverage_meat(2),
+            CovKind::Hc2 => self.hc2_meat(),
+            CovKind::Hc3 => self.hc3_meat(),
         };
         let bread = &self.r_inv * self.r_inv.transpose();
         let cov = &bread * &meat * &bread;
         Ok((0..p).map(|j| cov[(j, j)].max(0.0).sqrt()).collect())
     }
 
-    /// HC2/HC3 meat: `Σ xᵢxᵢ' eᵢ² / (1 - hᵢ)^power`.
+    fn hc2_meat(&self) -> DMatrix<f64> {
+        self.hc_leverage_meat(1)
+    }
+
+    fn hc3_meat(&self) -> DMatrix<f64> {
+        self.hc_leverage_meat(2)
+    }
+
+    /// HC2/HC3 meat: `Σ xᵢxᵢ' eᵢ² / (1 - hᵢ)^power`, `power` 1 or 2.
     fn hc_leverage_meat(&self, power: i32) -> DMatrix<f64> {
         let leverage = self.leverage();
         self.meat(|i| {
