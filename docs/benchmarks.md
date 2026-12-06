@@ -53,7 +53,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element, the same as our scalar loop |
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
-| OLS + HC3 robust SE, 100k × 10 | 9.17 ms | 4.71 ms | **0.51×** | statsmodels wins |
+| OLS + HC3 robust SE, 100k × 10 | 3.53 ms | 4.71 ms | **1.33×** | Rust wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
@@ -63,9 +63,10 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 
 **Wins where the work is arithmetic we control.** Quadrature (12×), spline
 construction (6.5×), vectorised spline evaluation (1.9×), scalar special
-functions (14.7×), ranking-based AUC (6×), standardisation (1.5×) and
-single-threaded random forests (2×) are all cases where the Python side pays
-per-call overhead that a compiled loop does not.
+functions (14.7×), heteroskedasticity-robust standard errors (1.33×),
+ranking-based AUC (6×), standardisation (1.5×) and single-threaded random
+forests (2×) are all cases where the Python side pays per-call overhead that a
+compiled loop does not.
 
 **Parity where the Python side is already C.** A 100k-point line to SVG is
 0.85× — 15% slower than matplotlib. That is the honest number: matplotlib's
@@ -85,11 +86,16 @@ does not depend on machine load. Against SciPy the vector row is **1.9×**
 50.8 µs earlier in the session, so read the cross-language ratio as 1.9–2.6×).
 The per-point `eval` remains for single calls — it is not the fast path.
 
+**HC3, before and after.** The 0.1 implementation built a dense `p × p` outer
+product **per observation** and added it to the meat matrix — two allocations
+per row, 100k of them. The meat is now accumulated rank-one into the lower
+triangle (66 multiply-adds per row at `p = 11`) and mirrored once at the end:
+**8.9 ms → 3.5 ms**, a **2.5×** internal improvement that turns a 0.51× loss
+into a **1.33×** win against statsmodels. The estimator is unchanged, and a new
+test pins HC0–HC3 to statsmodels' values to 1e-12.
+
 **Losses we are not hiding.**
 
-* **HC3 robust SE (0.51×).** statsmodels computes the sandwich product with
-  BLAS-backed `X' diag(e²) X`; we rebuild the same product with `nalgebra`
-  without blocking. Fix: rank-1 accumulation or a BLAS feature (roadmap).
 * **Binomial GLM (0.68×).** Our IRLS does a fresh QR per iteration;
   statsmodels reuses a factorisation across iterations. Fix: reuse the
   factorisation when the weights change slowly (roadmap).

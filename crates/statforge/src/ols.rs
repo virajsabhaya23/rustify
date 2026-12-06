@@ -170,18 +170,20 @@ impl Ols {
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>> {
         let n = self.nobs;
         let p = self.params.len();
-        let leverage = self.leverage();
-        let bread = &self.r_inv * self.r_inv.transpose();
+        // Classical returns before any of the sandwich work, and the leverage
+        // vector is only needed by the HC estimators (not by cluster).
+        let bread = || &self.r_inv * self.r_inv.transpose();
         let cov = match kind {
             CovKind::Classical => return Ok(self.se.clone()),
             CovKind::Cluster(ids) => {
                 let meat = self.cluster_meat(&ids)?;
-                &bread * &meat * &bread
+                bread() * &meat * bread()
             }
             CovKind::Hc1 => {
+                let leverage = self.leverage();
                 let mut meat = self.hc_meat(None, &leverage);
                 meat.scale_mut(n as f64 / (n as f64 - p as f64));
-                &bread * &meat * &bread
+                bread() * &meat * bread()
             }
             other => {
                 let adjust = match other {
@@ -189,14 +191,19 @@ impl Ols {
                     CovKind::Hc3 => Some(3_u8),
                     _ => None,
                 };
+                let leverage = self.leverage();
                 let meat = self.hc_meat(adjust, &leverage);
-                &bread * &meat * &bread
+                bread() * &meat * bread()
             }
         };
         Ok((0..p).map(|j| cov[(j, j)].max(0.0).sqrt()).collect())
     }
 
     /// Meat matrix for HC0–HC3: `Σ xᵢxᵢ' eᵢ² / (1 - hᵢ)^k`.
+    ///
+    /// Accumulated rank-one into the lower triangle (`66` multiply-adds per
+    /// row at `p = 11`) instead of building a `p × p` matrix per observation:
+    /// the dense form allocated twice per row, which dominated the runtime.
     fn hc_meat(&self, adjust: Option<u8>, leverage: &[f64]) -> DMatrix<f64> {
         let n = self.nobs;
         let p = self.params.len();
@@ -208,9 +215,24 @@ impl Ols {
                 Some(2) => e2 / (1.0 - leverage[i]).max(1e-12),
                 Some(_) => e2 / (1.0 - leverage[i]).max(1e-12).powi(2),
             };
-            let row = self.x.row(i).transpose().into_owned();
-            let outer = &row * row.transpose();
-            meat += outer * weight;
+            if weight == 0.0 {
+                continue;
+            }
+            let row = self.x.row(i);
+            for j in 0..p {
+                let wj = weight * row[j];
+                if wj == 0.0 {
+                    continue;
+                }
+                for k in 0..=j {
+                    meat[(j, k)] += wj * row[k];
+                }
+            }
+        }
+        for j in 0..p {
+            for k in 0..j {
+                meat[(k, j)] = meat[(j, k)];
+            }
         }
         meat
     }
