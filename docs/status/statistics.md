@@ -21,7 +21,7 @@ and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9.
 
-Criterion (1e5×10, release): OLS 16.2 ms, WLS 16.8 ms, HC3 3.5 ms (9.0 ms before
+Criterion (1e5×10, release): OLS 16.2 ms, WLS 16.8 ms, HC3 3.3 ms (9.0 ms before
 rank-one accumulation), design matrix
 (11 terms incl. interaction) 2.58 ms, logit IRLS 169 ms.
 

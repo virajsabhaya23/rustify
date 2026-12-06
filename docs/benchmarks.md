@@ -11,7 +11,10 @@ design docs link here instead of restating numbers.
 
 Provenance: one continuous session on 2026-12-06 — the non-spline rows were
 measured at commit `77806b4`, the spline rows after the interval-hoist change
-that became `cb1373d`; no other code change separates them. The Rust column is
+that became `cb1373d`, and the HC3 row after the rank-one change that became
+`11af73f`. No other code change separates them. The HC3 statsmodels number is
+from the same session; re-running that call alone later gave 3.6–5.1 ms, so
+1.41× is the mid-range ratio. The Rust column is
 the median of three `benchcmp` runs; the Python column is one
 `scripts/python_baseline.py` run minutes later, which itself keeps the best of
 three samples. The machine was otherwise busy (load average 3–8 on
@@ -53,7 +56,7 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 | `ln_gamma`, 1M vectorised | *not measured* | 4.26 ms total | — | SciPy's vectorised path is 4.3 ns/element, the same as our scalar loop |
 | RK45 `solve_ivp`, decay to t=10 | 4.11 µs | 602.1 µs | **146×** | Rust wins (see caveat) |
 | OLS, 100k × 10 with formula | 15.1 ms | 17.0 ms | **1.13×** | Rust wins |
-| OLS + HC3 robust SE, 100k × 10 | 3.53 ms | 4.71 ms | **1.33×** | Rust wins |
+| OLS + HC3 robust SE, 100k × 10 | 3.33 ms | 4.71 ms | **1.41×** | Rust wins |
 | Binomial GLM (logit), 100k × 10 | 130.3 ms | 89.2 ms | **0.68×** | statsmodels wins |
 | StandardScaler fit+transform, 100k × 20 | 4.23 ms | 6.37 ms | **1.51×** | Rust wins |
 | `roc_auc`, 1M scores | 19.6 ms | 118.5 ms | **6.05×** | Rust wins |
@@ -90,8 +93,8 @@ The per-point `eval` remains for single calls — it is not the fast path.
 product **per observation** and added it to the meat matrix — two allocations
 per row, 100k of them. The meat is now accumulated rank-one into the lower
 triangle (66 multiply-adds per row at `p = 11`) and mirrored once at the end:
-**8.9 ms → 3.5 ms**, a **2.5×** internal improvement that turns a 0.51× loss
-into a **1.33×** win against statsmodels. The estimator is unchanged, and a new
+**8.9 ms → 3.3 ms**, a **2.7×** internal improvement that turns a 0.51× loss
+into a **1.41×** win against statsmodels. The estimator is unchanged, and a new
 test pins HC0–HC3 to statsmodels' values to 1e-12.
 
 **Losses we are not hiding.**
