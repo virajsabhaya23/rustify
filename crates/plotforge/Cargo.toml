@@ -1,0 +1,25 @@
+[package]
+name = "plotforge"
+description = "Publication-quality vector figures in pure Rust: SVG and PDF, no Python, no JS, no LaTeX."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mathtext.workspace = true
+geoproj.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+
+[[bench]]
+name = "render"
+harness = false

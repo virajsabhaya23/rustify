@@ -1,0 +1,638 @@
+//! Marks: the data a layer carries, plus its style.
+//!
+//! A [`Layer`] is one dataset drawn on an [`crate::Axes`]. The data is kept in
+//! data units; the axes own the scales, so a layer never needs to know the pixel
+//! geometry. That is what lets `set_xlim` after `line(...)` still work.
+//!
+//! ```text
+//! fig.axes(0)
+//!     .line(&x, &y).color(Color::hex("#0072B2")).width(1.4).label("fit");
+//! ```
+
+use geoproj::LonLat;
+
+use crate::canvas::Dash;
+use crate::color::{Color, ColorMap};
+
+/// Marker shape for scatter layers and legend keys.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Marker {
+    /// Filled circle.
+    #[default]
+    Circle,
+    /// Filled square.
+    Square,
+    /// Filled diamond.
+    Diamond,
+    /// Filled triangle.
+    Triangle,
+    /// X-shaped cross.
+    Cross,
+    /// Plus sign.
+    Plus,
+    /// Five-pointed star.
+    Star,
+    /// No marker (line only).
+    None,
+}
+
+/// How several bar layers share a categorical slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BarKind {
+    /// Side-by-side bars, one per layer.
+    #[default]
+    Grouped,
+    /// Bars stacked on top of each other, in layer order.
+    Stacked,
+}
+
+/// Where a step plot places the vertical segment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StepWhere {
+    /// Vertical segment at the midpoint between samples.
+    #[default]
+    Mid,
+    /// Vertical segment at the left sample (value holds to the right).
+    Pre,
+    /// Vertical segment at the right sample (value holds to the left).
+    Post,
+}
+
+/// Optional style overrides. `None` means "use the theme".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Style {
+    /// Line or fill colour.
+    pub color: Option<Color>,
+    /// Line width in points.
+    pub width: Option<f64>,
+    /// Overall opacity multiplier, `0.0..=1.0`.
+    pub alpha: Option<f64>,
+    /// Marker shape.
+    pub marker: Option<Marker>,
+    /// Marker radius in points.
+    pub marker_size: Option<f64>,
+    /// Dash pattern.
+    pub dash: Option<Dash>,
+    /// Legend label; layers without one are not listed.
+    pub label: Option<String>,
+    /// Fill opacity for ribbons, bars and boxes.
+    pub fill_alpha: Option<f64>,
+}
+
+impl Style {
+    /// Set the colour.
+    #[must_use]
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// Set the line width.
+    #[must_use]
+    pub fn width(mut self, width: f64) -> Self {
+        self.width = shape_factor(width);
+        self
+    }
+
+    /// Set the opacity multiplier.
+    #[must_use]
+    pub fn alpha(mut self, alpha: f64) -> Self {
+        self.alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Set the marker shape.
+    #[must_use]
+    pub fn marker(mut self, marker: Marker) -> Self {
+        self.marker = Some(marker);
+        self
+    }
+
+    /// Set the marker radius.
+    #[must_use]
+    pub fn marker_size(mut self, size: f64) -> Self {
+        self.marker_size = Some(shape_factor(size).unwrap_or(2.5));
+        self
+    }
+
+    /// Set a dash pattern.
+    #[must_use]
+    pub fn dash(mut self, dash: Dash) -> Self {
+        self.dash = Some(dash);
+        self
+    }
+
+    /// Set the legend label.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Set the fill opacity.
+    #[must_use]
+    pub fn fill_alpha(mut self, alpha: f64) -> Self {
+        self.fill_alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+}
+
+/// Keep positive, finite sizes; `None` for nonsense so the theme wins.
+fn shape_factor(value: f64) -> Option<f64> {
+    if value.is_finite() && value > 0.0 {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+/// The geometry of a layer, in data units.
+#[derive(Clone, Debug)]
+pub enum LayerKind {
+    /// A polyline through `(x, y)` samples.
+    Line {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+    },
+    /// A point cloud.
+    Scatter {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+    },
+    /// A step plot through `(x, y)` samples.
+    Step {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Where the vertical segment sits.
+        where_: StepWhere,
+    },
+    /// A filled band between `lo` and `hi`.
+    Ribbon {
+        /// X samples.
+        x: Vec<f64>,
+        /// Lower edge.
+        lo: Vec<f64>,
+        /// Upper edge.
+        hi: Vec<f64>,
+    },
+    /// Symmetric or asymmetric error bars.
+    ErrorBar {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Lower y error (non-negative).
+        yerr_lo: Vec<f64>,
+        /// Upper y error (non-negative).
+        yerr_hi: Vec<f64>,
+        /// Horizontal error, drawn when non-empty.
+        xerr: Vec<f64>,
+    },
+    /// Categorical bars.
+    Bar {
+        /// Category labels, in slot order.
+        labels: Vec<String>,
+        /// Bar heights.
+        values: Vec<f64>,
+        /// Grouped or stacked.
+        kind: BarKind,
+    },
+    /// A histogram of raw values.
+    Hist {
+        /// Raw samples; non-finite values are dropped.
+        values: Vec<f64>,
+        /// Requested bin count; `0` selects Freedman–Diaconis.
+        bins: usize,
+    },
+    /// Box-and-whisker plots, one per group.
+    Box {
+        /// `(label, samples)` pairs.
+        groups: Vec<(String, Vec<f64>)>,
+    },
+    /// A coloured cell grid.
+    Heatmap {
+        /// Column coordinates.
+        x: Vec<f64>,
+        /// Row coordinates, ascending.
+        y: Vec<f64>,
+        /// `z[row][col]` values.
+        z: Vec<Vec<f64>>,
+        /// Lower colour limit; `None` uses the data minimum.
+        vmin: Option<f64>,
+        /// Upper colour limit; `None` uses the data maximum.
+        vmax: Option<f64>,
+        /// Colour map override.
+        cmap: Option<ColorMap>,
+    },
+    /// Marching-squares contours of a grid.
+    Contour {
+        /// Column coordinates.
+        x: Vec<f64>,
+        /// Row coordinates, ascending.
+        y: Vec<f64>,
+        /// `z[row][col]` values.
+        z: Vec<Vec<f64>>,
+        /// Explicit levels; empty selects six evenly spaced levels.
+        levels: Vec<f64>,
+        /// Colour map override.
+        cmap: Option<ColorMap>,
+    },
+    /// A horizontal reference line at `y`.
+    HLine {
+        /// Y position in data units.
+        y: f64,
+    },
+    /// A vertical reference line at `x`.
+    VLine {
+        /// X position in data units.
+        x: f64,
+    },
+    /// A text annotation anchored at a data position.
+    Annotate {
+        /// Anchor x.
+        x: f64,
+        /// Anchor y.
+        y: f64,
+        /// Text, with `$…$` math allowed.
+        text: String,
+        /// Offset in points.
+        dx: f64,
+        /// Offset in points.
+        dy: f64,
+    },
+    /// Geographic polylines, projected by the axes.
+    GeoLine {
+        /// One entry per polyline, in degrees.
+        lines: Vec<Vec<LonLat>>,
+    },
+    /// Geographic points, projected by the axes.
+    GeoScatter {
+        /// Points in degrees.
+        points: Vec<LonLat>,
+        /// Optional values used to colour the points.
+        values: Vec<f64>,
+    },
+}
+
+/// A dataset plus its style.
+#[derive(Clone, Debug)]
+pub struct Layer {
+    pub(crate) kind: LayerKind,
+    pub(crate) style: Style,
+    pub(crate) index: usize,
+}
+
+impl Layer {
+    pub(crate) fn new(kind: LayerKind, index: usize) -> Self {
+        Self {
+            kind,
+            style: Style::default(),
+            index,
+        }
+    }
+
+    /// The layer geometry.
+    #[must_use]
+    pub fn kind(&self) -> &LayerKind {
+        &self.kind
+    }
+
+    /// The style overrides.
+    #[must_use]
+    pub fn style(&self) -> &Style {
+        &self.style
+    }
+
+    /// Set the colour.
+    pub fn color(&mut self, color: Color) -> &mut Self {
+        self.style.color = Some(color);
+        self
+    }
+
+    /// Set the line width in points.
+    pub fn width(&mut self, width: f64) -> &mut Self {
+        self.style.width = shape_factor(width);
+        self
+    }
+
+    /// Set the opacity multiplier.
+    pub fn alpha(&mut self, alpha: f64) -> &mut Self {
+        self.style.alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Set the marker shape.
+    pub fn marker(&mut self, marker: Marker) -> &mut Self {
+        self.style.marker = Some(marker);
+        self
+    }
+
+    /// Set the marker radius in points.
+    pub fn marker_size(&mut self, size: f64) -> &mut Self {
+        self.style.marker_size = shape_factor(size);
+        self
+    }
+
+    /// Set a dash pattern.
+    pub fn dash(&mut self, dash: Dash) -> &mut Self {
+        self.style.dash = Some(dash);
+        self
+    }
+
+    /// Set the legend label.
+    pub fn label(&mut self, label: impl Into<String>) -> &mut Self {
+        self.style.label = Some(label.into());
+        self
+    }
+
+    /// Set the fill opacity.
+    pub fn fill_alpha(&mut self, alpha: f64) -> &mut Self {
+        self.style.fill_alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Whether this layer contributes a legend entry.
+    #[must_use]
+    pub fn legend_label(&self) -> Option<&str> {
+        self.style.label.as_deref()
+    }
+
+    /// Data bounds as `(x0, x1, y0, y1)`, when the layer has finite data.
+    #[must_use]
+    #[allow(clippy::too_many_lines)]
+    pub fn bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        match &self.kind {
+            LayerKind::Line { x, y }
+            | LayerKind::Scatter { x, y }
+            | LayerKind::Step { x, y, .. } => xy_bounds(x, y),
+            LayerKind::Ribbon { x, lo, hi } => {
+                let (x0, x1, mut y0, mut y1) = xy_bounds(x, lo)?;
+                for value in hi.iter().filter(|v| v.is_finite()) {
+                    y0 = y0.min(*value);
+                    y1 = y1.max(*value);
+                }
+                Some((x0, x1, y0, y1))
+            }
+            LayerKind::ErrorBar {
+                x,
+                y,
+                yerr_lo,
+                yerr_hi,
+                xerr,
+            } => {
+                let (x0, x1, mut y0, mut y1) = xy_bounds(x, y)?;
+                for (index, value) in y.iter().enumerate() {
+                    if !value.is_finite() {
+                        continue;
+                    }
+                    if let Some(error) = yerr_lo.get(index).filter(|e| e.is_finite()) {
+                        y0 = y0.min(value - error);
+                    }
+                    if let Some(error) = yerr_hi.get(index).filter(|e| e.is_finite()) {
+                        y1 = y1.max(value + error);
+                    }
+                }
+                let mut low = x0;
+                let mut high = x1;
+                for (index, value) in x.iter().enumerate() {
+                    if let Some(error) = xerr.get(index).filter(|e| e.is_finite()) {
+                        low = low.min(value - error);
+                        high = high.max(value + error);
+                    }
+                }
+                Some((low, high, y0, y1))
+            }
+            LayerKind::Bar { values, .. } => {
+                if values.is_empty() {
+                    return None;
+                }
+                let mut y0 = 0.0_f64;
+                let mut y1 = 0.0_f64;
+                for value in values.iter().filter(|v| v.is_finite()) {
+                    y0 = y0.min(*value);
+                    y1 = y1.max(*value);
+                }
+                let n = values.len() as f64;
+                Some((-0.5, n - 0.5, y0, y1))
+            }
+            LayerKind::Hist { values, .. } => {
+                let hist = crate::stats::histogram(values, 0);
+                if hist.edges.len() < 2 {
+                    return None;
+                }
+                let x0 = hist.edges[0];
+                let x1 = hist.edges[hist.edges.len() - 1];
+                Some((x0, x1, 0.0, hist.counts.iter().copied().fold(0.0, f64::max)))
+            }
+            LayerKind::Box { groups } => {
+                if groups.is_empty() {
+                    return None;
+                }
+                let mut y0 = f64::INFINITY;
+                let mut y1 = f64::NEG_INFINITY;
+                for (_, samples) in groups {
+                    if let Some(stats) = crate::stats::box_stats(samples) {
+                        y0 = y0.min(stats.whisker_low);
+                        y1 = y1.max(stats.whisker_high);
+                    }
+                }
+                if !(y0.is_finite() && y1.is_finite()) {
+                    return None;
+                }
+                let n = groups.len() as f64;
+                Some((-0.5, n - 0.5, y0, y1))
+            }
+            LayerKind::Heatmap { x, y, z, .. } | LayerKind::Contour { x, y, z, .. } => {
+                let mut x0 = f64::INFINITY;
+                let mut x1 = f64::NEG_INFINITY;
+                let mut y0 = f64::INFINITY;
+                let mut y1 = f64::NEG_INFINITY;
+                for value in x.iter().filter(|v| v.is_finite()) {
+                    x0 = x0.min(*value);
+                    x1 = x1.max(*value);
+                }
+                for value in y.iter().filter(|v| v.is_finite()) {
+                    y0 = y0.min(*value);
+                    y1 = y1.max(*value);
+                }
+                let mut zmin = f64::INFINITY;
+                let mut zmax = f64::NEG_INFINITY;
+                for row in z {
+                    for value in row.iter().filter(|v| v.is_finite()) {
+                        zmin = zmin.min(*value);
+                        zmax = zmax.max(*value);
+                    }
+                }
+                if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()) {
+                    return None;
+                }
+                let _ = (zmin, zmax);
+                Some((x0, x1, y0, y1))
+            }
+            LayerKind::HLine { y } => y.is_finite().then_some((f64::NAN, f64::NAN, *y, *y)),
+            LayerKind::VLine { x } => x.is_finite().then_some((*x, *x, f64::NAN, f64::NAN)),
+            LayerKind::Annotate { x, y, .. } => {
+                (x.is_finite() && y.is_finite()).then_some((*x, *x, *y, *y))
+            }
+            LayerKind::GeoLine { .. } | LayerKind::GeoScatter { .. } => None,
+        }
+    }
+
+    /// Value range for colour-mapped layers.
+    #[must_use]
+    pub fn value_range(&self) -> Option<(f64, f64)> {
+        match &self.kind {
+            LayerKind::Heatmap { z, vmin, vmax, .. } => {
+                let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+                for row in z {
+                    for value in row.iter().filter(|v| v.is_finite()) {
+                        low = low.min(*value);
+                        high = high.max(*value);
+                    }
+                }
+                if !(low.is_finite() && high.is_finite()) {
+                    return None;
+                }
+                Some((vmin.unwrap_or(low), vmax.unwrap_or(high)))
+            }
+            LayerKind::Contour { z, levels, .. } => {
+                let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+                for row in z {
+                    for value in row.iter().filter(|v| v.is_finite()) {
+                        low = low.min(*value);
+                        high = high.max(*value);
+                    }
+                }
+                if levels.len() >= 2 {
+                    Some((levels[0], levels[levels.len() - 1]))
+                } else if low.is_finite() && high.is_finite() {
+                    Some((low, high))
+                } else {
+                    None
+                }
+            }
+            LayerKind::GeoScatter { values, .. } => {
+                let mut low = f64::INFINITY;
+                let mut high = f64::NEG_INFINITY;
+                for value in values.iter().filter(|v| v.is_finite()) {
+                    low = low.min(*value);
+                    high = high.max(*value);
+                }
+                (low.is_finite() && high.is_finite()).then_some((low, high))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn xy_bounds(x: &[f64], y: &[f64]) -> Option<(f64, f64, f64, f64)> {
+    let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (a, b) in x.iter().zip(y.iter()) {
+        if a.is_finite() && b.is_finite() {
+            x0 = x0.min(*a);
+            x1 = x1.max(*a);
+            y0 = y0.min(*b);
+            y1 = y1.max(*b);
+        }
+    }
+    if x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() {
+        Some((x0, x1, y0, y1))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layer(kind: LayerKind) -> Layer {
+        Layer::new(kind, 0)
+    }
+
+    #[test]
+    fn line_bounds_ignore_non_finite() {
+        let l = layer(LayerKind::Line {
+            x: vec![0.0, 1.0, f64::NAN, 4.0],
+            y: vec![2.0, f64::INFINITY, 3.0, -1.0],
+        });
+        assert_eq!(l.bounds(), Some((0.0, 4.0, -1.0, 2.0)));
+    }
+
+    #[test]
+    fn empty_layer_has_no_bounds() {
+        assert_eq!(
+            layer(LayerKind::Line {
+                x: vec![],
+                y: vec![]
+            })
+            .bounds(),
+            None
+        );
+    }
+
+    #[test]
+    fn bar_bounds_include_zero_and_slots() {
+        let l = layer(LayerKind::Bar {
+            labels: vec!["a".into(), "b".into()],
+            values: vec![3.0, 5.0],
+            kind: BarKind::Grouped,
+        });
+        assert_eq!(l.bounds(), Some((-0.5, 1.5, 0.0, 5.0)));
+    }
+
+    #[test]
+    fn error_bars_expand_bounds() {
+        let l = layer(LayerKind::ErrorBar {
+            x: vec![1.0],
+            y: vec![10.0],
+            yerr_lo: vec![2.0],
+            yerr_hi: vec![3.0],
+            xerr: vec![],
+        });
+        assert_eq!(l.bounds(), Some((1.0, 1.0, 8.0, 13.0)));
+    }
+
+    #[test]
+    fn style_clamps_nonsense() {
+        let mut l = layer(LayerKind::Line {
+            x: vec![0.0],
+            y: vec![0.0],
+        });
+        l.width(-2.0).alpha(4.0).marker_size(f64::NAN);
+        assert_eq!(l.style().width, None);
+        assert_eq!(l.style().alpha, Some(1.0));
+        assert_eq!(l.style().marker_size, None);
+    }
+
+    #[test]
+    fn heatmap_value_range_respects_overrides() {
+        let l = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![1.0, 2.0], vec![3.0, 4.0]],
+            vmin: Some(0.0),
+            vmax: None,
+            cmap: None,
+        });
+        assert_eq!(l.value_range(), Some((0.0, 4.0)));
+    }
+
+    #[test]
+    fn legend_label_is_optional() {
+        let mut l = layer(LayerKind::Line {
+            x: vec![0.0],
+            y: vec![0.0],
+        });
+        assert!(l.legend_label().is_none());
+        l.label("fit");
+        assert_eq!(l.legend_label(), Some("fit"));
+    }
+}
