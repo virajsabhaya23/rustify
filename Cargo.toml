@@ -5,6 +5,7 @@ members = [
     "crates/geoproj",
     "crates/numforge",
     "crates/statforge",
+    "crates/learnforge",
 ]
 
 [workspace.package]
@@ -21,6 +22,7 @@ mathtext = { path = "crates/mathtext" }
 geoproj = { path = "crates/geoproj" }
 numforge = { path = "crates/numforge" }
 statforge = { path = "crates/statforge" }
+learnforge = { path = "crates/learnforge" }
 nalgebra = "0.35"
 rand = "0.10"
 rayon = "1.12"
