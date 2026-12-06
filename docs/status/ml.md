@@ -4,7 +4,7 @@ Updated 2026-12-06.
 
 ## Landed
 
-`crates/learnforge` (7,349 lines): `Table` (column-major, CSV, split_target),
+`crates/learnforge`: `Table` (column-major, CSV, split_target),
 transformers (StandardScaler, MinMaxScaler, RobustScaler, OneHotEncoder,
 SimpleImputer, PCA, PolynomialFeatures, VarianceThreshold), estimators
 (LinearRegression, Ridge, Lasso, LogisticRegression, SoftmaxRegression, CART
