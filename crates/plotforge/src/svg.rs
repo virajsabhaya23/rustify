@@ -1,15 +1,20 @@
 //! SVG backend.
 //!
 //! The output is deterministic: every number is formatted through
-//! [`crate::fmt::num`], primitives are emitted in scene order, and no attribute
-//! depends on a hash map iteration order. Running the same figure twice produces
-//! byte-identical files, which is what the golden tests compare.
+//! [`crate::fmt::push_num`], primitives are emitted in scene order, and no
+//! attribute depends on a hash map iteration order. Running the same figure
+//! twice produces byte-identical files, which is what the golden tests compare.
+//!
+//! Emission is streaming: path data, paint and stroke attributes are appended
+//! straight into the document buffer. A 100k-point line writes 200,000
+//! coordinates, so an intermediate `String` per path (or per number) would
+//! dominate the backend.
 
 use std::fmt::Write as _;
 
 use crate::canvas::{Anchor, PathOp, Primitive, Rect, Scene, StrokeStyle};
 use crate::color::Color;
-use crate::fmt::{escape_xml, num};
+use crate::fmt::{push_escaped_xml, push_num};
 
 /// Render a scene as a standalone SVG document.
 ///
@@ -26,42 +31,46 @@ use crate::fmt::{escape_xml, num};
 #[must_use]
 pub fn render(scene: &Scene) -> String {
     let mut out = String::with_capacity(8 * 1024);
-    let width = num(scene.width);
-    let height = num(scene.height);
-    let _ = write!(
-        out,
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-         <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}pt\" height=\"{height}pt\" \
-         viewBox=\"0 0 {width} {height}\">\n"
-    );
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"");
+    push_num(&mut out, scene.width);
+    out.push_str("pt\" height=\"");
+    push_num(&mut out, scene.height);
+    out.push_str("pt\" viewBox=\"0 0 ");
+    push_num(&mut out, scene.width);
+    out.push(' ');
+    push_num(&mut out, scene.height);
+    out.push_str("\">\n");
 
     let clips = collect_clips(&scene.primitives);
     if !clips.is_empty() {
         out.push_str("<defs>\n");
         for (index, rect) in clips.iter().enumerate() {
-            let _ = write!(
-                out,
-                "<clipPath id=\"c{index}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
-                num(rect.x),
-                num(rect.y),
-                num(rect.w),
-                num(rect.h)
-            );
+            let _ = write!(out, "<clipPath id=\"c{index}\"><rect x=\"");
+            push_num(&mut out, rect.x);
+            out.push_str("\" y=\"");
+            push_num(&mut out, rect.y);
+            out.push_str("\" width=\"");
+            push_num(&mut out, rect.w);
+            out.push_str("\" height=\"");
+            push_num(&mut out, rect.h);
+            out.push_str("\"/></clipPath>\n");
         }
         out.push_str("</defs>\n");
     }
 
     if let Some(background) = scene.background {
-        let (paint, opacity) = paint(background);
-        let _ = write!(
-            out,
-            "<rect x=\"0.000\" y=\"0.000\" width=\"{width}\" height=\"{height}\" fill=\"{paint}\"{}/>\n",
-            opacity_attribute("fill-opacity", opacity)
-        );
+        out.push_str("<rect x=\"0.000\" y=\"0.000\" width=\"");
+        push_num(&mut out, scene.width);
+        out.push_str("\" height=\"");
+        push_num(&mut out, scene.height);
+        out.push('"');
+        push_fill(&mut out, Some(background));
+        out.push_str("/>\n");
     }
 
     for primitive in &scene.primitives {
-        emit(&mut out, primitive, &clips, 0);
+        emit(&mut out, primitive, &clips);
     }
     out.push_str("</svg>\n");
     out
@@ -106,38 +115,96 @@ fn clip_index(clips: &[Rect], rect: &Rect) -> Option<usize> {
         .position(|existing| rects_equal(existing, rect))
 }
 
-fn opacity_attribute(name: &str, opacity: Option<f64>) -> String {
-    match opacity {
-        Some(value) => format!(" {name}=\"{}\"", num(value)),
-        None => String::new(),
+/// Append `#rrggbb`, the same hex `format!("#{:02x}{:02x}{:02x}")` produces.
+fn push_hex(out: &mut String, color: Color) {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut buffer = [0u8; 7];
+    buffer[0] = b'#';
+    for (index, channel) in [color.r, color.g, color.b].into_iter().enumerate() {
+        buffer[1 + index * 2] = DIGITS[usize::from(channel >> 4)];
+        buffer[2 + index * 2] = DIGITS[usize::from(channel & 0xf)];
+    }
+    // Every byte in the buffer is an ASCII hex digit or `#`.
+    out.push_str(std::str::from_utf8(&buffer).unwrap_or("#000000"));
+}
+
+/// Append an opacity attribute, unless the colour is fully opaque.
+fn push_opacity(out: &mut String, name: &str, alpha: u8) {
+    if alpha != 255 {
+        out.push(' ');
+        out.push_str(name);
+        out.push_str("=\"");
+        push_num(out, f64::from(alpha) / 255.0);
+        out.push('"');
     }
 }
 
-/// Split a colour into an opaque hex paint plus an optional opacity.
-fn paint(color: Color) -> (String, Option<f64>) {
-    let hex = format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
-    if color.a == 255 {
-        (hex, None)
-    } else {
-        (hex, Some(f64::from(color.a) / 255.0))
+fn push_fill(out: &mut String, fill: Option<Color>) {
+    match fill {
+        Some(color) => {
+            out.push_str(" fill=\"");
+            push_hex(out, color);
+            out.push('"');
+            push_opacity(out, "fill-opacity", color.a);
+        }
+        None => out.push_str(" fill=\"none\""),
     }
 }
 
-#[allow(clippy::only_used_in_recursion, clippy::too_many_lines)]
-fn emit(out: &mut String, primitive: &Primitive, clips: &[Rect], depth: usize) {
+fn push_stroke(out: &mut String, stroke: &StrokeStyle) {
+    out.push_str(" stroke=\"");
+    push_hex(out, stroke.color);
+    out.push_str("\" stroke-width=\"");
+    push_num(out, stroke.width);
+    out.push('"');
+    push_opacity(out, "stroke-opacity", stroke.color.a);
+    out.push_str(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
+    if let Some(dash) = &stroke.dash {
+        if dash.pattern.iter().any(|value| *value > 0.0) {
+            out.push_str(" stroke-dasharray=\"");
+            for (index, value) in dash.pattern.iter().enumerate() {
+                if index > 0 {
+                    out.push(' ');
+                }
+                push_num(out, *value);
+            }
+            out.push('"');
+            if dash.offset != 0.0 {
+                out.push_str(" stroke-dashoffset=\"");
+                push_num(out, dash.offset);
+                out.push('"');
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn emit(out: &mut String, primitive: &Primitive, clips: &[Rect]) {
     match primitive {
         Primitive::Path { ops, stroke, fill } => {
             if ops.is_empty() {
                 return;
             }
-            let mut d = String::with_capacity(ops.len() * 16);
-            for op in ops {
+            // Room for the whole path in one go: a long line would otherwise
+            // grow the document through repeated doublings and copies.
+            out.reserve(ops.len().saturating_mul(20).saturating_add(64));
+            out.push_str("<path d=\"");
+            for (index, op) in ops.iter().enumerate() {
+                if index > 0 {
+                    out.push(' ');
+                }
                 match op {
                     PathOp::MoveTo(x, y) => {
-                        let _ = write!(d, "M {} {} ", num(*x), num(*y));
+                        out.push_str("M ");
+                        push_num(out, *x);
+                        out.push(' ');
+                        push_num(out, *y);
                     }
                     PathOp::LineTo(x, y) => {
-                        let _ = write!(d, "L {} {} ", num(*x), num(*y));
+                        out.push_str("L ");
+                        push_num(out, *x);
+                        out.push(' ');
+                        push_num(out, *y);
                     }
                     PathOp::CubicTo {
                         x1,
@@ -147,57 +214,42 @@ fn emit(out: &mut String, primitive: &Primitive, clips: &[Rect], depth: usize) {
                         x,
                         y,
                     } => {
-                        let _ = write!(
-                            d,
-                            "C {} {} {} {} {} {} ",
-                            num(*x1),
-                            num(*y1),
-                            num(*x2),
-                            num(*y2),
-                            num(*x),
-                            num(*y)
-                        );
+                        out.push_str("C ");
+                        push_num(out, *x1);
+                        out.push(' ');
+                        push_num(out, *y1);
+                        out.push(' ');
+                        push_num(out, *x2);
+                        out.push(' ');
+                        push_num(out, *y2);
+                        out.push(' ');
+                        push_num(out, *x);
+                        out.push(' ');
+                        push_num(out, *y);
                     }
-                    PathOp::Close => d.push_str("Z "),
+                    PathOp::Close => out.push('Z'),
                 }
             }
-            let _ = write!(out, "<path d=\"{}\"", d.trim_end());
-            if let Some(fill) = fill {
-                let (hex, opacity) = paint(*fill);
-                let _ = write!(
-                    out,
-                    " fill=\"{hex}\"{}",
-                    opacity_attribute("fill-opacity", opacity)
-                );
-            } else {
-                out.push_str(" fill=\"none\"");
-            }
+            out.push('"');
+            push_fill(out, *fill);
             if let Some(stroke) = stroke {
-                out.push_str(&stroke_attributes(stroke));
+                push_stroke(out, stroke);
             }
             out.push_str("/>\n");
         }
         Primitive::Rect { rect, fill, stroke } => {
-            let _ = write!(
-                out,
-                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"",
-                num(rect.x),
-                num(rect.y),
-                num(rect.w.max(0.0)),
-                num(rect.h.max(0.0))
-            );
-            if let Some(fill) = fill {
-                let (hex, opacity) = paint(*fill);
-                let _ = write!(
-                    out,
-                    " fill=\"{hex}\"{}",
-                    opacity_attribute("fill-opacity", opacity)
-                );
-            } else {
-                out.push_str(" fill=\"none\"");
-            }
+            out.push_str("<rect x=\"");
+            push_num(out, rect.x);
+            out.push_str("\" y=\"");
+            push_num(out, rect.y);
+            out.push_str("\" width=\"");
+            push_num(out, rect.w.max(0.0));
+            out.push_str("\" height=\"");
+            push_num(out, rect.h.max(0.0));
+            out.push('"');
+            push_fill(out, *fill);
             if let Some(stroke) = stroke {
-                out.push_str(&stroke_attributes(stroke));
+                push_stroke(out, stroke);
             }
             out.push_str("/>\n");
         }
@@ -218,77 +270,60 @@ fn emit(out: &mut String, primitive: &Primitive, clips: &[Rect], depth: usize) {
                 Anchor::Middle => -width / 2.0,
                 Anchor::End => -width,
             };
-            let rotation = if angle.abs() > 1e-12 {
-                format!(
-                    " transform=\"rotate({} {} {})\"",
-                    num(angle.to_degrees()),
-                    num(*x),
-                    num(*y)
-                )
-            } else {
-                String::new()
-            };
-            let (hex, opacity) = paint(*color);
-            let opacity_attribute = opacity_attribute("fill-opacity", opacity);
             for run in runs {
                 let family = match run.face {
                     mathtext::FontFace::Serif => "Times New Roman, Times, serif",
                     mathtext::FontFace::SansSerif => "Helvetica, Arial, sans-serif",
                     mathtext::FontFace::Mono => "Courier New, Courier, monospace",
                 };
-                let style = if run.italic {
-                    " font-style=\"italic\""
-                } else {
-                    ""
-                };
-                let weight = if run.bold {
-                    " font-weight=\"bold\""
-                } else {
-                    ""
-                };
-                let _ = write!(
-                    out,
-                    "<text x=\"{}\" y=\"{}\" font-family=\"{family}\" font-size=\"{}\"{style}{weight} \
-                     fill=\"{hex}\"{opacity_attribute}{rotation}>{}</text>\n",
-                    num(x + run.x + shift),
-                    num(y + run.baseline),
-                    num(run.size),
-                    escape_xml(&run.text)
-                );
+                out.push_str("<text x=\"");
+                push_num(out, x + run.x + shift);
+                out.push_str("\" y=\"");
+                push_num(out, y + run.baseline);
+                out.push_str("\" font-family=\"");
+                out.push_str(family);
+                out.push_str("\" font-size=\"");
+                push_num(out, run.size);
+                out.push('"');
+                if run.italic {
+                    out.push_str(" font-style=\"italic\"");
+                }
+                if run.bold {
+                    out.push_str(" font-weight=\"bold\"");
+                }
+                out.push_str(" fill=\"");
+                push_hex(out, *color);
+                out.push('"');
+                push_opacity(out, "fill-opacity", color.a);
+                if angle.abs() > 1e-12 {
+                    out.push_str(" transform=\"rotate(");
+                    push_num(out, angle.to_degrees());
+                    out.push(' ');
+                    push_num(out, *x);
+                    out.push(' ');
+                    push_num(out, *y);
+                    out.push_str(")\"");
+                }
+                out.push('>');
+                push_escaped_xml(out, &run.text);
+                out.push_str("</text>\n");
             }
         }
         Primitive::Group { clip, children } => {
             if children.is_empty() {
                 return;
             }
-            let attribute = match clip.and_then(|rect| clip_index(clips, &rect)) {
-                Some(index) => format!(" clip-path=\"url(#c{index})\""),
-                None => String::new(),
-            };
-            let _ = write!(out, "<g{attribute}>\n");
+            out.push_str("<g");
+            if let Some(index) = clip.and_then(|rect| clip_index(clips, &rect)) {
+                let _ = write!(out, " clip-path=\"url(#c{index})\"");
+            }
+            out.push_str(">\n");
             for child in children {
-                emit(out, child, clips, depth + 1);
+                emit(out, child, clips);
             }
             out.push_str("</g>\n");
         }
     }
-}
-
-fn stroke_attributes(stroke: &StrokeStyle) -> String {
-    let (hex, opacity) = paint(stroke.color);
-    let mut out = format!(" stroke=\"{hex}\" stroke-width=\"{}\"", num(stroke.width));
-    out.push_str(&opacity_attribute("stroke-opacity", opacity));
-    out.push_str(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
-    if let Some(dash) = &stroke.dash {
-        if dash.pattern.iter().any(|value| *value > 0.0) {
-            let pattern: Vec<String> = dash.pattern.iter().map(|value| num(*value)).collect();
-            let _ = write!(out, " stroke-dasharray=\"{}\"", pattern.join(" "));
-            if dash.offset != 0.0 {
-                let _ = write!(out, " stroke-dashoffset=\"{}\"", num(dash.offset));
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -317,6 +352,18 @@ mod tests {
         ));
         let svg = render(&scene);
         assert!(svg.contains("M 0.123 0.000 L 10.000 10.000"));
+    }
+
+    #[test]
+    fn coordinates_keep_the_rounding_contract() {
+        let mut scene = Scene::new(10.0, 10.0);
+        scene.push(Primitive::segment(
+            (-0.0004, 0.0625),
+            (0.1875, 0.0005),
+            StrokeStyle::default(),
+        ));
+        let svg = render(&scene);
+        assert!(svg.contains("M -0.000 0.062 L 0.188 0.001"), "{svg}");
     }
 
     #[test]
