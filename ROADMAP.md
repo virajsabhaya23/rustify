@@ -20,22 +20,29 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. One is a cross-language loss (SVG), one is an
-absolute-throughput target (scatter batching is already 2.45× faster than
-matplotlib, but 21.6 ms is slower than it needs to be), and two are duplication
-debt found in review. None is a wish list.
+crate docs list. Both remaining items are duplication debt found in review; the
+two 0.1 performance items are closed with measurements (below). None is a wish
+list.
 
-1. **`plotforge` SVG throughput** — 0.85× matplotlib on a 100k-point line.
-   Profile number formatting and `PathOp` allocation; keep byte determinism.
-2. **`plotforge` scatter batching** — 10k scatter markers are one `<path>` each
-   (21.6 ms). Batch into a single path with per-point offsets and keep tooltips.
-3. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
+1. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
    beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
    in `docs/design/statforge.md`.
-4. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
+2. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
    factor, triangular solve and inverse duplicate `numforge::linalg::{cholesky,
    solve, inv}`. Consolidating means taking the dependency and avoiding an
    allocation per IRLS iteration, so it is a real design change, not a move.
+
+The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
+formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
+now rounds the mantissa with exact integer arithmetic (byte-identical to `{:.3}`,
+ties-to-even, checked by a proptest over every bit pattern and by the six
+goldens) and the SVG writer streams into the document buffer. A 100k-point line
+goes **16.4 ms → 2.64 ms**, which is **5.6×** matplotlib instead of 0.85×; PDF
+shares the formatter and goes 15.8 → 6.26 ms (**2.6×**); 10k scatter goes
+**21.6 → 2.68 ms** (**20.7×**). The `PathOp` half of this hypothesis was wrong:
+building 100k ops costs 0.68 ms; the cost was the temporary strings around them.
+Batching scatter markers is no longer a throughput item, so it moved to the
+feature list.
 
 The 0.1 binomial-GLM loss is closed: IRLS solves equilibrated normal equations
 with a verified-score guard and a QR fallback, 2.31× faster than statsmodels
@@ -48,6 +55,9 @@ point, not another refactor of the solve.
 ## 0.2 — API and feature work
 
 ### `plotforge`
+* Batch scatter markers into one path with a subpath per marker: a file-size win
+  (10k markers are 10k `<path>` elements today), not a speed one — they render
+  in 2.7 ms.
 * PNG export via an optional `raster` feature (own deflate + bitmap font, or a
   documented `resvg` bridge — decide with a spike, do not ship half-quality text).
 * Violin plots, 2D histogram/hexbin, stream graphs, polar axes.

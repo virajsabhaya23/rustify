@@ -1,7 +1,8 @@
 # Benchmarks: measured, not estimated
 
-All numbers below were produced on **this machine** on **2026-12-06**, by the
-two scripts committed in this repository (the spline before/after numbers in the
+All numbers below were produced on **this machine** on **2026-12-06**, and the
+three `plotforge` rows again on **2026-12-07**, by the two scripts committed in
+this repository (the spline before/after numbers in the
 prose come from the criterion benchmark in
 `crates/numforge/benches/numerics.rs`; the GLM before/after is `benchcmp` on the
 same dataset, before and after the change). Nothing in this file is projected,
@@ -41,7 +42,11 @@ within 3%, which is why the spline row uses the conservative end of the Python
 range. The one comparison that does not depend on load is the paired criterion
 measurement of the old and new Rust spline paths (same process, same run) under
 "Spline evaluation, before and after". Re-run both commands to refresh the
-table — do not edit a number without re-running them.
+table — do not edit a number without re-running them. The three `plotforge`
+rows were refreshed that way on 2026-12-07 — five interleaved rounds of
+`benchcmp` and `scripts/python_baseline.py`, medians on both sides — after the
+coordinate formatter and the SVG writer were rewritten. The 2026-12-06 values
+for those rows survive only in the before/after notes below.
 
 | Side | Command |
 | --- | --- |
@@ -63,9 +68,9 @@ Speedup is `Python time ÷ Rust time`; **> 1 means Rust is faster**.
 
 | Workload | Rust | Python | Speedup | Verdict |
 | --- | ---: | ---: | ---: | --- |
-| 100k-point line → SVG (6×4 in) | 16.43 ms | 14.01 ms | **0.85×** | matplotlib wins |
-| 100k-point line → PDF | 15.83 ms | 15.28 ms | **0.97×** | parity |
-| 10k-point scatter → SVG | 21.6 ms | 52.9 ms | **2.45×** | Rust wins |
+| 100k-point line → SVG (6×4 in) | 2.64 ms | 14.8 ms | **5.6×** | Rust wins |
+| 100k-point line → PDF | 6.26 ms | 16.4 ms | **2.6×** | Rust wins |
+| 10k-point scatter → SVG | 2.68 ms | 55.6 ms | **20.7×** | Rust wins |
 | Adaptive quadrature, Gaussian on [0, ∞) | 0.64 µs | 7.71 µs | **12.0×** | Rust wins |
 | Cubic spline build, 1k knots | 7.7 µs | 49.8 µs | **6.5×** | Rust wins |
 | Cubic spline evaluate, 10k points (vector `eval_many`) | 19.4 µs | 36.7 µs | **1.9×** | Rust wins |
@@ -88,11 +93,27 @@ IRLS (2.31×), ranking-based AUC (6×), standardisation (1.5×) and single-threa
 random forests (2×) are all cases where the Python side pays per-call overhead
 that a compiled loop does not.
 
-**Parity where the Python side is already C.** A 100k-point line to SVG is
-0.85× — 15% slower than matplotlib. That is the honest number: matplotlib's
-Agg/SVG path is C++ and highly tuned, and our renderer formats every coordinate
-through a deterministic 3-decimal formatter. Publication *quality* is the
-differentiator here, not throughput. PDF is at parity (0.97×).
+**SVG emission, before and after.** The 2026-12-06 table published **0.85×** on
+a 100k-point line — our only cross-language loss — and named number formatting
+and per-point allocation as the cause. Profiling confirmed it: `fmt::num` cost
+**59.3 ns per call**, and one line writes 200,000 coordinates, so formatting
+alone was **11.9 ms of the 15.81 ms** criterion time (`svg/line_100k`). What
+remained was a temporary `d` `String` holding the entire line and then copied
+into the document, plus a `String` per paint and stroke attribute. The roadmap
+blamed `PathOp` allocation; that was wrong — building the 100k `PathOp`s is
+0.68 ms, and the allocations were the strings around them.
+
+`fmt::push_num` now rounds the mantissa with exact integer arithmetic
+(ties-to-even, and `-0.000` for a small negative, both matching `{:.3}`; a
+proptest compares every `f64` bit pattern and every exact `k/16` tie against the
+standard formatter, and the six SVG goldens stayed byte-identical). The writer
+appends path data and attributes straight into the document buffer and reserves
+once per path. Criterion, same process: **15.81 ms → 2.33 ms**. The
+cross-language row, five interleaved rounds each: **2.64 ms vs 14.8 ms, 5.6×**.
+PDF shares the formatter and reaches 6.26 ms against 16.4 ms (**2.6×**); 10k
+scatter — 10,000 marker paths, each of which built its own string — goes
+**21.6 → 2.68 ms, 20.7×**. The fast path is not a different output, which is the
+whole point: a diff in the goldens would have failed the change.
 
 **Spline evaluation, before and after.** The 0.1 table measured a **0.60×**
 loss here, and the cause was the comparison itself: SciPy evaluated 10k points
@@ -136,10 +157,12 @@ independently inverted `X'WX` at the reported means to 1e-12. statsmodels' own
 `bse` is up to 4.3e-7 from that inverse because it whitens with an earlier IRLS
 step.
 
-**Losses we are not hiding.**
-
-* **100k-line SVG (0.85×).** Acceptable, but the gap is number formatting and
-  per-point `PathOp` allocation, not the layout engine.
+**Losses we are not hiding.** The table currently has no row where Python wins.
+That is a statement about these fifteen workloads on this machine, not about the
+libraries: matplotlib's raster export and SciPy's vectorised kernels are places
+this table does not measure, and they are ahead. The one cross-language loss the
+0.1 table published — 100k-line SVG at 0.85× — was real, is explained above, and
+is closed; it stays in this document's history rather than disappearing from it.
 
 **One number deserves a caveat.** `solve_ivp` at 146× looks implausible. SciPy's
 6 ms for 10 time units is mostly Python-level solver setup and step bookkeeping,

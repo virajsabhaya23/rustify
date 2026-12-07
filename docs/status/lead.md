@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-06.
+Updated 2026-12-07.
 
 ## Landed
 
@@ -28,18 +28,24 @@ Updated 2026-12-06.
   fails 8/8 without the line and passes with it. Separately, a transient
   `accept` failure no longer ends the loop and the connection counter is an RAII
   guard, so a panicking thread cannot leak a slot.
+* `plotforge` SVG throughput: `fmt::push_num` rounds the mantissa with exact
+  integer arithmetic (byte-identical to `{:.3}`, ties-to-even) and the SVG writer
+  streams into the document buffer, taking 100k-line SVG from 15.81 to 2.33 ms in
+  criterion (5.6× against matplotlib) and PDF to 2.6×.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **548 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **554 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
 
-* One benchmark loss (100k-line SVG) is documented rather than hidden, and it
-  is in `ROADMAP.md` 0.2. Three former losses were fixed. Spline evaluation was
+* The last benchmark loss (100k-line SVG, 0.85×) is closed: `fmt::push_num`
+  reproduces `{:.3}` with exact integer arithmetic on the mantissa and the SVG
+  writer streams into the document buffer, so the row is 5.6× (2.64 vs 14.8 ms)
+  and PDF is 2.6×. Four former losses were fixed. Spline evaluation was
   a harness artefact — SciPy was called once on a vector while we called `eval`
   per point — and `CubicSpline::eval_many` now measures 1.9× faster than SciPy,
   4.6× faster than the per-point loop. HC3 built a dense `p × p` matrix per
@@ -57,6 +63,6 @@ committed for mathtext and six plotforge figures.
 
 ## Next
 
-0.2 performance debt (SVG throughput, scatter batching), the `learnforge`
+0.2 duplication debt (`statforge` p-values and linear algebra), the `learnforge`
 keep/drop decision, and approval to rewrite the 69 MB of committed build
 artifacts out of history.

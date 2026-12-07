@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-06.
+Updated 2026-12-07.
 
 ## Landed
 
@@ -10,6 +10,12 @@ categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (histogram binning, quartiles, marching squares), 13 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
+
+2026-12-07: `fmt::push_num` formats a coordinate with exact integer arithmetic
+on the mantissa instead of `format!`, and the SVG writer streams path data and
+attributes into the document buffer. Byte-identical output (six goldens, a
+proptest over every `f64` bit pattern and every exact tie); 100k-line SVG
+15.81 → 2.33 ms, 50k scatter 108 → 14.0 ms.
 
 ## Verification
 
@@ -25,11 +31,14 @@ Gallery: 10 figures, both formats, 7.7 ms total, 116 KB SVG / 117 KB PDF.
 
 | Workload | Time |
 | --- | ---: |
-| scene build, 100k line | 0.66 ms |
-| SVG, 100k line | 16.4 ms |
-| PDF, 100k line | 16.1 ms |
-| SVG, 10k heatmap | 4.05 ms |
-| SVG, 50k scatter | 108 ms |
+| scene build, 100k line | 0.68 ms |
+| SVG, 100k line | 2.33 ms |
+| PDF, 100k line | 5.78 ms |
+| SVG, 10k heatmap | 1.50 ms |
+| SVG, 50k scatter | 14.0 ms |
+
+criterion medians on 2026-12-07 (`cargo bench -p plotforge --bench render`); the
+cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 
 ## Bugs found and fixed during the build
 
@@ -43,8 +52,9 @@ Gallery: 10 figures, both formats, 7.7 ms total, 116 KB SVG / 117 KB PDF.
 ## Limitations (also in crate docs)
 
 No raster output; base-14 fonts only; legend placement is a heuristic; minor log
-ticks computed but not drawn; 50k scatter is one path per marker (batching is the
-obvious 0.2 win); bar category labels come from the first bar layer only.
+ticks computed but not drawn; 50k scatter is one path per marker — batching would
+shrink the file, not the render time (14.0 ms); bar category labels come from the
+first bar layer only.
 
 ## Deviation from the contract
 

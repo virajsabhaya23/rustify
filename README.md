@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **29.9k source lines** (34.1k with
-tests), **548 passing tests**, no `unsafe`, no Python, no
+tests), **554 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -126,14 +126,15 @@ assert!((r.value - std::f64::consts::FRAC_PI_4.sqrt()).abs() < 1e-9);
 
 ## Measured performance
 
-Full methodology and the losses in [`docs/benchmarks.md`](docs/benchmarks.md).
-Same machine, 2026-12-06, best of repeated samples.
+Full methodology and the caveats in [`docs/benchmarks.md`](docs/benchmarks.md).
+Same machine, 2026-12-06, with the three renderer rows re-measured 2026-12-07;
+best of repeated samples.
 
 | Workload | Rust | Python | Ratio |
 | --- | ---: | ---: | ---: |
-| 10k scatter → SVG | 21.6 ms | 52.9 ms | **2.45× faster** |
-| 100k line → SVG | 16.4 ms | 14.0 ms | **0.85× (slower)** |
-| 100k line → PDF | 15.8 ms | 15.3 ms | 0.97× (parity) |
+| 10k scatter → SVG | 2.68 ms | 55.6 ms | **20.7× faster** |
+| 100k line → SVG | 2.64 ms | 14.8 ms | **5.6× faster** |
+| 100k line → PDF | 6.26 ms | 16.4 ms | **2.6× faster** |
 | Adaptive quadrature | 0.64 µs | 7.71 µs | **12.0× faster** |
 | Cubic spline build (1k) | 7.7 µs | 49.8 µs | **6.5× faster** |
 | Cubic spline eval (10k, vector) | 19.4 µs | 36.7 µs | **1.9× faster** |
@@ -144,12 +145,13 @@ Same machine, 2026-12-06, best of repeated samples.
 | StandardScaler 100k × 20 | 4.2 ms | 6.4 ms | **1.51× faster** |
 | ROC AUC, 1M scores | 19.6 ms | 118.5 ms | **6.05× faster** |
 
-We publish the remaining loss (100k-line SVG) as prominently as every win; the
-roadmap lists it as 0.2 performance debt.
+The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
+`docs/benchmarks.md` as a measured before/after (15.81 → 2.33 ms in criterion,
+5.6× against matplotlib), not quietly re-run until it looked good.
 
 ## How it is verified
 
-* **548 tests**: unit, integration, property (`proptest`), doc tests.
+* **554 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG goldens (line+scatter with mathtext,
   grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
