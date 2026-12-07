@@ -125,7 +125,9 @@ fn push_hex(out: &mut String, color: Color) {
         buffer[2 + index * 2] = DIGITS[usize::from(channel & 0xf)];
     }
     // Every byte in the buffer is an ASCII hex digit or `#`.
-    out.push_str(std::str::from_utf8(&buffer).unwrap_or("#000000"));
+    let text = std::str::from_utf8(&buffer).unwrap_or("#000000");
+    debug_assert_eq!(text.len(), buffer.len(), "the buffer is ASCII hex");
+    out.push_str(text);
 }
 
 /// Append an opacity attribute, unless the colour is fully opaque.
