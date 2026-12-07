@@ -75,7 +75,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 30,630 lines of library source (35,371 including tests);
+commit. The tree is 30,630 lines of library source (35,372 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,

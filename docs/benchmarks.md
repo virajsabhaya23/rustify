@@ -106,7 +106,7 @@ blamed `PathOp` allocation; that was wrong — building the 100k `PathOp`s is
 `fmt::push_num` now rounds the mantissa with exact integer arithmetic
 (ties-to-even, and `-0.000` for a small negative, both matching `{:.3}`;
 differential proptests cover random bit patterns, a dense ±1e6 coordinate range,
-4,000 exact `k/16` ties (|k/16| ≤ 250) and the `|x| >= 2^52` branch, and the six SVG goldens
+4,001 exact `k/16` ties (|k/16| ≤ 250.0625) and the `|x| >= 2^52` branch, and the six SVG goldens
 stayed byte-identical). The writer
 appends path data and attributes straight into the document buffer and reserves
 once per path. Criterion, same process: **15.81 ms → 2.33 ms**. The

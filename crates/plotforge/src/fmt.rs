@@ -413,8 +413,8 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(proptest::prelude::ProptestConfig::with_cases(4096))]
 
-        /// Every `f64` bit pattern, including subnormals and non-finite values,
-        /// must produce the same bytes as the standard formatter.
+        /// Random `f64` bit patterns, including subnormals and non-finite
+        /// values, must produce the same bytes as the standard formatter.
         #[test]
         fn push_num_is_byte_identical_for_any_bits(bits: u64) {
             let value = f64::from_bits(bits);

@@ -25,7 +25,7 @@ log–log, geo). PDF structural assertions (header, xref offsets, page count,
 balanced q/Q). Determinism test: two renders are byte-identical.
 `cargo clippy --all-targets --no-deps -- -D warnings` clean.
 
-Gallery: 10 figures, both formats, 2.8 ms total (2.7–3.1 ms over three runs),
+Gallery: 10 figures, both formats, 2.7 ms total (2.5–3.1 ms across six runs),
 115,879 B SVG / 116,874 B PDF — identical bytes on every run.
 
 ## Measured
