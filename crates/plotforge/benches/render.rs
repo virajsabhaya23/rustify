@@ -6,9 +6,10 @@
 //! cargo bench -p plotforge
 //! ```
 //!
-//! The 100k-point cases are dominated by string formatting in the backends, which
-//! is the honest bottleneck for a vector renderer; the scene build is measured
-//! separately so the two costs are visible.
+//! The 100k-point cases used to be dominated by number formatting in the
+//! backends; `fmt::push_num` and streaming emission removed that (15.81 → 2.33 ms
+//! for `svg/line_100k`), so these now measure attribute emission itself. The scene
+//! build stays separate so the two costs remain visible.
 
 use std::hint::black_box;
 

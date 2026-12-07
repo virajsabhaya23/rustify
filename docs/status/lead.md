@@ -37,7 +37,7 @@ Updated 2026-12-07.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **554 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **555 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures.
 
 ## Known problems
