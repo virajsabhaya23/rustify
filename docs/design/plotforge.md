@@ -59,10 +59,13 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 * **`axes`** — a deliberate two-pass layout: compute data limits, choose ticks,
   *measure* the resulting labels, then size the panel. Single-pass layout is why
   many Rust charts clip their y-axis labels.
-* **`svg` / `pdf`** — both consume the same `Scene`. The PDF writer emits a
-  minimal PDF 1.4: base-14 fonts (Times/Helvetica/Courier/Symbol), vector paths,
-  clipping and text matrices, with a real xref table. Greek letters are mapped to
-  the Symbol font; anything outside WinAnsi becomes `?` and is documented.
+* **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
+  appends path data and paint attributes directly into the document buffer (one
+  reserve per path) instead of building a temporary string per primitive. The PDF
+  writer emits a minimal PDF 1.4: base-14 fonts (Times/Helvetica/Courier/Symbol),
+  vector paths, clipping and text matrices, with a real xref table. Greek letters
+  are mapped to the Symbol font; anything outside WinAnsi becomes `?` and is
+  documented.
 * **`geo`** — `LonLat` data with a `geoproj::Projection`: great-circle
   densification, antimeridian splitting, graticules.
 
@@ -72,8 +75,10 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
    byte-for-byte, PDF structure assertions (not "it opens"), and a
    `proptest` property that arbitrary finite data never produces `NaN` in the
    output.
-2. **Determinism by construction.** Coordinates round through `fmt::num` to three
-   decimals; no layer iterates a hash map. A diff means a change.
+2. **Determinism by construction.** Coordinates round through `fmt::push_num` to
+   three decimals — exact integer arithmetic on the mantissa, so the fast path
+   reproduces `{:.3}` byte for byte, ties included; no layer iterates a hash map.
+   A diff means a change.
 3. **Typography is a first-class crate.** `mathtext` produces positioned runs and
    strokes with real AFM metrics, so a label like `$\frac{\partial L}{\partial
    w}$` is laid out, not approximated.
@@ -92,8 +97,9 @@ summary, and this document is corrected accordingly.
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
 1. **Verification** — six byte-compared SVG goldens, PDF structure assertions, a
-   determinism test, and a published benchmark table that includes the loss to
-   matplotlib (0.85× on a 100k-point line). No equivalent published suite was
+   determinism test, and a published benchmark table that names every workload,
+   including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
+   No equivalent published suite was
    found for `dataviz`; that is an absence of evidence, not proof of absence.
 2. **Composability** — `mathtext` and `geoproj` are independent crates with zero
    dependencies, usable by any renderer.
@@ -114,11 +120,13 @@ crate compiles to `wasm32-unknown-unknown`; `save_*` is a thin wrapper over
 
 `crates/benchcmp` and `crates/plotforge/benches/render.rs`. The canonical,
 re-measurable table lives in [`../benchmarks.md`](../benchmarks.md); the
-`plotforge` rows there are 16.4 ms vs 14.0 ms for 100k SVG (0.85×), 15.8 vs
-15.3 for PDF (0.97×) and 21.6 vs 52.9 for 10k scatter (2.45×).
+`plotforge` rows there, re-measured on 2026-12-07, are 2.64 ms vs 14.8 for 100k
+SVG (5.6×), 6.26 vs 16.4 for PDF (2.6×) and 2.68 vs 55.6 for 10k scatter (20.7×).
 
-Must-win target for 0.2: close the 100k-line gap (number formatting + path
-allocation) and batch scatter markers.
+Must-win target for 0.2: close the 100k-line gap. Closed: `fmt::push_num`
+replaces `format!` with exact integer rounding and the SVG writer streams, which
+is 15.81 → 2.33 ms in criterion (5.6× against matplotlib). Batching scatter
+markers remains a file-size item, not a speed one.
 
 ## Test plan (as built)
 
