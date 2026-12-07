@@ -104,15 +104,17 @@ blamed `PathOp` allocation; that was wrong — building the 100k `PathOp`s is
 0.68 ms, and the allocations were the strings around them.
 
 `fmt::push_num` now rounds the mantissa with exact integer arithmetic
-(ties-to-even, and `-0.000` for a small negative, both matching `{:.3}`; a
-proptest compares every `f64` bit pattern and every exact `k/16` tie against the
-standard formatter, and the six SVG goldens stayed byte-identical). The writer
+(ties-to-even, and `-0.000` for a small negative, both matching `{:.3}`;
+differential proptests cover random bit patterns, a dense ±1e6 coordinate range,
+every exact `k/16` tie and the `|x| >= 2^52` branch, and the six SVG goldens
+stayed byte-identical). The writer
 appends path data and attributes straight into the document buffer and reserves
 once per path. Criterion, same process: **15.81 ms → 2.33 ms**. The
 cross-language row, five interleaved rounds each: **2.64 ms vs 14.8 ms, 5.6×**.
-PDF shares the formatter and reaches 6.26 ms against 16.4 ms (**2.6×**); 10k
-scatter — 10,000 marker paths, each of which built its own string — goes
-**21.6 → 2.68 ms, 20.7×**. The fast path is not a different output, which is the
+PDF shares the formatter: **15.8 → 6.26 ms internally**, and 6.26 against
+matplotlib's 16.4 ms (**2.6×**). 10k scatter — 10,000 marker paths, each of
+which built its own string — goes **21.6 → 2.68 ms internally**, 2.68 against
+matplotlib's 55.6 ms (**20.7×**). The fast path is not a different output, which is the
 whole point: a diff in the goldens would have failed the change.
 
 **Spline evaluation, before and after.** The 0.1 table measured a **0.60×**
@@ -158,9 +160,10 @@ independently inverted `X'WX` at the reported means to 1e-12. statsmodels' own
 step.
 
 **Losses we are not hiding.** The table currently has no row where Python wins.
-That is a statement about these fifteen workloads on this machine, not about the
-libraries: matplotlib's raster export and SciPy's vectorised kernels are places
-this table does not measure, and they are ahead. The one cross-language loss the
+That is a statement about these fourteen measured workloads on this machine, not
+about the libraries: matplotlib's raster export is a place this table does not
+measure and it is ahead, and SciPy's vectorised `gammaln` is at parity (4.3 vs
+4.2 ns per element) rather than behind. The one cross-language loss the
 0.1 table published — 100k-line SVG at 0.85× — was real, is explained above, and
 is closed; it stays in this document's history rather than disappearing from it.
 

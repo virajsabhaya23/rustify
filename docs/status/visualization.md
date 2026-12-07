@@ -13,9 +13,9 @@ PDF backends, faceting, geo axes via `geoproj`.
 
 2026-12-07: `fmt::push_num` formats a coordinate with exact integer arithmetic
 on the mantissa instead of `format!`, and the SVG writer streams path data and
-attributes into the document buffer. Byte-identical output (six goldens, a
-proptest over every `f64` bit pattern and every exact tie); 100k-line SVG
-15.81 → 2.33 ms, 50k scatter 108 → 14.0 ms.
+attributes into the document buffer. Byte-identical output (six goldens, differential proptests over random bit
+patterns, a dense coordinate range, exact ties and the large-magnitude branch);
+100k-line SVG 15.81 → 2.33 ms, 50k scatter 108 → 14.0 ms.
 
 ## Verification
 
