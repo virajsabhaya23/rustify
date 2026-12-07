@@ -73,8 +73,9 @@ pub fn push_num(out: &mut String, x: f64) {
     let exponent = biased_exponent - 1075;
     let scaled = mantissa * 1000;
     let thousandths = if exponent >= 0 {
-        // `|value| < 1e16` bounds the product by `u64::MAX` and the exponent by
-        // 53, so the cast and the shift are exact.
+        // Here `|value| >= 2^52` and `|value| < 1e16`, so the exponent is 0 or
+        // 1 and the product stays below `u64::MAX`; the cast and shift are exact.
+        debug_assert!(exponent <= 1, "the magnitude bound leaves one bit");
         scaled << exponent as u32
     } else {
         let shift = (-exponent) as u32;
@@ -98,7 +99,8 @@ pub fn push_num(out: &mut String, x: f64) {
 
 /// Write `thousandths / 1000` with exactly three decimals and an optional sign.
 fn push_fixed3(out: &mut String, negative: bool, mut thousandths: u64) {
-    // 19 integer digits, '.', 3 decimals and '-' fit in 24 bytes.
+    // 16 integer digits, '.', 3 decimals and '-' fit in 24 bytes.
+    debug_assert!(thousandths < 10_000_000_000_000_000_000);
     let mut buffer = [0u8; 24];
     let mut cursor = buffer.len();
     let fraction = (thousandths % 1000) as u32;
@@ -124,7 +126,9 @@ fn push_fixed3(out: &mut String, negative: bool, mut thousandths: u64) {
         buffer[cursor] = b'-';
     }
     // Every byte in the buffer is an ASCII digit, sign or point.
-    out.push_str(std::str::from_utf8(&buffer[cursor..]).unwrap_or("0.000"));
+    let digits = std::str::from_utf8(&buffer[cursor..]).unwrap_or("0.000");
+    debug_assert_eq!(digits.len(), buffer.len() - cursor, "the buffer is ASCII");
+    out.push_str(digits);
 }
 
 /// Format with an explicit number of decimals.
@@ -422,6 +426,15 @@ mod tests {
         /// Figure-scale coordinates, where the integer path does the work.
         #[test]
         fn push_num_is_byte_identical_for_figure_coordinates(value in -1.0e6f64..1.0e6f64) {
+            let mut fast = String::new();
+            push_num(&mut fast, value);
+            proptest::prop_assert_eq!(fast, format!("{:.3}", normalize_zero(value)));
+        }
+
+        /// `|x| >= 2^52` is the only branch that shifts left, and neither range
+        /// above reaches it.
+        #[test]
+        fn push_num_is_byte_identical_above_two_to_the_52(value in 9.0e15f64..1.0e16f64) {
             let mut fast = String::new();
             push_num(&mut fast, value);
             proptest::prop_assert_eq!(fast, format!("{:.3}", normalize_zero(value)));
