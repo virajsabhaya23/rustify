@@ -1,8 +1,11 @@
 //! Deterministic number and string formatting.
 //!
-//! Every coordinate that reaches a backend goes through [`num`], so a figure is
-//! byte-identical across platforms for identical input. This is what makes the
-//! golden-file tests meaningful.
+//! Every coordinate that reaches a backend goes through [`num`] (or its
+//! allocation-free sibling [`push_num`]), so a figure is byte-identical across
+//! platforms for identical input. This is what makes the golden-file tests
+//! meaningful.
+
+use std::fmt::Write as _;
 
 /// Normalise negative zero and round-off noise so output is canonical.
 ///
@@ -27,7 +30,101 @@ pub fn normalize_zero(x: f64) -> f64 {
 /// ```
 #[must_use]
 pub fn num(x: f64) -> String {
-    format!("{:.3}", normalize_zero(x))
+    let mut out = String::with_capacity(12);
+    push_num(&mut out, x);
+    out
+}
+
+/// Append a coordinate formatted exactly like [`num`], without allocating.
+///
+/// This is the hot path of both backends: a 100k-point line formats 200,000
+/// coordinates, and the standard float formatter spends most of that time
+/// converting to decimal. Figure coordinates are small enough to round with
+/// integer arithmetic on the mantissa instead, which is exact and several times
+/// faster. The result is byte-identical to
+/// `format!("{:.3}", normalize_zero(x))`, including ties-to-even rounding and
+/// the sign of a value that rounds to zero (`-0.0004` prints `-0.000`).
+///
+/// ```
+/// let mut out = String::new();
+/// plotforge::fmt::push_num(&mut out, 1.23456);
+/// assert_eq!(out, "1.235");
+/// ```
+pub fn push_num(out: &mut String, x: f64) {
+    let value = normalize_zero(x);
+    // Above this magnitude the mantissa product would not fit in a `u64`.
+    // `{:.3}` is the definition of correct output, so defer to it; figures
+    // never put a coordinate near 1e16.
+    if value.abs() >= 1.0e16 {
+        let _ = write!(out, "{value:.3}");
+        return;
+    }
+    let bits = value.to_bits();
+    let negative = (bits >> 63) != 0;
+    let biased_exponent = ((bits >> 52) & 0x7ff) as i32;
+    if biased_exponent == 0 {
+        // Zero. Subnormals are far below `normalize_zero`'s cutoff and are
+        // already gone.
+        out.push_str("0.000");
+        return;
+    }
+    // A finite double is exactly `mantissa * 2^exponent`.
+    let mantissa = (bits & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000;
+    let exponent = biased_exponent - 1075;
+    let scaled = mantissa * 1000;
+    let thousandths = if exponent >= 0 {
+        // `|value| < 1e16` bounds the product by `u64::MAX` and the exponent by
+        // 53, so the cast and the shift are exact.
+        scaled << exponent as u32
+    } else {
+        let shift = (-exponent) as u32;
+        if shift >= 64 {
+            // `scaled < 2^63 <= half`, so the value rounds to zero.
+            0
+        } else {
+            let quotient = scaled >> shift;
+            let remainder = scaled & ((1u64 << shift) - 1);
+            let half = 1u64 << (shift - 1);
+            // Ties-to-even, which is the rounding `{:.3}` specifies.
+            if remainder > half || (remainder == half && quotient & 1 == 1) {
+                quotient + 1
+            } else {
+                quotient
+            }
+        }
+    };
+    push_fixed3(out, negative, thousandths);
+}
+
+/// Write `thousandths / 1000` with exactly three decimals and an optional sign.
+fn push_fixed3(out: &mut String, negative: bool, mut thousandths: u64) {
+    // 19 integer digits, '.', 3 decimals and '-' fit in 24 bytes.
+    let mut buffer = [0u8; 24];
+    let mut cursor = buffer.len();
+    let fraction = (thousandths % 1000) as u32;
+    thousandths /= 1000;
+    cursor -= 1;
+    buffer[cursor] = b'0' + (fraction % 10) as u8;
+    cursor -= 1;
+    buffer[cursor] = b'0' + ((fraction / 10) % 10) as u8;
+    cursor -= 1;
+    buffer[cursor] = b'0' + (fraction / 100) as u8;
+    cursor -= 1;
+    buffer[cursor] = b'.';
+    loop {
+        cursor -= 1;
+        buffer[cursor] = b'0' + (thousandths % 10) as u8;
+        thousandths /= 10;
+        if thousandths == 0 {
+            break;
+        }
+    }
+    if negative {
+        cursor -= 1;
+        buffer[cursor] = b'-';
+    }
+    // Every byte in the buffer is an ASCII digit, sign or point.
+    out.push_str(std::str::from_utf8(&buffer[cursor..]).unwrap_or("0.000"));
 }
 
 /// Format with an explicit number of decimals.
@@ -174,19 +271,32 @@ pub fn percent(fraction: f64, decimals: usize) -> String {
 #[must_use]
 pub fn escape_xml(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            // Control characters are not valid XML 1.0.
-            c if c.is_control() && c != '\n' && c != '\t' => out.push(' '),
-            c => out.push(c),
-        }
-    }
+    push_escaped_xml(&mut out, text);
     out
+}
+
+/// Append text escaped for XML/SVG, without allocating.
+///
+/// The replacement rules are exactly [`escape_xml`]'s; unescaped spans are
+/// copied in one piece per escape instead of character by character.
+pub fn push_escaped_xml(out: &mut String, text: &str) {
+    let mut start = 0;
+    for (index, ch) in text.char_indices() {
+        let replacement = match ch {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => "&quot;",
+            '\'' => "&apos;",
+            // Control characters are not valid XML 1.0.
+            c if c.is_control() && c != '\n' && c != '\t' => " ",
+            _ => continue,
+        };
+        out.push_str(&text[start..index]);
+        out.push_str(replacement);
+        start = index + ch.len_utf8();
+    }
+    out.push_str(&text[start..]);
 }
 
 #[cfg(test)]
@@ -197,6 +307,56 @@ mod tests {
     fn negative_zero_is_canonical() {
         assert_eq!(num(-0.0), "0.000");
         assert_eq!(num(-1e-15), "0.000");
+    }
+
+    #[test]
+    fn push_num_matches_the_standard_formatter_on_edges() {
+        let edges = [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            0.0625,
+            -0.0625,
+            0.1875,
+            0.3125,
+            -0.0004,
+            0.0005,
+            0.0015,
+            0.0025,
+            1.0e-12,
+            4.9e-13,
+            5.0e-13,
+            1.0 / 3.0,
+            12_345_678.9,
+            9_007_199_254_740_991.0,
+            1.0e15,
+            9.5e15,
+            1.0e16,
+            1.0e300,
+            f64::MIN_POSITIVE,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for value in edges {
+            let mut fast = String::new();
+            push_num(&mut fast, value);
+            let reference = format!("{:.3}", normalize_zero(value));
+            assert_eq!(fast, reference, "push_num disagrees at {value:?}");
+        }
+    }
+
+    #[test]
+    fn push_num_matches_on_exact_ties() {
+        // `k / 16` with odd `k` is exactly representable and lands on a `.5`
+        // thousandth, so every one of these is a ties-to-even case.
+        for k in (-4000..=4000).step_by(2) {
+            let value = f64::from(k + 1) / 16.0;
+            let mut fast = String::new();
+            push_num(&mut fast, value);
+            assert_eq!(fast, format!("{:.3}", normalize_zero(value)), "{value:?}");
+        }
     }
 
     #[test]
@@ -242,5 +402,29 @@ mod tests {
     fn xml_escaping() {
         assert_eq!(escape_xml("a < b & c > d"), "a &lt; b &amp; c &gt; d");
         assert_eq!(escape_xml("\"q\""), "&quot;q&quot;");
+        assert_eq!(escape_xml("π ≤ 2"), "π ≤ 2");
+        assert_eq!(escape_xml("a\u{7}b"), "a b");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(4096))]
+
+        /// Every `f64` bit pattern, including subnormals and non-finite values,
+        /// must produce the same bytes as the standard formatter.
+        #[test]
+        fn push_num_is_byte_identical_for_any_bits(bits: u64) {
+            let value = f64::from_bits(bits);
+            let mut fast = String::new();
+            push_num(&mut fast, value);
+            proptest::prop_assert_eq!(fast, format!("{:.3}", normalize_zero(value)));
+        }
+
+        /// Figure-scale coordinates, where the integer path does the work.
+        #[test]
+        fn push_num_is_byte_identical_for_figure_coordinates(value in -1.0e6f64..1.0e6f64) {
+            let mut fast = String::new();
+            push_num(&mut fast, value);
+            proptest::prop_assert_eq!(fast, format!("{:.3}", normalize_zero(value)));
+        }
     }
 }
