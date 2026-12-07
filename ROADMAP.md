@@ -35,11 +35,13 @@ list.
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
 now rounds the mantissa with exact integer arithmetic (byte-identical to `{:.3}`,
-ties-to-even, checked by a proptest over every bit pattern and by the six
+ties-to-even, checked by differential proptests — random bit patterns, a dense
+coordinate range, exact ties, the large-magnitude branch — and by the six
 goldens) and the SVG writer streams into the document buffer. A 100k-point line
 goes **16.4 ms → 2.64 ms**, which is **5.6×** matplotlib instead of 0.85×; PDF
-shares the formatter and goes 15.8 → 6.26 ms (**2.6×**); 10k scatter goes
-**21.6 → 2.68 ms** (**20.7×**). The `PathOp` half of this hypothesis was wrong:
+shares the formatter and goes 15.8 → 6.26 ms (2.5× internally, **2.6×** against
+matplotlib's 16.4); 10k scatter goes **21.6 → 2.68 ms** (8× internally, **20.7×**
+against matplotlib's 55.6). The `PathOp` half of this hypothesis was wrong:
 building 100k ops costs 0.68 ms; the cost was the temporary strings around them.
 Batching scatter markers is no longer a throughput item, so it moved to the
 feature list.
