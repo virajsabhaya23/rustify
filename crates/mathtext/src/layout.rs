@@ -266,13 +266,31 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
             push_shifted(&mut out, d, (width - dw) * 0.5, den_dy);
             out
         }
-        Node::Sqrt { body } => {
+        Node::Sqrt { body, index } => {
             let em = ctx.size;
             let b = layout(body, ctx);
+            // The root index is scriptscript style: TeX shrinks it twice
+            // (0.7^2 = 0.49), and matplotlib's mathtext uses 4.9 pt on a 10 pt
+            // body for the same reason.
+            let index_size = (ctx.size * 0.49).max(3.0);
+            let idx = index.as_ref().map(|node| {
+                layout(
+                    node,
+                    Ctx {
+                        size: index_size,
+                        level: ctx.level + 2,
+                        ..ctx
+                    },
+                )
+            });
+            let index_width = idx.as_ref().map_or(0.0, |s| s.width);
+            // A wide index pushes the radical right; a single digit fits in the
+            // empty upper-left notch without moving the radicand.
+            let shift = (index_width - 0.30 * em).max(0.0);
             let rad = 0.45 * em;
             let pad = 0.10 * em;
             let bar_y = b.ascent + 0.12 * em;
-            let width = rad + b.width + pad;
+            let width = shift + rad + b.width + pad;
             let thickness = (0.05 * em).max(0.4);
             let mut out = Shape {
                 width,
@@ -281,15 +299,21 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
                 items: Vec::new(),
                 ink: vec![Ink {
                     points: vec![
-                        (0.0, 0.30 * em),
-                        (0.14 * em, 0.16 * em),
-                        (rad, bar_y),
+                        (shift, 0.30 * em),
+                        (shift + 0.14 * em, 0.16 * em),
+                        (shift + rad, bar_y),
                         (width, bar_y),
                     ],
                     thickness,
                 }],
             };
-            push_shifted(&mut out, b, rad, 0.0);
+            if let Some(idx) = idx {
+                // The index's top ends just under the bar, as in TeX.
+                let baseline = bar_y - 0.66 * index_size;
+                out.ascent = out.ascent.max(baseline + idx.ascent + 0.02 * em);
+                push_shifted(&mut out, idx, 0.0, baseline);
+            }
+            push_shifted(&mut out, b, shift + rad, 0.0);
             out
         }
         Node::Accent { mark, body } => {

@@ -64,6 +64,8 @@ fn golden_basic_layout() {
         "x_i^2",
         r"\frac{a}{b}",
         r"\sqrt{x+1}",
+        r"\sqrt[3]{x}",
+        r"\sqrt[n+1]{x}",
         r"\hat{\beta}",
         r"\vec{v}",
         r"\sum_{i=1}^{n} x_i",
@@ -155,7 +157,7 @@ fn diagnostics_are_reported_not_fatal() {
 #[test]
 fn strict_mode_rejects_every_warning() {
     let opts = LayoutOptions::default();
-    for bad in [r"$\frac{a}$", r"$\unknown$", r"$\sqrt[3]{x}$"] {
+    for bad in [r"$\frac{a}$", r"$\unknown$", r"$\left( x \right)$"] {
         assert!(
             render_mixed_strict(bad, &opts).is_err(),
             "{bad} should be rejected"

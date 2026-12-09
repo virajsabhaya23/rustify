@@ -21,6 +21,18 @@ run x=4.500 y=8.630 size=10.0 serif italic=true bold=false text="x"
 run x=11.700 y=8.630 size=10.0 serif italic=false bold=false text="+"
 run x=19.540 y=8.630 size=10.0 serif italic=false bold=false text="1"
 stroke width=0.500 points=(0.000,5.630) (1.400,7.030) (4.500,0.600) (25.540,0.600)
+=== math: \sqrt[3]{x}
+width 10.500 ascent 8.630 descent 2.770
+run x=0.000 y=3.834 size=4.9 serif italic=false bold=false text="3"
+run x=4.500 y=8.630 size=10.0 serif italic=true bold=false text="x"
+stroke width=0.500 points=(0.000,5.630) (1.400,7.030) (4.500,0.600) (10.500,0.600)
+=== math: \sqrt[n+1]{x}
+width 17.320 ascent 8.630 descent 2.770
+run x=0.000 y=3.834 size=4.9 serif italic=true bold=false text="n"
+run x=3.528 y=3.834 size=4.9 serif italic=false bold=false text="+"
+run x=7.370 y=3.834 size=4.9 serif italic=false bold=false text="1"
+run x=11.320 y=8.630 size=10.0 serif italic=true bold=false text="x"
+stroke width=0.500 points=(6.820,5.630) (8.220,7.030) (11.320,0.600) (17.320,0.600)
 === math: \hat{\beta}
 width 5.200 ascent 9.630 descent 2.170
 run x=0.000 y=9.630 size=10.0 serif italic=true bold=false text="β"
