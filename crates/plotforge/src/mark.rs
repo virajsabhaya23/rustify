@@ -215,6 +215,11 @@ pub enum LayerKind {
         /// `(label, samples)` pairs.
         groups: Vec<(String, Vec<f64>)>,
     },
+    /// Kernel-density violins, one per group.
+    Violin {
+        /// `(label, samples)` pairs.
+        groups: Vec<(String, Vec<f64>)>,
+    },
     /// A coloured cell grid.
     Heatmap {
         /// Column coordinates.
@@ -440,6 +445,24 @@ impl Layer {
                     if let Some(stats) = crate::stats::box_stats(samples) {
                         y0 = y0.min(stats.whisker_low);
                         y1 = y1.max(stats.whisker_high);
+                    }
+                }
+                if !(y0.is_finite() && y1.is_finite()) {
+                    return None;
+                }
+                let n = groups.len() as f64;
+                Some((-0.5, n - 0.5, y0, y1))
+            }
+            LayerKind::Violin { groups } => {
+                if groups.is_empty() {
+                    return None;
+                }
+                let mut y0 = f64::INFINITY;
+                let mut y1 = f64::NEG_INFINITY;
+                for (_, samples) in groups {
+                    if let Some((low, high)) = crate::stats::min_max(samples) {
+                        y0 = y0.min(low);
+                        y1 = y1.max(high);
                     }
                 }
                 if !(y0.is_finite() && y1.is_finite()) {

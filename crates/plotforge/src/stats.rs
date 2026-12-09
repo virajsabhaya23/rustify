@@ -133,6 +133,64 @@ pub fn box_stats(values: &[f64]) -> Option<BoxStats> {
     })
 }
 
+/// A Gaussian kernel-density estimate sampled on a grid.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kde {
+    /// Evaluation points, from the data minimum to its maximum.
+    pub grid: Vec<f64>,
+    /// Density at each grid point, in per-data-unit probability.
+    pub density: Vec<f64>,
+}
+
+/// Gaussian kernel density estimate with Scott's rule for the bandwidth.
+///
+/// `points` is clamped to `2..=1024`. Returns `None` when there are fewer than
+/// two finite values or they do not vary: a zero bandwidth has no density.
+/// The bandwidth is `sigma * n^(-1/5)` with `sigma` the sample standard
+/// deviation (`n - 1`), matching `scipy.stats.gaussian_kde`'s default (which
+/// uses the same Scott factor for one dimension).
+///
+/// ```
+/// use plotforge::stats::gaussian_kde;
+/// let kde = gaussian_kde(&[0.0, 1.0, 2.0, 3.0], 5).unwrap();
+/// assert_eq!(kde.grid.len(), 5);
+/// assert!(kde.density.iter().all(|d| *d > 0.0));
+/// ```
+#[must_use]
+pub fn gaussian_kde(values: &[f64], points: usize) -> Option<Kde> {
+    let data: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    let n = data.len();
+    if n < 2 {
+        return None;
+    }
+    let mean = data.iter().sum::<f64>() / n as f64;
+    let variance = data.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1) as f64;
+    let sigma = variance.sqrt();
+    if !(sigma.is_finite() && sigma > 0.0) {
+        return None;
+    }
+    let bandwidth = sigma * (n as f64).powf(-0.2);
+    let (low, high) = min_max(&data)?;
+    let count = points.clamp(2, 1024);
+    let scale = 1.0 / (n as f64 * bandwidth * std::f64::consts::TAU.sqrt());
+    let mut grid = Vec::with_capacity(count);
+    let mut density = Vec::with_capacity(count);
+    for index in 0..count {
+        let t = index as f64 / (count - 1) as f64;
+        let x = low + (high - low) * t;
+        let sum: f64 = data
+            .iter()
+            .map(|v| {
+                let u = (x - v) / bandwidth;
+                (-0.5 * u * u).exp()
+            })
+            .sum();
+        grid.push(x);
+        density.push(sum * scale);
+    }
+    Some(Kde { grid, density })
+}
+
 /// Histogram edges and counts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Histogram {

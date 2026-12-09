@@ -123,6 +123,40 @@ fn grouped_bar() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn violin() -> Figure {
+    let groups: Vec<(String, Vec<f64>)> = vec![
+        (
+            "site A".to_string(),
+            vec![
+                -2.4, -2.0, -1.7, -1.4, -1.1, -0.9, -0.6, -0.3, 0.0, 0.2, 0.5, 0.9, 1.3,
+            ],
+        ),
+        (
+            "site B".to_string(),
+            vec![
+                -0.6, -0.2, 0.1, 0.4, 0.6, 0.9, 1.1, 1.3, 1.6, 1.9, 2.2, 2.6, 3.1, 3.6,
+            ],
+        ),
+        (
+            "site C".to_string(),
+            vec![
+                -1.8, -1.0, -0.4, 0.1, 0.4, 0.7, 0.9, 1.1, 1.3, 1.5, 1.7, 2.0, 2.4,
+            ],
+        ),
+    ];
+    let mut fig = Figure::new(4.6, 3.0).title("Distribution by site");
+    fig.axes(0)
+        .violin(&groups)
+        .color(Color::hex("#CC79A7"))
+        .width(1.0);
+    fig.axes(0)
+        .set_ylabel("concentration (mg/L)")
+        .set_title("Violin")
+        .legend(false);
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
 fn boxplot() -> Figure {
     let groups: Vec<(String, Vec<f64>)> = (0..4)
         .map(|g| {
@@ -239,6 +273,12 @@ fn golden_boxplot() {
 }
 
 #[test]
+fn golden_violin() {
+    let fig = violin();
+    check_golden("violin", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_heatmap() {
     let fig = heatmap();
     check_golden("heatmap", &fig.svg(), &fig.pdf());
@@ -262,6 +302,7 @@ fn rendering_is_byte_deterministic() {
         line_scatter(),
         grouped_bar(),
         boxplot(),
+        violin(),
         heatmap(),
         loglog(),
         geo_map(),

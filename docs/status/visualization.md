@@ -44,9 +44,24 @@ axes still get no minors, and there are no minor grid lines.
 
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
+## Violin marks
+
+`Axes::violin` draws one Gaussian kernel-density estimate per `(label,
+samples)` group on a 64-point grid, scaled to that violin's own peak, with a
+median tick at 40 % of the half width. The bandwidth is Scott's rule
+(`sigma * n^-1/5`, `sigma` the sample standard deviation with `n - 1`). The
+values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over three sample
+sets (75 density values; `scripts/violin_reference.py`, run with `--check`
+before a merge). Groups with fewer than two finite values or no spread draw
+nothing, and a group label comes from the usual categorical-label path. The new
+golden is 10,323 B SVG / 10,986 B PDF with 14 paths; a scene test asserts three
+closed filled polygons for three groups and one for a mixed valid/flat input.
+
+## Verification
+
+Unit, integration and doc tests, 0 failures. Seven SVG and seven PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden

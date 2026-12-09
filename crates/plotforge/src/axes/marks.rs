@@ -272,6 +272,53 @@ pub(super) fn draw_layer(
                 }
             }
         }
+        LayerKind::Violin { groups } => {
+            for (index, (_, samples)) in groups.iter().enumerate() {
+                let Some(kde) = stats::gaussian_kde(samples, 64) else {
+                    continue;
+                };
+                let peak = kde.density.iter().copied().fold(0.0, f64::max);
+                if !peak.is_finite() || peak <= 0.0 {
+                    continue;
+                }
+                let center = index as f64;
+                let (Some(cx), Some(edge)) =
+                    (prepared.x.forward(center), prepared.x.forward(center + 0.4))
+                else {
+                    continue;
+                };
+                let half = (edge - cx).abs();
+                let mut right = Vec::with_capacity(kde.grid.len());
+                let mut left = Vec::with_capacity(kde.grid.len());
+                for (value, density) in kde.grid.iter().zip(&kde.density) {
+                    let Some(py) = prepared.y.forward(*value) else {
+                        continue;
+                    };
+                    let width = half * density / peak;
+                    right.push((cx + width, py));
+                    left.push((cx - width, py));
+                }
+                if right.len() < 2 {
+                    continue;
+                }
+                let mut polygon = right;
+                polygon.extend(left.into_iter().rev());
+                out.push(Primitive::polygon(
+                    &polygon,
+                    color.with_alpha(0.30),
+                    Some(stroke.clone()),
+                ));
+                if let Some(box_stats) = stats::box_stats(samples) {
+                    if let Some(py) = prepared.y.forward(box_stats.median) {
+                        out.push(Primitive::segment(
+                            (cx - half * 0.4, py),
+                            (cx + half * 0.4, py),
+                            StrokeStyle::new(width * 1.3, color),
+                        ));
+                    }
+                }
+            }
+        }
         LayerKind::Heatmap {
             x,
             y,
