@@ -29,8 +29,8 @@ performance items are closed with measurements (below). None is a wish list.
    `numforge::dist` gained direct `sf` methods and the F distribution. The move
    also forced a stable `ln_beta` for one large and one small shape, and a direct
    beta upper tail: a million-degree t tail used to lose ten digits to
-   cancellation. Checked against 142 statsmodels/SciPy references
-   (`scripts/pvalue_reference.py`).
+   cancellation. Checked against 145 references: 142 SciPy distribution values
+   plus 3 end-to-end statsmodels tests (`scripts/pvalue_reference.py`).
 2. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
    factor, triangular solve and inverse duplicate `numforge::linalg::{cholesky,
    solve, inv}`. Consolidating means taking the dependency and avoiding an

@@ -21,9 +21,11 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
-t/F/χ²/normal p-value is also checked against 142 statsmodels 0.15.0 / SciPy
-1.18.1 references (`scripts/pvalue_reference.py`, relative 1e-10; the worst is
-5.4e-11 at one million degrees of freedom). The
+t/F/χ²/normal p-value is also checked against 145 references
+(`scripts/pvalue_reference.py`): 142 SciPy 1.18.1 distribution values, plus 3
+p-values from statsmodels 0.15.0's own t-test, two-proportion and ANOVA
+functions. Relative tolerance 1e-10; the worst is 5.4e-11 at one million
+degrees of freedom. The
 binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
 values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates

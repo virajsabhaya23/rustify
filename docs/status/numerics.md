@@ -22,7 +22,9 @@ p-values stay relatively accurate where `1 - cdf` would cancel.
 Unit, fixture (136 mpmath rows at 40 digits), proptest and doc tests, 0
 failures. Pedantic clippy clean, fmt clean. `ln_beta` has a stable asymptotic
 branch for one large and one small shape, and `betainc_q` returns a small upper
-beta tail without subtracting from 1.
+beta tail without subtracting from 1. The touched CDFs return `NaN` for `NaN`
+input and their correct 0/1 limits at infinities; `FisherF` also handles a
+finite statistic whose `d1 * x` overflows.
 
 Measured worst scaled error vs mpmath: erf/erfc 1.1e-16, ln_gamma 1.8e-15,
 gamma 3.4e-15, digamma 5.6e-16, betainc 9.4e-16, gammainc 2.2e-16, zeta 9.1e-16,
