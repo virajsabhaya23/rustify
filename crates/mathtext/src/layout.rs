@@ -316,6 +316,50 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
             push_shifted(&mut out, b, shift + rad, 0.0);
             out
         }
+        Node::Delim { left, right, body } => {
+            let em = ctx.size;
+            let b = layout(body, ctx);
+            let axis = 0.25 * em;
+            let m = metrics(ctx.face);
+            // The base-14 glyph's font box is 0.896 em; grow it until it covers
+            // the body plus a small pad. A one-line body stays at text size.
+            let natural = ((m.ascent + m.descent) * em).max(0.5 * em);
+            let body_height = b.ascent + b.descent;
+            // A one-line body uses the font box, which is 0.896 em; do not grow
+            // the delimiter for that (the 2% absorbs metric rounding). A taller
+            // body gets a delimiter that covers it plus a small pad.
+            let wanted = if body_height <= natural * 1.02 {
+                natural
+            } else {
+                body_height + 0.15 * em
+            };
+            let size = em * wanted / natural;
+            let left = left.map(|ch| delimiter_shape(ch, size, axis, ctx));
+            let right = right.map(|ch| delimiter_shape(ch, size, axis, ctx));
+            let left_width = left.as_ref().map_or(0.0, |s| s.width);
+            let right_width = right.as_ref().map_or(0.0, |s| s.width);
+            let body_width = b.width;
+            let (body_ascent, body_descent) = (b.ascent, b.descent);
+            let mut out = Shape {
+                width: left_width + body_width + right_width,
+                ascent: body_ascent,
+                descent: body_descent,
+                items: Vec::new(),
+                ink: Vec::new(),
+            };
+            if let Some(left) = left {
+                out.ascent = out.ascent.max(left.ascent);
+                out.descent = out.descent.max(left.descent);
+                push_shifted(&mut out, left, 0.0, 0.0);
+            }
+            push_shifted(&mut out, b, left_width, 0.0);
+            if let Some(right) = right {
+                out.ascent = out.ascent.max(right.ascent);
+                out.descent = out.descent.max(right.descent);
+                push_shifted(&mut out, right, left_width + body_width, 0.0);
+            }
+            out
+        }
         Node::Accent { mark, body } => {
             let em = ctx.size;
             let mut out = layout(body, ctx);
@@ -382,6 +426,30 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
         Node::Scripts { base, sup, sub } => {
             layout_scripts(base, sup.as_deref(), sub.as_deref(), ctx)
         }
+    }
+}
+
+/// One scaled delimiter glyph, centred on the math axis.
+fn delimiter_shape(ch: char, size: f64, axis: f64, ctx: Ctx) -> Shape {
+    let m = metrics(ctx.face);
+    let width = em_width(ch, ctx.face, ctx.bold) * size;
+    // Centre the font box on the axis: half the (ascent - descent) sits above
+    // the baseline, so move the baseline down by the difference.
+    let baseline = axis - (m.ascent - m.descent) * 0.5 * size;
+    Shape {
+        width,
+        ascent: baseline + m.ascent * size,
+        descent: -(baseline - m.descent * size),
+        items: vec![Item {
+            x: 0.0,
+            baseline,
+            text: ch.to_string(),
+            face: ctx.face,
+            size,
+            italic: false,
+            bold: ctx.bold,
+        }],
+        ink: Vec::new(),
     }
 }
 

@@ -46,6 +46,7 @@ jobs:
       - run: python scripts/contrasts_reference.py --check
       - run: python scripts/logtick_reference.py --check
       - run: python scripts/mathtext_sqrt_reference.py --check
+      - run: python scripts/mathtext_delim_reference.py --check
 
   clippy:
     name: clippy (deny warnings)

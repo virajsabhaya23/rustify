@@ -5,3 +5,4 @@ One line per merged unit: item, PR, merge SHA, key numbers.
 | Date | Item | PR | Merge | Key numbers |
 | --- | --- | --- | --- | --- |
 | 2026-12-09 | `plotforge`: draw minor log ticks | #50 | `fc115e1` | 8 intervals match matplotlib 3.11.2 at `1e-12`; log–log golden +2 batched paths, 5,758 → 8,682 B SVG |
+| 2026-12-09 | `mathtext`: `\sqrt[n]` root indices | #51 | `e9cd919` | index 0.49 em, matplotlib 4.9/10; width ratios 1.0/1.18/1.65 vs 1.0/1.2/1.6 |

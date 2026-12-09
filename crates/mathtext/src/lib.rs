@@ -24,14 +24,18 @@
 //! * Superscripts, subscripts, `\frac`, `\sqrt`, `\sqrt[n]{…}`, `\hat`,
 //!   `\bar`, `\vec`, `\dot`, `\tilde`, and the style commands `\mathrm`,
 //!   `\mathbf`, `\mathit`, `\mathsf`, `\mathtt`, `\text`.
+//! * `\left…\right` delimiters, sized by scaling the base glyph. A one-line
+//!   `(x)` keeps the text size; a fraction gets a taller glyph. This is not
+//!   TeX's stacked extension construction, so very tall delimiters are a scaled
+//!   glyph rather than a built-up piece (documented limitation).
 //! * Spacing commands `\,`, `\;`, `\:`, `\!`, `\quad`, `\qquad`, `~`.
 //! * Inline math inside prose, delimited by `$…$`; `\$` is a literal dollar.
 //!
 //! # What is not supported (by design, in 0.1)
 //!
-//! * Environments (`\begin{align}`), matrices, `\left…\right` auto-sizing,
-//!   colour and font packages. Unknown commands degrade to literal text and
-//!   are reported as [`MathWarning`]s rather than failing.
+//! * Environments (`\begin{align}`), matrices, colour and font packages.
+//!   Unknown commands degrade to literal text and are reported as
+//!   [`MathWarning`]s rather than failing.
 //! * Full OpenType shaping: metrics come from the built-in Adobe base-14 width
 //!   tables, accurate to roughly 3% for ASCII. There is no kerning table and no
 //!   ligature substitution, which is invisible at plot-label sizes and wrong for
@@ -203,6 +207,8 @@ pub enum MathWarning {
     MissingArgument,
     /// A construct that parses but is not laid out specially.
     Unsupported(String),
+    /// A `\left` without `\right`, or a stray `\right`.
+    UnbalancedDelimiter,
 }
 
 impl fmt::Display for MathWarning {
@@ -214,6 +220,7 @@ impl fmt::Display for MathWarning {
             MathWarning::TrailingBackslash => write!(f, "trailing backslash"),
             MathWarning::MissingArgument => write!(f, "missing argument"),
             MathWarning::Unsupported(what) => write!(f, "unsupported construct `{what}`"),
+            MathWarning::UnbalancedDelimiter => write!(f, "unbalanced `\\left`/`\\right`"),
         }
     }
 }
