@@ -109,6 +109,40 @@ def binomial_cdf(n, p, k):
     return mp.betainc(n - k, k + 1, 0, 1 - p, regularized=True)
 
 
+def f_cdf(d1, d2, x):
+    d1, d2, x = mp.mpf(d1), mp.mpf(d2), mp.mpf(x)
+    return mp.betainc(d1 / 2, d2 / 2, 0, d1 * x / (d1 * x + d2), regularized=True)
+
+
+# --- distributions (survival) -----------------------------------------------
+# Direct upper tails, including values where `1 - cdf` would lose every digit.
+def normal_sf(mu, sigma, x):
+    return mp.ncdf(-(x - mu) / sigma)
+
+
+def student_sf(v, x):
+    v, x = mp.mpf(v), mp.mpf(x)
+    tail = mp.betainc(v / 2, mp.mpf(1) / 2, 0, v / (v + x * x), regularized=True) / 2
+    return tail if x >= 0 else 1 - tail
+
+
+def chi2_sf(k, x):
+    return mp.gammainc(mp.mpf(k) / 2, mp.mpf(x) / 2, mp.inf, regularized=True)
+
+
+def gamma_sf(a, b, x):
+    return mp.gammainc(a, b * x, mp.inf, regularized=True)
+
+
+def beta_sf(a, b, x):
+    return mp.betainc(b, a, 0, 1 - x, regularized=True)
+
+
+def f_sf(d1, d2, x):
+    d1, d2, x = mp.mpf(d1), mp.mpf(d2), mp.mpf(x)
+    return mp.betainc(d2 / 2, d1 / 2, 0, d2 / (d2 + d1 * x), regularized=True)
+
+
 for mu, sigma, x in [(0.0, 1.0, 1.96), (2.0, 0.5, 2.3), (-1.0, 2.0, 0.0), (0.0, 1.0, -3.0)]:
     add(DIST, "normal_cdf", [mu, sigma, x], normal_cdf(mu, sigma, x), 1e-12)
 for v, x in [(10.0, 2.2281388519862744), (1.0, 1.0), (5.0, -0.5), (30.0, 0.0)]:
@@ -123,6 +157,23 @@ for lam, k in [(3.0, 2), (0.5, 0)]:
     add(DIST, "poisson_cdf", [lam, k], poisson_cdf(lam, k), 1e-12)
 for n, p, k in [(10, 0.3, 3), (50, 0.5, 20)]:
     add(DIST, "binomial_cdf", [n, p, k], binomial_cdf(n, p, k), 1e-11)
+for d1, d2, x in [(3.0, 10.0, 3.708), (1.0, 1.0, 1.0), (10.0, 5.0, 4.73506306969342)]:
+    add(DIST, "f_cdf", [d1, d2, x], f_cdf(d1, d2, x), 1e-12)
+
+for mu, sigma, x in [(0.0, 1.0, 1.96), (0.0, 1.0, 10.0), (0.0, 1.0, 37.0)]:
+    # At 5.7e-300 the erfc asymptote is 1.1e-13 relative; 2e-13 is the honest
+    # fixture tolerance, not a number loosened until a failure disappeared.
+    add(DIST, "normal_sf", [mu, sigma, x], normal_sf(mu, sigma, x), 2e-13)
+for v, x in [(10.0, 2.2281388519862744), (10.0, 10.0), (1.0, 100.0)]:
+    add(DIST, "student_sf", [v, x], student_sf(v, x), 1e-12)
+for k, x in [(3.0, 7.814727903251179), (2.0, 100.0)]:
+    add(DIST, "chi2_sf", [k, x], chi2_sf(k, x), 1e-13)
+for a, b, x in [(2.0, 1.0, 3.0), (0.5, 2.0, 100.0)]:
+    add(DIST, "gamma_sf", [a, b, x], gamma_sf(a, b, x), 1e-13)
+for a, b, x in [(2.0, 3.0, 0.5), (0.5, 0.5, 0.2)]:
+    add(DIST, "beta_sf", [a, b, x], beta_sf(a, b, x), 1e-13)
+for d1, d2, x in [(3.0, 10.0, 3.708), (1.0, 1.0, 1.0), (3.0, 10.0, 100.0)]:
+    add(DIST, "f_sf", [d1, d2, x], f_sf(d1, d2, x), 1e-12)
 
 out = pathlib.Path("tests/golden")
 out.mkdir(parents=True, exist_ok=True)

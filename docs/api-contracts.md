@@ -273,7 +273,7 @@ pub mod optimize;  // nelder_mead, bfgs, least_squares_lm, brentq, bisect, newto
 pub mod interp;    // Interp1d, CubicSpline, Pchip
 pub mod roots;     // brentq, bisect, newton (re-exported by optimize)
 pub mod linalg;    // solve, lstsq, cholesky, qr, cond, inv
-pub mod dist;      // Normal, StudentT, ChiSquared, Gamma, Beta, Poisson, Binomial, Uniform
+pub mod dist;      // Normal, StudentT, ChiSquared, FisherF, Gamma, Beta, Poisson, Binomial, Uniform
 ```
 
 Shapes are "results are structs, options are `&Options` with `Default`", never

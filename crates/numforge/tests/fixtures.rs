@@ -15,7 +15,7 @@
 )]
 
 use numforge::dist::{
-    Beta, Binomial, ChiSquared, Continuous, Discrete, Gamma, Normal, Poisson, StudentT,
+    Beta, Binomial, ChiSquared, Continuous, Discrete, FisherF, Gamma, Normal, Poisson, StudentT,
 };
 use numforge::special;
 
@@ -165,10 +165,17 @@ fn evaluate(name: &str, a: &[f64]) -> Option<f64> {
         "lambert_w0" => special::lambert_w0(a[0]).ok()?,
         "lambert_wm1" => special::lambert_wm1(a[0]).ok()?,
         "normal_cdf" => Normal::new(a[0], a[1]).ok()?.cdf(a[2]),
+        "normal_sf" => Normal::new(a[0], a[1]).ok()?.sf(a[2]),
         "student_cdf" => StudentT::new(a[0]).ok()?.cdf(a[1]),
+        "student_sf" => StudentT::new(a[0]).ok()?.sf(a[1]),
         "chi2_cdf" => ChiSquared::new(a[0]).ok()?.cdf(a[1]),
+        "chi2_sf" => ChiSquared::new(a[0]).ok()?.sf(a[1]),
+        "f_cdf" => FisherF::new(a[0], a[1]).ok()?.cdf(a[2]),
+        "f_sf" => FisherF::new(a[0], a[1]).ok()?.sf(a[2]),
         "gamma_cdf" => Gamma::new(a[0], a[1]).ok()?.cdf(a[2]),
+        "gamma_sf" => Gamma::new(a[0], a[1]).ok()?.sf(a[2]),
         "beta_cdf" => Beta::new(a[0], a[1]).ok()?.cdf(a[2]),
+        "beta_sf" => Beta::new(a[0], a[1]).ok()?.sf(a[2]),
         "poisson_cdf" => Poisson::new(a[0]).ok()?.cdf(a[1] as u64),
         "binomial_cdf" => Binomial::new(a[0] as u64, a[1]).ok()?.cdf(a[2] as u64),
         _ => return None,
@@ -193,14 +200,18 @@ fn check(text: &str, label: &str, min_rows: usize) -> usize {
             case.name,
             case.args
         );
-        // Relative error, with an absolute floor so exact zeros (ln Γ(1) is 0
-        // up to rounding) do not produce a division-by-zero "error".
+        // Relative error for every non-zero reference; exact zeros (ln Γ(1)
+        // is 0 up to rounding) use the absolute tolerance instead of a
+        // division-by-zero "error".
         let abs = (got - case.expected).abs();
-        let rel = abs / case.expected.abs().max(1e-300);
-        let inside = abs <= case.tol * case.expected.abs().max(1.0);
-        // Error scaled to the asserted tolerance: relative for |expected| > 1,
-        // absolute below that (so exact zeros report their real error).
-        let scaled = abs / case.expected.abs().max(1.0);
+        let scale = if case.expected == 0.0 {
+            1.0
+        } else {
+            case.expected.abs()
+        };
+        let rel = abs / scale.max(1e-300);
+        let inside = abs <= case.tol * scale;
+        let scaled = abs / scale;
         if scaled > worst {
             worst = scaled;
             worst_name = format!("{} {:?}", case.name, case.args);
