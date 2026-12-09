@@ -59,7 +59,7 @@ superscript as a subscript.
 1. **Reusable core, not a plotting side-feature.** Any renderer (SVG, PDF, egui,
    terminal) can consume `PlacedText`; `plotforge` is the first consumer.
 2. **Warnings, not failures.** A typo in a figure label must not cost the figure;
-   strict mode exists for validation in CI.
+   strict mode exists for local validation.
 3. **Honest metrics.** Widths come from AFM tables (±3% ASCII), not a guessed
    average, so labels do not overlap.
 4. **No dependencies at all** — trivially auditable, compiles to WASM.

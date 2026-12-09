@@ -167,9 +167,10 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   against exact rational arithmetic; `plotforge` checks quartiles and tick
   selection against hand values.
 * **Determinism**: two renders of the same figure produce identical bytes, so a
-  diff in CI means a real change.
+  diff after a local rerun means a real change.
 
 ```bash
+./scripts/check.sh   # fmt, clippy, tests, docs, fixtures and optional checks
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -205,8 +206,8 @@ Honest list, also in each crate's docs:
 
 So a Python codebase can move one figure pipeline or one hot path at a time.
 It is a separate workspace and not a member of the main one; the abi3 wheel was
-verified manually by importing it and rendering SVG/PDF, and CI builds it on
-every push (it does not import it). See
+verified manually by importing it and rendering SVG/PDF, and the local gate
+builds it when `maturin` is installed (it does not import it). See
 [`bindings/python/README.md`](bindings/python/README.md).
 
 ## Repository map

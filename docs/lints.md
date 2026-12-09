@@ -1,7 +1,7 @@
 # Lint policy: what is allowed, and why
 
-The workspace enables `clippy::all` and `clippy::pedantic` at `warn`, and CI
-denies warnings with `-D warnings`. A green run is only meaningful if every
+The workspace enables `clippy::all` and `clippy::pedantic` at `warn`, and the
+local gate denies warnings with `-D warnings`. A green run is only meaningful if every
 exception is listed and justified. This file is the index.
 
 Rule of thumb: a lint is allowed **for a class of code**, never to silence one

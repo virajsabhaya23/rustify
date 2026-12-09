@@ -20,7 +20,7 @@ Status: **v1, frozen for the 0.1 milestone.**
 | Panics | public APIs never panic on user data; they return `Err`. `unwrap` is allowed only on invariants proven one line above (with a comment) |
 | Determinism | every renderer output is byte-stable for identical input; floats are formatted through `plotforge::fmt::num` so goldens are stable |
 | Feature flags | additive only, default features must build with `--no-default-features` |
-| Docs | `missing_docs` is denied in CI: every public item has a doc comment, every crate has a runnable example in its crate docs |
+| Docs | `missing_docs` is a workspace warning promoted to an error by the local gate's `-D warnings`: every public item has a doc comment, every crate has a runnable example in its crate docs |
 | Tests | `cargo test -p <crate>`; golden data lives in `crates/<crate>/tests/golden/` |
 | Benches | `crates/<crate>/benches/*.rs`, `harness = false`, criterion |
 | Commits | Conventional Commits, one logical unit each |
