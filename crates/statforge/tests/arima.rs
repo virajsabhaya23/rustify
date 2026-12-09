@@ -168,6 +168,12 @@ fn arima_matches_statsmodels_and_the_independent_oracle() {
         for (index, (got, want)) in actual.iter().zip(&expected).enumerate() {
             close(*got, *want, 1e-4, &format!("{name} parameter {index}"));
         }
+        close(
+            model.sigma2,
+            *expected.last().expect("sigma2"),
+            1e-5,
+            &format!("{name} sigma2"),
+        );
 
         close(
             model.loglik,
