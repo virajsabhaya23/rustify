@@ -308,9 +308,9 @@ fn contrast(coding: Coding, name: &str, levels: &[String]) -> (Vec<String>, Vec<
 
 /// Rows of the orthonormal polynomial basis for `k` equally spaced levels.
 ///
-/// This is the Householder-QR basis `patsy` computes, normalized the same way:
-/// column 0 is the constant, and modified Gram-Schmidt gives the positive
-/// diagonal that fixes the sign of every later column.
+/// This equals the positive-diagonal QR basis `patsy` computes, which is R's
+/// `contr.poly`. Modified Gram-Schmidt produces it directly: column 0 is the
+/// constant, and the positive diagonal fixes the sign of every later column.
 fn poly_contrast(k: usize) -> Vec<Vec<f64>> {
     let center = (k as f64 - 1.0) / 2.0;
     let mut columns: Vec<Vec<f64>> = (0..k)
@@ -464,6 +464,18 @@ mod tests {
         .unwrap()
     }
 
+    fn assert_contrast(x: &nalgebra::DMatrix<f64>, expected: &[&[f64]], label: &str) {
+        for (row, want) in expected.iter().enumerate() {
+            for (column, value) in want.iter().enumerate() {
+                let got = x[(row, column + 1)];
+                assert!(
+                    (got - value).abs() < 1e-12,
+                    "{label} row {row} column {column}: {got} vs {value}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn sum_coding_makes_the_last_level_the_negative_sum() {
         let df = four_level_frame();
@@ -538,21 +550,16 @@ mod tests {
             ]
         );
         // R `options(digits=15); contr.poly(4)`; patsy produces the same values.
-        let expected = [
-            [-0.670_820_393_249_936_9, 0.5, -0.223_606_797_749_978_96],
-            [-0.223_606_797_749_978_96, -0.5, 0.670_820_393_249_936_9],
-            [0.223_606_797_749_978_96, -0.5, -0.670_820_393_249_936_9],
-            [0.670_820_393_249_936_9, 0.5, 0.223_606_797_749_978_96],
-        ];
-        for (row, want) in expected.iter().enumerate() {
-            for (column, value) in want.iter().enumerate() {
-                assert!(
-                    (x[(row, column + 1)] - value).abs() < 1e-12,
-                    "row {row} column {column}: {} vs {value}",
-                    x[(row, column + 1)]
-                );
-            }
-        }
+        assert_contrast(
+            &x,
+            &[
+                &[-0.670_820_393_249_936_9, 0.5, -0.223_606_797_749_978_96],
+                &[-0.223_606_797_749_978_96, -0.5, 0.670_820_393_249_936_9],
+                &[0.223_606_797_749_978_96, -0.5, -0.670_820_393_249_936_9],
+                &[0.670_820_393_249_936_9, 0.5, 0.223_606_797_749_978_96],
+            ],
+            "4-level",
+        );
         // Orthonormal columns are what makes the coefficients independent.
         for left in 1..4 {
             for right in 1..4 {
@@ -570,7 +577,18 @@ mod tests {
             }
         }
 
-        // Above the cubic, patsy names the column by its power.
+        // Two levels: one unit-norm linear column.
+        let two = DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![1.0, 2.0])),
+            ("g", Column::Categorical(vec!["a".into(), "b".into()])),
+        ])
+        .unwrap();
+        let (x, spec) = design_matrix(&two, &parse("y ~ C(g, Poly)").unwrap()).unwrap();
+        assert_eq!(spec.names, vec!["Intercept", "C(g, Poly).Linear"]);
+        assert!((x[(0, 1)] + std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+        assert!((x[(1, 1)] - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+
+        // Five levels: above the cubic, patsy names the column by its power.
         let five = DataFrame::from_columns(vec![
             ("y", Column::Numeric(vec![1.0; 5])),
             (
@@ -584,8 +602,41 @@ mod tests {
             ),
         ])
         .unwrap();
-        let (_, spec) = design_matrix(&five, &parse("y ~ C(g, Poly)").unwrap()).unwrap();
+        let (x, spec) = design_matrix(&five, &parse("y ~ C(g, Poly)").unwrap()).unwrap();
         assert_eq!(spec.names.last().unwrap(), "C(g, Poly)^4");
+        // patsy.contrasts.Poly().code_without_intercept(["a".."e"]); the two
+        // exact zeros are 1e-17 in patsy and 0 here, well inside 1e-12.
+        assert_contrast(
+            &x,
+            &[
+                &[
+                    -0.632_455_532_033_675_9,
+                    0.534_522_483_824_848_7,
+                    -0.316_227_766_016_837_9,
+                    0.119_522_860_933_439_4,
+                ],
+                &[
+                    -0.316_227_766_016_837_8,
+                    -0.267_261_241_912_424_4,
+                    0.632_455_532_033_675_9,
+                    -0.478_091_443_733_757_3,
+                ],
+                &[0.0, -0.534_522_483_824_848_7, 0.0, 0.717_137_165_600_636_2],
+                &[
+                    0.316_227_766_016_837_9,
+                    -0.267_261_241_912_424_5,
+                    -0.632_455_532_033_675_9,
+                    -0.478_091_443_733_757_6,
+                ],
+                &[
+                    0.632_455_532_033_676_1,
+                    0.534_522_483_824_848_7,
+                    0.316_227_766_016_837_8,
+                    0.119_522_860_933_439_5,
+                ],
+            ],
+            "5-level",
+        );
     }
 
     #[test]

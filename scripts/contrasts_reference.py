@@ -44,6 +44,24 @@ CASES = [
     ("helmert", "C(g, Helmert)"),
     ("poly", "C(g, Poly)"),
 ]
+# The Rust test hardcodes these names; assert them here too so a statsmodels
+# rename fails this check instead of silently drifting away from the fixture.
+EXPECTED_NAMES = {
+    "treatment": ["Intercept", "C(g)[T.b]", "C(g)[T.c]", "C(g)[T.d]"],
+    "sum": ["Intercept", "C(g, Sum)[S.a]", "C(g, Sum)[S.b]", "C(g, Sum)[S.c]"],
+    "helmert": [
+        "Intercept",
+        "C(g, Helmert)[H.b]",
+        "C(g, Helmert)[H.c]",
+        "C(g, Helmert)[H.d]",
+    ],
+    "poly": [
+        "Intercept",
+        "C(g, Poly).Linear",
+        "C(g, Poly).Quadratic",
+        "C(g, Poly).Cubic",
+    ],
+}
 
 
 def build() -> dict[str, float]:
@@ -56,11 +74,17 @@ def build() -> dict[str, float]:
     fixture: dict[str, float] = {}
     for label, term in CASES:
         fit = smf.ols(f"y ~ {term}", frame).fit()
+        names = list(fit.model.exog_names)
+        if names != EXPECTED_NAMES[label]:
+            raise SystemExit(
+                f"{label}: statsmodels column names changed: {names} "
+                f"(expected {EXPECTED_NAMES[label]})"
+            )
         for kind, values in (("param", fit.params), ("se", fit.bse)):
             for index, value in enumerate(values):
                 fixture[f"{label}_{kind}_{index}"] = float(value)
         fixture[f"{label}_r2"] = float(fit.rsquared)
-        print(f"# {label}: {list(fit.model.exog_names)}", file=sys.stderr)
+        print(f"# {label}: {names}", file=sys.stderr)
     return fixture
 
 

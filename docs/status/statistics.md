@@ -67,6 +67,9 @@ no change detected.
 
 ## Deviations from the contract
 
+* `Term::Categorical` changed from a tuple variant to `{ name, coding }` to
+  carry the chosen contrast. The crate is unpublished, so the break lands in
+  0.2 rather than behind a deprecation.
 * `robust_se` returns `Result<Vec<f64>>` (a bad cluster vector must not panic).
 * `CovKind::Cluster(Vec<usize>)` instead of `&[usize]` (lifetime-free enum).
 * t-tests live in `hypothesis`, re-exported at the root as `ttest_*`.

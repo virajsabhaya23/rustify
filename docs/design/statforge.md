@@ -39,7 +39,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | Module | Contents |
 | --- | --- |
 | `data` | `DataFrame`: ordered columns, `f64` or categorical (`String`); `from_csv_str`, `from_columns`, `select`, `push_column`; deterministic level ordering (sorted) |
-| `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, levels}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
+| `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, coding}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
 | `design` | builds `(X, names)`: reduced-rank contrast coding (treatment, sum, Helmert, orthogonal polynomial) with `patsy`-compatible matrices and names, `poly(x, n)` via raw powers (documented), interaction products, intercept insertion unless `0`/`-1` |
 | `ols` | QR (Householder via `nalgebra`) solve; `params`, `se`, `t`, `p`, `r2`, `adj_r2`, `f`, `f_p`, `aic`, `bic`, `loglik`, `sigma2`, `df_resid`; `predict`; `robust_se` (HC0–HC3, cluster) |
 | `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights; solves equilibrated normal equations with `numforge::linalg::Cholesky` (one factor buffer for the whole fit), verifies the score from the data, falls back to Householder QR, and refactors at the answer so the covariance belongs to the reported coefficients |
@@ -66,8 +66,10 @@ per iteration.
 Categorical predictors use reduced-rank contrasts: `C(g)` (treatment, drop the
 first sorted level), `C(g, Sum)` (last level is the negative sum),
 `C(g, Helmert)` (each level against the mean before it) and `C(g, Poly)`
-(orthonormal polynomial scores). The matrices and column names match `patsy`
-1.0, so a fit here and a fit in `statsmodels` report the same coefficients. The
+(orthonormal polynomial scores). The reduced-rank matrices and default column names match `patsy` 1.0, so a fit
+here and a fit in `statsmodels` report the same coefficients. `C(g, Treatment)`
+is accepted but normalized to the short `C(g)` label, and full-rank
+`0 + C(g)` dummy coding is not supported. The
 polynomial basis is the positive-diagonal QR basis of the centered power
 matrix, which is R's `contr.poly`. A 20-row, four-level fixture checks all four
 codings against `statsmodels` 0.15.0 to `1e-11`
