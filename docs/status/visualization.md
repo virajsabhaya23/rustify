@@ -25,7 +25,8 @@ path emission, text matrices or the xref table is a reviewable diff.
 per marker. A 10k-point figure drops from 10,008 `<path>` elements and
 2,398,269 B to 9 elements and 2,128,296 B (−11.3%); its PDF drops 12.7%.
 Translucent layers stay one element per marker so overlapping points keep their
-blend.
+blend. The shape builder lives in `marker.rs`; `axes.rs` is 1,778 lines, so the
+0.3 split has less to move.
 
 ## Verification
 

@@ -116,16 +116,20 @@ PDF shares the formatter: **15.8 → 6.26 ms internally**, and 6.26 against
 matplotlib's 16.4 ms (**2.6×**). 10k scatter — 10,000 marker paths then, each of
 which built its own string — goes **21.6 → 2.68 ms internally**, 2.68 against
 matplotlib's 55.6 ms (**20.7×**). Batching those markers into one path on
-2026-12-09 kept the time and removed most of the element overhead; the size
-numbers are above. The fast path is not a different output, which is the
+2026-12-09 removed most of the element overhead; the size numbers are above and
+`cargo run --release -p plotforge --example scatter_size` re-runs them. The time
+result is inconclusive: two criterion runs of `svg/scatter_50k` on the same
+machine disagreed (no change, p = 0.21, and −13.2%, p = 0.00), so this change
+makes no speed claim. The fast path is not a different output, which is the
 whole point: a diff in the goldens would have failed the change.
 
 **Scatter batching, before and after.** A 6 × 4 in figure with 10k default
 circle markers used to write 10,000 marker paths. Opaque markers now share one
 path with one subpath per point: **2,398,269 → 2,128,296 B** (−11.3%) and
 **10,008 → 9** `<path>` elements; the PDF goes **2,446,778 → 2,136,809 B**
-(−12.7%). Nothing moved: a unit test compares the batched ops with the old
-per-marker ops bit-for-bit for all seven shapes, and the rasterised
+(−12.7%). Nothing moved: the pre-change shape kernels are copied into the test module as a
+witness and the batched ops are compared with them bit-for-bit for all seven
+shapes, and the rasterised
 line+scatter golden differs from the previous render by 24 pixels of at most one
 channel step. Translucent markers stay one element each, because merging them
 would change how overlapping points blend. The remaining bytes are marker

@@ -308,6 +308,16 @@ impl Primitive {
     #[must_use]
     pub fn polygon(points: &[(f64, f64)], fill: Color, stroke: Option<StrokeStyle>) -> Self {
         let mut ops = Vec::with_capacity(points.len() + 1);
+        Primitive::polygon_ops(points, &mut ops);
+        Primitive::Path {
+            ops,
+            stroke,
+            fill: Some(fill),
+        }
+    }
+
+    /// Append a closed polygon to `ops` as one subpath.
+    pub(crate) fn polygon_ops(points: &[(f64, f64)], ops: &mut Vec<PathOp>) {
         for (index, (x, y)) in points.iter().enumerate() {
             if index == 0 {
                 ops.push(PathOp::MoveTo(*x, *y));
@@ -316,11 +326,6 @@ impl Primitive {
             }
         }
         ops.push(PathOp::Close);
-        Primitive::Path {
-            ops,
-            stroke,
-            fill: Some(fill),
-        }
     }
 
     /// A straight segment.

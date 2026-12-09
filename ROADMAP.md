@@ -20,8 +20,9 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. All correctness, performance and file-size debts are closed,
-with measurements below. None is a wish list.
+crate docs list. All the 0.2 correctness, duplication and file-size debts are
+closed, with measurements below; the design doc's 4× GLM target is still a miss
+at 2.31×, as recorded below. None is a wish list.
 
 1. ~~**`statforge` p-values → `numforge::dist`**~~ — closed 2026-12-09.
    `statforge` now calls the survival functions of `StudentT`, `FisherF`,
@@ -66,8 +67,7 @@ shares the formatter and goes 15.8 → 6.26 ms (2.5× internally, **2.6×** agai
 matplotlib's 16.4); 10k scatter goes **21.6 → 2.68 ms** (8× internally, **20.7×**
 against matplotlib's 55.6). The `PathOp` half of this hypothesis was wrong:
 building 100k ops costs 0.68 ms; the cost was the temporary strings around them.
-Batching scatter markers is no longer a throughput item, so it moved to the
-feature list.
+Batching scatter markers was a file-size item and is closed above (item 3).
 
 The 0.1 binomial-GLM loss is closed: IRLS solves equilibrated normal equations
 with a verified-score guard and a QR fallback, 2.31× faster than statsmodels
@@ -129,7 +129,7 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
-* Split `plotforge/src/axes.rs` (1,839 lines, the last monolith) along its
+* Split `plotforge/src/axes.rs` (1,778 lines, the last monolith) along its
   responsibilities — scales, ticks, layout, marks — before adding more marks.
   Tracked here because review has flagged it twice and it keeps absorbing
   features.
