@@ -12,8 +12,8 @@
 //! # Ok::<(), numforge::Error>(())
 //! ```
 //!
-//! Sources: Lanczos approximation (g = 7, n = 9) for `ln_gamma`, Lentz's
-//! continued fractions for the incomplete beta and gamma functions,
+//! Sources: the Stirling series for `ln_gamma`, Lentz's continued fractions for
+//! the incomplete beta and gamma functions,
 //! Abramowitz & Stegun 9.4 for Bessel `J`/`Y`, Euler–Maclaurin for `zeta`, and
 //! safeguarded Newton for Lambert `W`.
 
@@ -325,7 +325,7 @@ pub fn betainc(a: f64, b: f64, x: f64) -> Result<f64> {
         return Ok(1.0);
     }
     let front = beta_front(a, b, x);
-    let value = if x < beta_threshold(a, b) {
+    let value = if x < beta_branch_point(a, b) {
         front * betacf(a, b, x) / a
     } else {
         1.0 - front * betacf(b, a, 1.0 - x) / b
@@ -361,7 +361,7 @@ pub fn betainc_q(a: f64, b: f64, x: f64) -> Result<f64> {
         return Ok(0.0);
     }
     let front = beta_front(a, b, x);
-    let value = if x < beta_threshold(a, b) {
+    let value = if x < beta_branch_point(a, b) {
         1.0 - front * betacf(a, b, x) / a
     } else {
         front * betacf(b, a, 1.0 - x) / b
@@ -388,7 +388,12 @@ fn validate_beta(a: f64, b: f64, x: f64) -> Result<()> {
     Ok(())
 }
 
-fn beta_threshold(a: f64, b: f64) -> f64 {
+/// Branch point shared by [`betainc`] and [`betainc_q`]: below it the lower
+/// tail is the direct continued fraction, above it the upper tail is.
+///
+/// `StudentT::tail` selects the same side, so the two modules cannot drift
+/// apart on which argument is safe to form.
+pub(crate) fn beta_branch_point(a: f64, b: f64) -> f64 {
     (a + 1.0) / (a + b + 2.0)
 }
 

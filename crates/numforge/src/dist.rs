@@ -22,7 +22,9 @@
 //! # Ok::<(), numforge::Error>(())
 //! ```
 
-use crate::special::{betainc, betainc_q, erfc, gammainc_p, gammainc_q, ln_beta, ln_gamma};
+use crate::special::{
+    beta_branch_point, betainc, betainc_q, erfc, gammainc_p, gammainc_q, ln_beta, ln_gamma,
+};
 use crate::{Error, Result};
 use rand::{Rng, RngExt};
 
@@ -177,11 +179,23 @@ impl Continuous for Normal {
     }
 
     fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
+        if x.is_infinite() {
+            return if x > 0.0 { 1.0 } else { 0.0 };
+        }
         let z = (x - self.mu) / (self.sigma * SQRT_2);
         0.5 * erfc(-z).unwrap_or(if z > 0.0 { 0.0 } else { 2.0 })
     }
 
     fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
+        if x.is_infinite() {
+            return if x > 0.0 { 0.0 } else { 1.0 };
+        }
         let z = (x - self.mu) / (self.sigma * SQRT_2);
         0.5 * erfc(z).unwrap_or(if z > 0.0 { 0.0 } else { 2.0 })
     }
@@ -324,8 +338,9 @@ impl StudentT {
         // digits at a million degrees of freedom. The incomplete beta is then
         // evaluated on whichever side keeps its argument small.
         let small = x * x / (v + x * x);
-        let lower = if small > 3.0 / (v + 5.0) {
-            betainc(a, 0.5, v / (v + x * x)).unwrap_or(0.0)
+        let scaled = v / (v + x * x);
+        let lower = if scaled < beta_branch_point(a, 0.5) {
+            betainc(a, 0.5, scaled).unwrap_or(0.0)
         } else {
             1.0 - betainc(0.5, a, small).unwrap_or(0.0)
         };
@@ -449,15 +464,27 @@ impl Continuous for ChiSquared {
     }
 
     fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 0.0;
+        }
+        if x.is_infinite() {
+            return 1.0;
         }
         gammainc_p(0.5 * self.k, 0.5 * x).unwrap_or(0.0)
     }
 
     fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 1.0;
+        }
+        if x.is_infinite() {
+            return 0.0;
         }
         gammainc_q(0.5 * self.k, 0.5 * x).unwrap_or(0.0)
     }
@@ -533,7 +560,10 @@ impl FisherF {
 
 impl Continuous for FisherF {
     fn pdf(&self, x: f64) -> f64 {
-        if x < 0.0 || !x.is_finite() {
+        if x.is_nan() {
+            return f64::NAN;
+        }
+        if x < 0.0 || x.is_infinite() {
             return 0.0;
         }
         let (a, b) = (0.5 * self.d1, 0.5 * self.d2);
@@ -554,26 +584,47 @@ impl Continuous for FisherF {
     }
 
     fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 0.0;
         }
-        if !x.is_finite() {
+        if x.is_infinite() {
             return 1.0;
         }
         let a = 0.5 * self.d1;
         let b = 0.5 * self.d2;
-        let scaled = self.d1 * x / (self.d1 * x + self.d2);
+        // `d1 * x` can overflow for a finite but huge statistic; the limit is 1.
+        let scaled = if (self.d1 * x).is_finite() {
+            let z = self.d1 * x;
+            z / (z + self.d2)
+        } else {
+            1.0
+        };
         betainc(a, b, scaled).unwrap_or(0.0)
     }
 
     fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 1.0;
+        }
+        if x.is_infinite() {
+            return 0.0;
         }
         let a = 0.5 * self.d1;
         let b = 0.5 * self.d2;
         // 1 - I_y(a, b) = I_{1-y}(b, a), with y = d1 x / (d1 x + d2).
-        betainc(b, a, self.d2 / (self.d2 + self.d1 * x)).unwrap_or(0.0)
+        let denominator = self.d2 + self.d1 * x;
+        let complement = if denominator.is_finite() {
+            self.d2 / denominator
+        } else {
+            0.0
+        };
+        betainc(b, a, complement).unwrap_or(0.0)
     }
 
     fn ppf(&self, p: f64) -> Result<f64> {
@@ -669,15 +720,27 @@ impl Continuous for Gamma {
     }
 
     fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 0.0;
+        }
+        if x.is_infinite() {
+            return 1.0;
         }
         gammainc_p(self.shape, self.rate * x).unwrap_or(0.0)
     }
 
     fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 1.0;
+        }
+        if x.is_infinite() {
+            return 0.0;
         }
         gammainc_q(self.shape, self.rate * x).unwrap_or(0.0)
     }
@@ -772,6 +835,9 @@ impl Continuous for Beta {
     }
 
     fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 0.0;
         }
@@ -782,6 +848,9 @@ impl Continuous for Beta {
     }
 
     fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
         if x <= 0.0 {
             return 1.0;
         }
@@ -1193,6 +1262,52 @@ mod tests {
         assert!(StudentT::new(10.0).unwrap().sf(10.0) > 0.0);
         assert!(Gamma::new(2.0, 1.0).unwrap().sf(100.0) > 0.0);
         assert!(Beta::new(2.0, 3.0).unwrap().sf(0.999_999) > 0.0);
+    }
+
+    #[test]
+    fn non_finite_inputs_are_nan_and_infinite_limits_are_correct() {
+        let normal = Normal::standard();
+        assert!(normal.cdf(f64::NAN).is_nan());
+        assert!(normal.sf(f64::NAN).is_nan());
+        assert_eq!(normal.cdf(f64::INFINITY), 1.0);
+        assert_eq!(normal.cdf(f64::NEG_INFINITY), 0.0);
+        assert_eq!(normal.sf(f64::INFINITY), 0.0);
+        assert_eq!(normal.sf(f64::NEG_INFINITY), 1.0);
+
+        let chi = ChiSquared::new(3.0).unwrap();
+        assert!(chi.cdf(f64::NAN).is_nan());
+        assert!(chi.sf(f64::NAN).is_nan());
+        assert_eq!(chi.cdf(f64::INFINITY), 1.0);
+        assert_eq!(chi.sf(f64::INFINITY), 0.0);
+
+        let gamma = Gamma::new(2.0, 1.0).unwrap();
+        assert!(gamma.cdf(f64::NAN).is_nan());
+        assert!(gamma.sf(f64::NAN).is_nan());
+        assert_eq!(gamma.cdf(f64::INFINITY), 1.0);
+        assert_eq!(gamma.sf(f64::INFINITY), 0.0);
+
+        let beta = Beta::new(2.0, 3.0).unwrap();
+        assert!(beta.cdf(f64::NAN).is_nan());
+        assert!(beta.sf(f64::NAN).is_nan());
+        assert_eq!(beta.cdf(f64::INFINITY), 1.0);
+        assert_eq!(beta.sf(f64::NEG_INFINITY), 1.0);
+
+        let f = FisherF::new(3.0, 10.0).unwrap();
+        assert!(f.pdf(f64::NAN).is_nan());
+        assert!(f.cdf(f64::NAN).is_nan());
+        assert!(f.sf(f64::NAN).is_nan());
+        assert_eq!(f.cdf(f64::NEG_INFINITY), 0.0);
+        assert_eq!(f.sf(f64::NEG_INFINITY), 1.0);
+        assert_eq!(f.cdf(f64::INFINITY), 1.0);
+        assert_eq!(f.sf(f64::INFINITY), 0.0);
+        assert_eq!(f.cdf(1.0e308), 1.0);
+        assert_eq!(f.sf(1.0e308), 0.0);
+
+        let t = StudentT::new(10.0).unwrap();
+        assert!(t.cdf(f64::NAN).is_nan());
+        assert!(t.sf(f64::NAN).is_nan());
+        assert_eq!(t.cdf(f64::INFINITY), 1.0);
+        assert_eq!(t.sf(f64::INFINITY), 0.0);
     }
 
     #[test]
