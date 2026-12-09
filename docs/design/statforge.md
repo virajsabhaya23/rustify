@@ -42,7 +42,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, levels}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
 | `design` | builds `(X, names)`: treatment coding (drop first level), poly via orthogonal-ish raw powers (documented), interaction products, intercept insertion unless `0`/`-1` |
 | `ols` | QR (Householder via `nalgebra`) solve; `params`, `se`, `t`, `p`, `r2`, `adj_r2`, `f`, `f_p`, `aic`, `bic`, `loglik`, `sigma2`, `df_resid`; `predict`; `robust_se` (HC0–HC3, cluster) |
-| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights; solves equilibrated normal equations by Cholesky, verifies the score from the data, falls back to Householder QR, and refactors at the answer so the covariance belongs to the reported coefficients |
+| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights; solves equilibrated normal equations with `numforge::linalg::Cholesky` (one factor buffer for the whole fit), verifies the score from the data, falls back to Householder QR, and refactors at the answer so the covariance belongs to the reported coefficients |
 | `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
 | `anova` | sequential (type I) F tests between nested models |
 | `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
@@ -56,6 +56,12 @@ P-values are not a kernel of this crate. `pval` maps each statistic onto
 table. The tail itself is checked against 145 reference values: 142 SciPy
 distributions that statsmodels delegates to, plus 3 end-to-end statsmodels
 tests, with relative error on the far tails.
+
+The IRLS Cholesky factor, triangular solve and triangular inverse come from
+`numforge::linalg`; `statforge` keeps only the statistical assembly of `X'WX`
+and its column equilibration. The factor is `numforge::linalg::Cholesky`, which
+refactors into one buffer, so an IRLS fit allocates no linear-algebra buffer
+per iteration.
 
 ## Why it is differentiated
 

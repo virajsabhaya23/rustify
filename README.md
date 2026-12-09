@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **31.0k source lines** (35.8k with
-tests), **561 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **31.3k source lines** (36.2k with
+tests), **566 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 31,022 lines of library source (35,804 including tests);
+commit. The tree is 31,286 lines of library source (36,232 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -152,7 +152,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **561 tests**: unit, integration, property (`proptest`), doc tests.
+* **566 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG and six committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, heatmap, log–log, geo
   map), both backends compared byte-for-byte; regenerate explicitly with
@@ -162,9 +162,10 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics
   state are asserted, and the committed PDF goldens pin the bytes.
 * **Reference values**: `numforge` compares 136 fixtures against mpmath
-  (40-digit) values; `statforge` checks OLS/p-values against exact rational
-  arithmetic; `plotforge` checks quartiles and tick selection against hand
-  values.
+  (40-digit) values plus five linear-algebra cases against `NumPy`'s Cholesky
+  factor, LU solve and triangular inverse; `statforge` checks OLS/p-values
+  against exact rational arithmetic; `plotforge` checks quartiles and tick
+  selection against hand values.
 * **Determinism**: two renders of the same figure produce identical bytes, so a
   diff in CI means a real change.
 
