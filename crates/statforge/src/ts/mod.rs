@@ -1,4 +1,4 @@
-//! Time-series tools: autocorrelation, a unit-root test and ARIMA.
+//! Time-series tools: autocorrelation, a unit-root test and exact-MLE ARIMA.
 //!
 //! [`Arima`] lives in a private submodule and is re-exported here. This module
 //! holds the correlation and unit-root tools it builds on.

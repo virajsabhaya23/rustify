@@ -17,8 +17,7 @@ not pushed from this environment (the repository requires a PR into `main`).
 | Unit | Deliverable | Public API change | Depends on |
 | --- | --- | --- | --- |
 | U1 | split `ts.rs` into a module directory | none | — |
-| U2 | internal Kalman likelihood, transforms, tests | none | U1 |
-| U3 | exact MLE fit, SEs, forecasts, CSS removal | `fit` semantics; `se`, `param_names` | U2 |
+| U2+U3 | internal Kalman likelihood, transforms, exact MLE fit, SEs, forecasts, CSS removal | `fit` semantics; `se`, `param_names` | U1 |
 | U4 | statsmodels + Toeplitz fixture and CI | none | U3 |
 | U5 | docs, status, roadmap, benchmark | docs only | U4 |
 
@@ -46,7 +45,12 @@ Acceptance:
   `cargo clippy -p statforge --all-targets -- -D warnings` clean;
 * `cargo doc -p statforge --no-deps` with `RUSTDOCFLAGS="-D warnings"` clean.
 
-## U2 — internal exact likelihood and parameter transforms
+## U2+U3 — exact likelihood, transforms and the MLE fit
+
+These two units land as one commit. `-D warnings` with `dead_code` rejects a
+private likelihood kernel that no non-test code calls, so the kernel and its
+first caller must arrive together. The work below is split into two sections
+for review only.
 
 Files:
 
@@ -107,7 +111,7 @@ Acceptance:
 * clippy/fmt/doc clean;
 * no public behaviour changes: `Arima::fit` still runs CSS in U2.
 
-## U3 — exact MLE fit and public surface
+### U3 — exact MLE fit and public surface (same commit)
 
 Files:
 
@@ -158,8 +162,9 @@ Validation rules:
 * `p + q > 20` -> `Error::InvalidValue("p + q greater than 20 ...")`;
 * `d > 2`, `n - d <= p + q + 2`, non-finite input, constant d-th differences
   -> `Error::InvalidValue` with the current message style;
-* Bfgs `NotConverged` with a gradient sup-norm below `1e-4` is accepted; a
-  second failure after Nelder-Mead is `Error::Convergence`;
+* A BFGS `NotConverged` runs Nelder-Mead from the same start; if neither
+  returns a finite candidate, the fit is `Error::Convergence`. A score test on
+  the reported AR(1) fit keeps the gradient at `1e-4` or below;
 * `horizon == 0` stays `Error::InvalidValue`.
 
 Unit tests:
@@ -168,10 +173,12 @@ Unit tests:
   `arima_with_differencing_forecasts_on_the_original_scale` keep their
   assertions, tightened to `0.05` for `phi` and to the fixture-free exact
   likelihood at the reported coefficients;
-* `exact_mle_is_not_worse_than_css`: implement the old CSS objective in the test
-  module as a witness, fit by a deterministic grid/Nelder-Mead on the same data,
-  and assert the exact-MLE `loglik` is `>=` the CSS witness likelihood at its
-  optimum (with a `1e-9` slack);
+* `exact_mle_is_at_least_the_likelihood_at_the_css_estimate`: compute the CSS
+  estimate for AR(1) by OLS
+  (its conditional sum of squares is the OLS regression on a lag), convert it
+  to the centred parameterisation, and assert the exact-MLE `loglik` is `>=`
+  the exact likelihood evaluated at that estimate (with a `1e-9` slack). This
+  is the guarantee that holds: the fit maximises the exact likelihood.
 * `ar1_forecast_has_the_closed_form`: `mu + phi (w_n - mu)` and the integrated
   `d = 1`/`d = 2` polynomial reconstruction;
 * `aic_counts_the_mean_ar_ma_and_sigma2`: `aic == -2 loglik + 2(p+q+2)`;

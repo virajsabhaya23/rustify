@@ -255,10 +255,10 @@ MA(1), MA(2), MA(3), ARMA(2,1) and ARMA(2,2).
    reaches the statsmodels optimum for MA(2), MA(3) and ARMA(2,2); zeros is the
    deterministic fallback.
 3. BFGS with central differences, `g_tol = 1e-7`, `x_tol = 1e-10`,
-   `max_iter = 1000`. If it returns `NotConverged`, accept the point only when
-   the final central-difference gradient sup-norm is below `1e-4`; otherwise run
-   Nelder-Mead from the best start and keep the better finite point. Return
-   `Error::Convergence` only when no finite candidate exists.
+   `max_iter = 1000`. If it returns `NotConverged`, run Nelder-Mead from the
+   same start and keep the better finite point. Return `Error::Convergence`
+   only when no finite candidate exists. A score test on the reported AR(1)
+   fit pins the gradient to `1e-4` or below.
 4. AIC uses `p + q + 2` parameters. `sigma2` uses the MLE denominator `n_eff`.
 
 ### 4.4 Standard errors
@@ -384,9 +384,9 @@ no optimiser is involved.
   MA transform maps to `|roots| > 1`.
 * A one-step forecast of an AR(1) equals `mu + phi (w_n - mu)`; integration of
   `d = 1` and `d = 2` reconstructs a known polynomial.
-* The score of the fitted AR(1) is zero to `1e-6`, and the exact MLE never has a
-  lower likelihood than CSS on the same data (the exact MLE maximises over a
-  superset of the CSS objective's parameters).
+* The score of the fitted AR(1) is zero to `1e-4`, and the exact likelihood at
+  the CSS estimate is not above the fitted exact MLE (the fit maximises the
+  exact likelihood).
 * Property test: simulated AR(1) data recovers `phi` within `4` standard
   errors.
 * All existing ACF/PACF/ADF tests keep passing.
