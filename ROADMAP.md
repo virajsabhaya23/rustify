@@ -20,8 +20,8 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. One duplication debt remains; the p-value item and the two 0.1
-performance items are closed with measurements (below). None is a wish list.
+crate docs list. Both duplication debts are closed, with measurements below;
+the two 0.1 performance items are closed too. None is a wish list.
 
 1. ~~**`statforge` p-values → `numforge::dist`**~~ — closed 2026-12-09.
    `statforge` now calls the survival functions of `StudentT`, `FisherF`,
@@ -31,10 +31,18 @@ performance items are closed with measurements (below). None is a wish list.
    beta upper tail: a million-degree t tail used to lose ten digits to
    cancellation. Checked against 145 references: 142 SciPy distribution values
    plus 3 end-to-end statsmodels tests (`scripts/pvalue_reference.py`).
-2. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
-   factor, triangular solve and inverse duplicate `numforge::linalg::{cholesky,
-   solve, inv}`. Consolidating means taking the dependency and avoiding an
-   allocation per IRLS iteration, so it is a real design change, not a move.
+2. ~~**`statforge` dense linear algebra → `numforge::linalg`**~~ — closed
+   2026-12-09. `numforge::linalg` gained `Cholesky`, a factor with one reusable
+   buffer; `statforge`'s private Cholesky factor, triangular solve and triangular
+   inverse are deleted. IRLS refactors into the same buffer each iteration,
+   solves both triangular passes into a caller-owned step vector, and builds the
+   covariance from `Cholesky::inverse_lower`. The 200-row logit fixture produces
+   bit-identical coefficients, standard errors, deviance, log-likelihood and
+   fitted means. Criterion reports no measurable speed change on the logit
+   benchmark (45.13 → 44.52 ms, −0.5%, p = 0.48), which is expected for a
+   121-element factor; the win is the deleted duplicate kernels. The factor is
+   checked against NumPy's factor, LU solve and triangular inverse on five
+   SPD matrices (`scripts/linalg_reference.py`).
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`

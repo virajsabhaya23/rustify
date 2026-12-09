@@ -38,12 +38,18 @@ Updated 2026-12-07.
   million degrees of freedom. `numforge` gained `sf`, `FisherF`, a stable
   `ln_beta` branch and `betainc_q`, with NaN/infinity edge tests.
 * `plotforge` PDF output is pinned by six committed byte goldens, beside SVG.
+* `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
+  private Cholesky factor, triangular solve and inverse are deleted, and one
+  `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
+  bit-identical, and criterion reports no measurable speed change (45.13 →
+  44.52 ms, −0.5%, p = 0.48). The factor itself is checked against NumPy on five
+  SPD matrices.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **561 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **566 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems
@@ -59,7 +65,9 @@ committed for mathtext and six plotforge figures in SVG and PDF.
   faster than statsmodels' 5.55 ms. Binomial GLM IRLS refactored the weighted
   design with a fresh QR every iteration; equilibrated normal equations with a
   verified-score guard took it from 130.3 ms to 37.8 ms, 2.31× faster than
-  statsmodels' 87.2 ms on the same bytes. The old HC3 row's 0.51× compared
+  statsmodels' 87.2 ms on the same bytes. The 0.2 linear-algebra move kept that
+  fit bit-identical and reported no measurable change (45.13 → 44.52 ms,
+  p = 0.48). The old HC3 row's 0.51× compared
   against a cached statsmodels call misread as 4.71 ms (it was 4.71 µs); the
   baseline harness now fits a fresh model per sample. All three are pinned by
   reference tests.
@@ -69,6 +77,5 @@ committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Next
 
-0.2 duplication debt (`statforge` linear algebra → `numforge::linalg`), the
-`learnforge` keep/drop decision, and approval to rewrite the 69 MB of committed
-build artifacts out of history.
+The `learnforge` keep/drop decision, and approval to rewrite the 69 MB of
+committed build artifacts out of history. Both 0.2 duplication debts are closed.

@@ -158,7 +158,11 @@ same staleness this section used to attribute to statsmodels — and that refact
 costs one more sweep (about 3 ms of the 37.8 ms). A test pins them to an
 independently inverted `X'WX` at the reported means to 1e-12. statsmodels' own
 `bse` is up to 4.3e-7 from that inverse because it whitens with an earlier IRLS
-step.
+step. The 0.2 linear-algebra move then put the factor, the two triangular solves
+and the triangular inverse into `numforge::linalg::Cholesky`, reusing one buffer
+for the whole fit; a criterion run before and after reports 45.13 → 44.52 ms
+(−0.5%, p = 0.48) and no change detected, and the fit's bits did not move. The
+win there is the deleted duplicate kernels, not the clock.
 
 **Losses we are not hiding.** The table currently has no row where Python wins.
 That is a statement about these fourteen measured workloads on this machine, not

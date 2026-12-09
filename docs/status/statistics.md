@@ -1,6 +1,6 @@
 # Status — Statistics agent (`statforge`)
 
-Updated 2026-12-06.
+Updated 2026-12-09.
 
 ## Landed
 
@@ -10,7 +10,9 @@ CSV with quotes), Wilkinson formula parser (`+ - * : ~`, `C()`, `poly()`, `log()
 deterministic sorted levels and re-application on new data, OLS/WLS via
 hand-written Householder QR with full inference, HC0–HC3 + cluster robust SEs,
 GLM by IRLS on equilibrated normal equations with a Householder-QR fallback
-(Gaussian/Binomial/Poisson/Gamma), diagnostics (studentised
+(Gaussian/Binomial/Poisson/Gamma; the Cholesky factor and triangular solve come
+from `numforge::linalg`, and one factor buffer serves the whole fit),
+diagnostics (studentised
 residuals, leverage, Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF),
 sequential ANOVA, t-tests and chi-square contingency, and `ts` (ACF, PACF, ADF,
 CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
@@ -30,11 +32,16 @@ binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.
 values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
 and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
+The 0.2 linear-algebra move left the 200-row logit fit bit-identical
+(coefficients, standard errors, deviance, log-likelihood and fitted means all
+compare equal at the bit level).
 
 Criterion (1e5×10, release): OLS 16.2 ms, WLS 16.8 ms, HC3 3.6 ms (9.0 ms before
 rank-one accumulation), design matrix
-(11 terms incl. interaction) 2.58 ms, logit IRLS 43.2 ms (169 ms before the
-normal-equations change; `benchcmp` times the same fit at 37.8 ms).
+(11 terms incl. interaction) 2.58 ms, logit IRLS 44.5 ms (169 ms before the
+normal-equations change; `benchcmp` times the same fit at 37.8 ms). The move to
+`numforge::linalg::Cholesky` measured 45.13 → 44.52 ms, −0.5% with p = 0.48:
+no change detected.
 
 ## Bugs found and fixed
 

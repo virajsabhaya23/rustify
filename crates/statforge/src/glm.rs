@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use nalgebra::{DMatrix, DVector};
+use numforge::linalg::{Cholesky, DMatrix, DVector};
 use numforge::special::ln_gamma;
 
 use crate::data::DataFrame;
@@ -359,7 +359,7 @@ fn irls(
             rows[i * p + j] = *value;
         }
     }
-    if let Some((new_beta, r_inv, iterations)) = irls_normal(&rows, y, family, &beta, n, p) {
+    if let Some((new_beta, r_inv, iterations)) = irls_normal(&rows, y, family, &beta, p) {
         if score_is_small(&rows, y, family, &new_beta, n, p) {
             return Ok((new_beta, r_inv, iterations));
         }
@@ -373,27 +373,36 @@ fn irls(
 /// coefficients and the iteration count. `None` when the cross-product is not
 /// positive definite to working precision, or when the step size does not
 /// settle within 100 iterations; both send the caller to the QR path.
+///
+/// Every buffer is allocated once for the whole fit: the packed cross-product,
+/// the right-hand side, the equilibration scales, the step and a
+/// [`Cholesky`] factor from `numforge::linalg`. `Cholesky::refactor` overwrites
+/// its factor buffer, and `Cholesky::solve_into` writes both triangular passes
+/// into the step vector, so an iteration allocates nothing.
 fn irls_normal(
     rows: &[f64],
     y: &[f64],
     family: Family,
     start: &[f64],
-    n: usize,
     p: usize,
 ) -> Option<(Vec<f64>, DMatrix<f64>, usize)> {
     let mut beta = start.to_vec();
+    let mut cross = vec![0.0_f64; p * p];
+    let mut rhs = vec![0.0_f64; p];
+    let mut scale = vec![0.0_f64; p];
+    let mut step = vec![0.0_f64; p];
+    let mut new_beta = vec![0.0_f64; p];
+    let mut factor = Cholesky::zeros(p);
     for iteration in 0..100 {
-        let (cross, rhs) = weighted_cross(rows, y, family, &beta, n, p);
-        let (cross, rhs, scale) = equilibrate(cross, rhs, p)?;
-        let lower = cholesky(&cross, p)?;
-        let step = cholesky_solve(&lower, &rhs, p);
-        let new_beta: Vec<f64> = step
-            .iter()
-            .zip(&scale)
-            .map(|(value, s)| value * s)
-            .collect();
+        weighted_cross_into(&mut cross, &mut rhs, rows, y, family, &beta, p);
+        equilibrate_into(&mut cross, &mut rhs, &mut scale, p)?;
+        factor.refactor(&cross, p).ok()?;
+        factor.solve_into(&rhs, &mut step).ok()?;
+        for ((value, s), target) in step.iter().zip(&scale).zip(new_beta.iter_mut()) {
+            *target = value * s;
+        }
         let finished = settled(&new_beta, &beta, TOLERANCE);
-        beta = new_beta;
+        std::mem::swap(&mut beta, &mut new_beta);
         if finished {
             // The covariance must belong to the coefficients we return, not to
             // the iterate this step started from: refactoring at the answer
@@ -402,30 +411,33 @@ fn irls_normal(
             // whose weight is identically 1 — there the cross-product is the
             // same at every iterate and the factor in hand already is the
             // answer's.
-            let (lower, scale) = if family.weights_are_constant() {
-                (lower, scale)
-            } else {
-                let (cross, _) = weighted_cross(rows, y, family, &beta, n, p);
-                let (cross, scale) = scale_columns(cross, p)?;
-                (cholesky(&cross, p)?, scale)
-            };
-            return Some((beta, cross_inverse(&lower, &scale, p), iteration + 1));
+            if !family.weights_are_constant() {
+                weighted_cross_into(&mut cross, &mut rhs, rows, y, family, &beta, p);
+                scale_columns_into(&mut cross, &mut scale, p)?;
+                factor.refactor(&cross, p).ok()?;
+            }
+            let inverse = factor.inverse_lower().ok()?;
+            return Some((beta, cross_inverse(&inverse, &scale, p), iteration + 1));
         }
     }
     None
 }
 
-/// `X'WX` (lower triangle) and `X'Wz` at `beta`, in one pass over the design.
-fn weighted_cross(
+/// Fill `cross` with `X'WX` (lower triangle) and `rhs` with `X'Wz` at `beta`,
+/// in one pass over the design. Both buffers are cleared first; the caller owns
+/// them, so an iteration allocates nothing.
+fn weighted_cross_into(
+    cross: &mut [f64],
+    rhs: &mut [f64],
     rows: &[f64],
     y: &[f64],
     family: Family,
     beta: &[f64],
-    n: usize,
     p: usize,
-) -> (Vec<f64>, Vec<f64>) {
-    let mut cross = vec![0.0_f64; p * p];
-    let mut rhs = vec![0.0_f64; p];
+) {
+    cross.fill(0.0);
+    rhs.fill(0.0);
+    let n = y.len();
     for i in 0..n {
         let row = &rows[i * p..(i + 1) * p];
         let eta: f64 = row.iter().zip(beta).map(|(xj, b)| xj * b).sum();
@@ -443,32 +455,23 @@ fn weighted_cross(
             }
         }
     }
-    (cross, rhs)
 }
 
-/// Scale the columns to a unit diagonal and return the scaled system and `D`'s
-/// diagonal.
+/// Scale the columns of `cross` to a unit diagonal and map `rhs` the same way.
 ///
 /// The factorisation then sees a correlation-sized matrix instead of one scaled
-/// by `x'x`, and `D` maps the scaled solution back.
-fn equilibrate(
-    cross: Vec<f64>,
-    mut rhs: Vec<f64>,
-    p: usize,
-) -> Option<(Vec<f64>, Vec<f64>, Vec<f64>)> {
-    let (cross, scale) = scale_columns(cross, p)?;
-    for (value, s) in rhs.iter_mut().zip(&scale) {
-        *value *= s;
+/// by `x'x`, and `scale` maps the scaled solution back.
+fn equilibrate_into(cross: &mut [f64], rhs: &mut [f64], scale: &mut [f64], p: usize) -> Option<()> {
+    scale_columns_into(cross, scale, p)?;
+    for (value, s) in rhs.iter_mut().zip(scale.iter()) {
+        *value *= *s;
     }
-    Some((cross, rhs, scale))
+    Some(())
 }
 
-/// The column equilibration alone: `D X'WX D` and `D`'s diagonal.
-///
-/// The covariance needs only the matrix, so it calls this instead of
-/// [`equilibrate`] and never builds a right-hand side it would throw away.
-fn scale_columns(mut cross: Vec<f64>, p: usize) -> Option<(Vec<f64>, Vec<f64>)> {
-    let mut scale = vec![0.0_f64; p];
+/// The column equilibration alone: `D X'WX D` written into `cross` and `D`'s
+/// diagonal into `scale`.
+fn scale_columns_into(cross: &mut [f64], scale: &mut [f64], p: usize) -> Option<()> {
     for (j, s) in scale.iter_mut().enumerate() {
         let diagonal = cross[j * p + j];
         if !diagonal.is_finite() || diagonal <= 0.0 {
@@ -481,16 +484,16 @@ fn scale_columns(mut cross: Vec<f64>, p: usize) -> Option<(Vec<f64>, Vec<f64>)> 
             cross[j * p + k] *= sj * sk;
         }
     }
-    Some((cross, scale))
+    Some(())
 }
 
-/// `R⁻¹` with `R⁻ᵀR⁻¹ = X'WX`, from an equilibrated lower Cholesky factor.
-fn cross_inverse(lower: &[f64], scale: &[f64], p: usize) -> DMatrix<f64> {
-    let inverse = lower_inverse(lower, p);
+/// `R⁻¹` with `R⁻ᵀR⁻¹ = X'WX`, from the inverse of an equilibrated lower
+/// Cholesky factor.
+fn cross_inverse(inverse: &DMatrix<f64>, scale: &[f64], p: usize) -> DMatrix<f64> {
     let mut r_inv = DMatrix::<f64>::zeros(p, p);
     for (i, si) in scale.iter().enumerate() {
         for j in i..p {
-            r_inv[(i, j)] = si * inverse[j * p + i];
+            r_inv[(i, j)] = si * inverse[(j, i)];
         }
     }
     r_inv
@@ -610,71 +613,6 @@ fn score_is_small(
         .all(|(sum, scale)| sum.abs() <= 1e-9 * scale.max(f64::MIN_POSITIVE))
 }
 
-/// Cholesky factorisation of a symmetric positive-definite `p × p` matrix held
-/// in row-major order as its lower triangle.
-///
-/// The caller equilibrates the columns, so the diagonal is `1` and a pivot below
-/// `1e-14` means the weighted design is rank deficient to working precision.
-fn cholesky(cross: &[f64], p: usize) -> Option<Vec<f64>> {
-    let mut lower = vec![0.0_f64; p * p];
-    for j in 0..p {
-        let mut pivot = cross[j * p + j];
-        for k in 0..j {
-            pivot -= lower[j * p + k] * lower[j * p + k];
-        }
-        if !pivot.is_finite() || pivot <= 1e-14 {
-            return None;
-        }
-        let diagonal = pivot.sqrt();
-        lower[j * p + j] = diagonal;
-        for i in (j + 1)..p {
-            let mut value = cross[i * p + j];
-            for k in 0..j {
-                value -= lower[i * p + k] * lower[j * p + k];
-            }
-            lower[i * p + j] = value / diagonal;
-        }
-    }
-    Some(lower)
-}
-
-/// Solve `L L' x = rhs` for a lower-triangular `L`.
-fn cholesky_solve(lower: &[f64], rhs: &[f64], p: usize) -> Vec<f64> {
-    let mut forward = vec![0.0_f64; p];
-    for i in 0..p {
-        let mut value = rhs[i];
-        for k in 0..i {
-            value -= lower[i * p + k] * forward[k];
-        }
-        forward[i] = value / lower[i * p + i];
-    }
-    let mut solution = vec![0.0_f64; p];
-    for i in (0..p).rev() {
-        let mut value = forward[i];
-        for k in (i + 1)..p {
-            value -= lower[k * p + i] * solution[k];
-        }
-        solution[i] = value / lower[i * p + i];
-    }
-    solution
-}
-
-/// Inverse of a lower-triangular matrix by forward substitution on each column.
-fn lower_inverse(lower: &[f64], p: usize) -> Vec<f64> {
-    let mut inverse = vec![0.0_f64; p * p];
-    for column in 0..p {
-        inverse[column * p + column] = 1.0 / lower[column * p + column];
-        for i in (column + 1)..p {
-            let mut value = 0.0;
-            for k in column..i {
-                value += lower[i * p + k] * inverse[k * p + column];
-            }
-            inverse[i * p + column] = -value / lower[i * p + i];
-        }
-    }
-    inverse
-}
-
 fn deviance(family: Family, y: &[f64], mu: &[f64]) -> f64 {
     let mut total = 0.0;
     for (observed, fitted) in y.iter().zip(mu) {
@@ -768,6 +706,7 @@ fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> 
 mod tests {
     use super::{Family, glm};
     use crate::data::{Column, DataFrame};
+    use numforge::linalg::DMatrix;
 
     fn frame() -> DataFrame {
         DataFrame::from_columns(vec![
@@ -891,11 +830,7 @@ mod tests {
     }
 
     /// `inv(X'WX)` of a two-column logistic design at `beta`, by hand.
-    fn binomial_covariance(
-        design: &nalgebra::DMatrix<f64>,
-        response: &[f64],
-        beta: &[f64],
-    ) -> [[f64; 2]; 2] {
+    fn binomial_covariance(design: &DMatrix<f64>, response: &[f64], beta: &[f64]) -> [[f64; 2]; 2] {
         let mut cross = [[0.0_f64; 2]; 2];
         for (i, observed) in response.iter().enumerate() {
             let eta = design[(i, 0)] * beta[0] + design[(i, 1)] * beta[1];
@@ -911,7 +846,7 @@ mod tests {
     }
 
     /// Require `covariance` to equal `want` at the same coefficients.
-    fn assert_covariance(covariance: &nalgebra::DMatrix<f64>, want: [[f64; 2]; 2], label: &str) {
+    fn assert_covariance(covariance: &DMatrix<f64>, want: [[f64; 2]; 2], label: &str) {
         for (j, row) in want.iter().enumerate() {
             for (k, expected) in row.iter().enumerate() {
                 let got = covariance[(j, k)];
@@ -959,7 +894,7 @@ mod tests {
             }
         }
         assert!(
-            super::irls_normal(&rows, &response, Family::Binomial, &start, n, p).is_some(),
+            super::irls_normal(&rows, &response, Family::Binomial, &start, p).is_some(),
             "the fixture must be solvable on the normal equations"
         );
         assert!(
