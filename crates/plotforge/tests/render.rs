@@ -1,7 +1,8 @@
-//! Integration tests: golden SVG files, PDF structure, determinism, escaping
-//! and property tests over arbitrary data.
+//! Integration tests: golden SVG and PDF files, determinism, escaping and
+//! property tests over arbitrary data.
 //!
-//! Regenerate the goldens after an intentional visual change:
+//! Both backends are compared byte-for-byte, so a change to either writer is a
+//! visible diff. Regenerate the goldens after an intentional visual change:
 //!
 //! ```text
 //! UPDATE_GOLDEN=1 cargo test -p plotforge --test render
@@ -19,26 +20,53 @@ fn golden_path(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn check_golden(name: &str, svg: &str, pdf: &[u8]) {
-    assert!(svg.starts_with("<?xml"), "{name}: svg header");
-    assert!(svg.contains("<svg"), "{name}: svg root");
-    assert!(svg.trim_end().ends_with("</svg>"), "{name}: svg closed");
-    assert!(!svg.contains("NaN"), "{name}: NaN leaked into the SVG");
-    assert!(!svg.contains("inf"), "{name}: infinity leaked into the SVG");
+fn assert_bytes_eq(name: &str, actual: &[u8], expected: &[u8]) {
+    if actual == expected {
+        return;
+    }
+    let at = actual
+        .iter()
+        .zip(expected)
+        .position(|(a, b)| a != b)
+        .unwrap_or_else(|| actual.len().min(expected.len()));
+    panic!(
+        "golden {name} changed at byte {at}: {:?} != {:?} (lengths {} vs {})",
+        actual.get(at).copied(),
+        expected.get(at).copied(),
+        actual.len(),
+        expected.len()
+    );
+}
+
+fn check_golden(stem: &str, svg: &str, pdf: &[u8]) {
+    let svg_name = format!("{stem}.svg");
+    let pdf_name = format!("{stem}.pdf");
+    assert!(svg.starts_with("<?xml"), "{stem}: svg header");
+    assert!(svg.contains("<svg"), "{stem}: svg root");
+    assert!(svg.trim_end().ends_with("</svg>"), "{stem}: svg closed");
+    assert!(!svg.contains("NaN"), "{stem}: NaN leaked into the SVG");
+    assert!(!svg.contains("inf"), "{stem}: infinity leaked into the SVG");
     assert!(
         plotforge::pdf::validate(pdf),
-        "{name}: invalid PDF structure"
+        "{stem}: invalid PDF structure"
     );
-    assert!(pdf.starts_with(b"%PDF-1.4"), "{name}: pdf header");
+    assert!(pdf.starts_with(b"%PDF-1.4"), "{stem}: pdf header");
 
-    let path = golden_path(name);
+    let svg_path = golden_path(&svg_name);
+    let pdf_path = golden_path(&pdf_name);
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::create_dir_all(path.parent().expect("golden dir")).expect("create golden dir");
-        std::fs::write(&path, svg).expect("write golden");
+        std::fs::create_dir_all(svg_path.parent().expect("golden dir")).expect("create golden dir");
+        std::fs::write(&svg_path, svg).expect("write svg golden");
+        std::fs::write(&pdf_path, pdf).expect("write pdf golden");
     } else {
-        let expected = std::fs::read_to_string(&path)
-            .unwrap_or_else(|_| panic!("missing golden {}; run UPDATE_GOLDEN=1", path.display()));
-        assert_eq!(svg, expected, "golden {name} changed");
+        let expected = std::fs::read_to_string(&svg_path).unwrap_or_else(|_| {
+            panic!("missing golden {}; run UPDATE_GOLDEN=1", svg_path.display())
+        });
+        assert_eq!(svg, expected, "golden {svg_name} changed");
+        let expected = std::fs::read(&pdf_path).unwrap_or_else(|_| {
+            panic!("missing golden {}; run UPDATE_GOLDEN=1", pdf_path.display())
+        });
+        assert_bytes_eq(&pdf_name, pdf, &expected);
     }
 }
 
@@ -195,37 +223,37 @@ fn geo_map() -> Figure {
 #[test]
 fn golden_line_scatter() {
     let fig = line_scatter();
-    check_golden("line_scatter.svg", &fig.svg(), &fig.pdf());
+    check_golden("line_scatter", &fig.svg(), &fig.pdf());
 }
 
 #[test]
 fn golden_grouped_bar() {
     let fig = grouped_bar();
-    check_golden("grouped_bar.svg", &fig.svg(), &fig.pdf());
+    check_golden("grouped_bar", &fig.svg(), &fig.pdf());
 }
 
 #[test]
 fn golden_boxplot() {
     let fig = boxplot();
-    check_golden("boxplot.svg", &fig.svg(), &fig.pdf());
+    check_golden("boxplot", &fig.svg(), &fig.pdf());
 }
 
 #[test]
 fn golden_heatmap() {
     let fig = heatmap();
-    check_golden("heatmap.svg", &fig.svg(), &fig.pdf());
+    check_golden("heatmap", &fig.svg(), &fig.pdf());
 }
 
 #[test]
 fn golden_loglog() {
     let fig = loglog();
-    check_golden("loglog.svg", &fig.svg(), &fig.pdf());
+    check_golden("loglog", &fig.svg(), &fig.pdf());
 }
 
 #[test]
 fn golden_geo() {
     let fig = geo_map();
-    check_golden("geo.svg", &fig.svg(), &fig.pdf());
+    check_golden("geo", &fig.svg(), &fig.pdf());
 }
 
 #[test]

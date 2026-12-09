@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-07.
+Updated 2026-12-09.
 
 ## Landed
 
@@ -17,12 +17,17 @@ attributes into the document buffer. Byte-identical output (six goldens, differe
 patterns, a dense coordinate range, exact ties and the large-magnitude branch);
 100k-line SVG 15.81 → 2.33 ms, 50k scatter 108 → 14.0 ms.
 
+2026-12-09: the PDF writer is pinned the same way. Six committed `.pdf`
+goldens sit beside the SVGs and are compared byte-for-byte, so a change to
+path emission, text matrices or the xref table is a reviewable diff.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Six SVG goldens compared
-byte-for-byte (line/scatter with mathtext, grouped bar, boxplot, heatmap,
-log–log, geo). PDF structural assertions (header, xref offsets, page count,
-balanced q/Q). Determinism test: two renders are byte-identical.
+Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
+compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
+heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+count, balanced q/Q) still run on every render. Determinism test: two renders
+are byte-identical.
 `cargo clippy --all-targets --no-deps -- -D warnings` clean.
 
 Gallery: 10 figures, both formats, 2.7 ms total (2.5–3.1 ms across six runs),

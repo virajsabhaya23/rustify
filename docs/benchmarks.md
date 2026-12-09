@@ -107,7 +107,8 @@ blamed `PathOp` allocation; that was wrong — building the 100k `PathOp`s is
 (ties-to-even, and `-0.000` for a small negative, both matching `{:.3}`;
 differential proptests cover random bit patterns, a dense ±1e6 coordinate range,
 4,001 exact `k/16` ties (|k/16| ≤ 250.0625) and the `|x| >= 2^52` branch, and the six SVG goldens
-stayed byte-identical). The writer
+stayed byte-identical; the PDF goldens added on 2026-12-09 pin the same
+formatter on that backend). The writer
 appends path data and attributes straight into the document buffer and reserves
 once per path. Criterion, same process: **15.81 ms → 2.33 ms**. The
 cross-language row, five interleaved rounds each: **2.64 ms vs 14.8 ms, 5.6×**.
