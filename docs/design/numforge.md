@@ -56,7 +56,7 @@ diagnostic (`error_estimate`, `residual`, …) so callers never guess.
 | `optimize` | `nelder_mead`, `bfgs`, `least_squares_lm`, `brentq`, `bisect`, `newton` | standard; BFGS with Wolfe-ish backtracking, numerical gradient when none supplied |
 | `interp` | `Interp1d` (linear/nearest/previous), `CubicSpline`, `Pchip` | tridiagonal solves; PCHIP Fritsch–Carlson monotone slopes |
 | `linalg` | `solve`, `lstsq`, `cholesky`, `qr`, `cond`, `inv` | LU/QR from `nalgebra`, condition number from SVD |
-| `dist` | `Normal`, `StudentT`, `ChiSquared`, `Gamma`, `Beta`, `Poisson`, `Binomial`, `Uniform` | closed forms + the special functions above; `ppf` by safeguarded Newton with a bisection fallback |
+| `dist` | `Normal`, `StudentT`, `ChiSquared`, `FisherF`, `Gamma`, `Beta`, `Poisson`, `Binomial`, `Uniform` | closed forms + the special functions above; direct `sf` upper tails for p-values; `ppf` by safeguarded bisection with bracket expansion |
 
 No `unsafe`. No panics on domain errors (`gamma(-1.0)` returns `Err`, not NaN
 propagation into user code; `f64::NAN` inputs return `Err(Error::NonFinite)`).

@@ -1,7 +1,12 @@
 //! Probability distributions built on this crate's special functions.
 //!
-//! Every distribution exposes `pdf`/`cdf`/`ppf` (continuous) or `pmf`/`cdf`
-//! (discrete), plus seeded sampling through any [`rand::Rng`].
+//! Every distribution exposes `pdf`/`cdf`/`sf`/`ppf` (continuous) or
+//! `pmf`/`cdf` (discrete), plus seeded sampling through any [`rand::Rng`].
+//!
+//! `sf` is the survival function `P(X > x)`. It is a trait method with a
+//! `1 - cdf` default, and the continuous distributions override it with a
+//! direct upper tail. A p-value is a survival probability, and `1 - cdf`
+//! cancels most of its significant digits once the tail is small.
 //!
 //! ```
 //! use numforge::dist::{Continuous, Normal};
@@ -32,6 +37,15 @@ pub trait Continuous {
     fn pdf(&self, x: f64) -> f64;
     /// Cumulative distribution function.
     fn cdf(&self, x: f64) -> f64;
+    /// Survival function `P(X > x)`.
+    ///
+    /// The default is `1 - cdf(x)`. Distributions override it when the upper
+    /// tail has a direct continued-fraction or series form, so a small
+    /// p-value keeps its relative accuracy instead of being the difference of
+    /// two nearly equal numbers.
+    fn sf(&self, x: f64) -> f64 {
+        1.0 - self.cdf(x)
+    }
     /// Quantile function; `p = 0` / `p = 1` map to the ends of the support.
     ///
     /// # Errors
@@ -167,6 +181,11 @@ impl Continuous for Normal {
         0.5 * erfc(-z).unwrap_or(if z > 0.0 { 0.0 } else { 2.0 })
     }
 
+    fn sf(&self, x: f64) -> f64 {
+        let z = (x - self.mu) / (self.sigma * SQRT_2);
+        0.5 * erfc(z).unwrap_or(if z > 0.0 { 0.0 } else { 2.0 })
+    }
+
     fn ppf(&self, p: f64) -> Result<f64> {
         if p.is_nan() || !(0.0..=1.0).contains(&p) {
             return Err(Error::Domain {
@@ -296,6 +315,12 @@ impl Continuous for StudentT {
         if x <= 0.0 { tail } else { 1.0 - tail }
     }
 
+    fn sf(&self, x: f64) -> f64 {
+        let v = self.df;
+        let tail = 0.5 * betainc(0.5 * v, 0.5, v / (v + x * x)).unwrap_or(0.0);
+        if x >= 0.0 { tail } else { 1.0 - tail }
+    }
+
     fn ppf(&self, p: f64) -> Result<f64> {
         if p.is_nan() || !(0.0..=1.0).contains(&p) {
             return Err(Error::Domain {
@@ -400,6 +425,13 @@ impl Continuous for ChiSquared {
         gammainc_p(0.5 * self.k, 0.5 * x).unwrap_or(0.0)
     }
 
+    fn sf(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 1.0;
+        }
+        gammainc_q(0.5 * self.k, 0.5 * x).unwrap_or(0.0)
+    }
+
     fn ppf(&self, p: f64) -> Result<f64> {
         if p == 0.0 {
             return Ok(0.0);
@@ -424,6 +456,134 @@ impl Continuous for ChiSquared {
             rate: 0.5,
         };
         g.sample(rng)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// F
+// ---------------------------------------------------------------------------
+
+/// Snedecor's F distribution with `d1` (numerator) and `d2` (denominator)
+/// degrees of freedom.
+///
+/// The distribution of `(U / d1) / (V / d2)` for independent chi-squared `U`
+/// and `V`. Its upper tail is the p-value of an F statistic, which is why
+/// [`sf`](Continuous::sf) evaluates the incomplete beta function directly
+/// instead of subtracting from 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FisherF {
+    /// Numerator degrees of freedom (> 0).
+    pub d1: f64,
+    /// Denominator degrees of freedom (> 0).
+    pub d2: f64,
+}
+
+impl FisherF {
+    /// Build an F distribution.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Domain`] unless both degrees of freedom are positive;
+    /// [`Error::NonFinite`] for NaN/inf.
+    pub fn new(d1: f64, d2: f64) -> Result<Self> {
+        if !d1.is_finite() || !d2.is_finite() {
+            return Err(Error::NonFinite {
+                what: "FisherF::new",
+            });
+        }
+        if d1 <= 0.0 || d2 <= 0.0 {
+            return Err(Error::Domain {
+                what: "FisherF degrees of freedom",
+                value: if d1 <= 0.0 { d1 } else { d2 },
+            });
+        }
+        Ok(Self { d1, d2 })
+    }
+}
+
+impl Continuous for FisherF {
+    fn pdf(&self, x: f64) -> f64 {
+        if x < 0.0 || !x.is_finite() {
+            return 0.0;
+        }
+        let (a, b) = (0.5 * self.d1, 0.5 * self.d2);
+        if x == 0.0 {
+            return if self.d1 < 2.0 {
+                f64::INFINITY
+            } else if self.d1 == 2.0 {
+                1.0
+            } else {
+                0.0
+            };
+        }
+        let lb = ln_beta(a, b).unwrap_or(f64::INFINITY);
+        let log = a * (self.d1 / self.d2).ln() + (a - 1.0) * x.ln()
+            - lb
+            - (a + b) * (1.0 + self.d1 * x / self.d2).ln();
+        log.exp()
+    }
+
+    fn cdf(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 0.0;
+        }
+        if !x.is_finite() {
+            return 1.0;
+        }
+        let a = 0.5 * self.d1;
+        let b = 0.5 * self.d2;
+        let scaled = self.d1 * x / (self.d1 * x + self.d2);
+        betainc(a, b, scaled).unwrap_or(0.0)
+    }
+
+    fn sf(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 1.0;
+        }
+        let a = 0.5 * self.d1;
+        let b = 0.5 * self.d2;
+        // 1 - I_y(a, b) = I_{1-y}(b, a), with y = d1 x / (d1 x + d2).
+        betainc(b, a, self.d2 / (self.d2 + self.d1 * x)).unwrap_or(0.0)
+    }
+
+    fn ppf(&self, p: f64) -> Result<f64> {
+        if p.is_nan() || !(0.0..=1.0).contains(&p) {
+            return Err(Error::Domain {
+                what: "FisherF::ppf",
+                value: p,
+            });
+        }
+        if p == 0.0 {
+            return Ok(0.0);
+        }
+        if p == 1.0 {
+            return Ok(f64::INFINITY);
+        }
+        ppf_bisect(&|x| self.cdf(x), p, 0.0, 10.0)
+    }
+
+    fn mean(&self) -> f64 {
+        if self.d2 > 2.0 {
+            self.d2 / (self.d2 - 2.0)
+        } else {
+            f64::INFINITY
+        }
+    }
+
+    fn variance(&self) -> f64 {
+        if self.d2 > 4.0 {
+            let numerator = 2.0 * self.d2 * self.d2 * (self.d1 + self.d2 - 2.0);
+            let denominator = self.d1 * (self.d2 - 2.0).powi(2) * (self.d2 - 4.0);
+            numerator / denominator
+        } else {
+            f64::INFINITY
+        }
+    }
+
+    fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> f64 {
+        let numerator = ChiSquared { k: self.d1 }.sample(rng) / self.d1;
+        let denominator = ChiSquared { k: self.d2 }.sample(rng) / self.d2;
+        numerator / denominator
     }
 }
 
@@ -483,6 +643,13 @@ impl Continuous for Gamma {
             return 0.0;
         }
         gammainc_p(self.shape, self.rate * x).unwrap_or(0.0)
+    }
+
+    fn sf(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 1.0;
+        }
+        gammainc_q(self.shape, self.rate * x).unwrap_or(0.0)
     }
 
     fn ppf(&self, p: f64) -> Result<f64> {
@@ -582,6 +749,16 @@ impl Continuous for Beta {
             return 1.0;
         }
         betainc(self.a, self.b, x).unwrap_or(0.0)
+    }
+
+    fn sf(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 1.0;
+        }
+        if x >= 1.0 {
+            return 0.0;
+        }
+        betainc(self.b, self.a, 1.0 - x).unwrap_or(0.0)
     }
 
     fn ppf(&self, p: f64) -> Result<f64> {
@@ -865,6 +1042,10 @@ mod tests {
         (a - b).abs() <= tol * b.abs().max(1.0)
     }
 
+    fn close_rel(a: f64, b: f64, tol: f64) -> bool {
+        (a - b).abs() <= tol * b.abs()
+    }
+
     #[test]
     fn normal_reference_values() {
         let n = Normal::standard();
@@ -908,6 +1089,80 @@ mod tests {
         assert!(close(c.ppf(0.95).unwrap(), 7.814_727_903_251_179, 1e-6));
         assert!(close(c.cdf(0.0), 0.0, 1e-15));
         assert!(close(c.mean(), 3.0, 1e-15));
+    }
+
+    #[test]
+    fn f_reference_values() {
+        let f = FisherF::new(3.0, 10.0).unwrap();
+        assert!(close(f.cdf(3.708), 0.949_991_218_395_457_7, 1e-12));
+        assert!(close(f.sf(3.708), 0.050_008_781_604_542_42, 1e-12));
+        assert!(close(FisherF::new(1.0, 1.0).unwrap().sf(1.0), 0.5, 1e-14));
+        assert!(close(FisherF::new(2.0, 10.0).unwrap().pdf(0.0), 1.0, 1e-15));
+        assert!(close(
+            FisherF::new(10.0, 5.0).unwrap().ppf(0.95).unwrap(),
+            4.735_063_069_693_42,
+            1e-7
+        ));
+        assert!(close(FisherF::new(3.0, 10.0).unwrap().mean(), 1.25, 1e-15));
+        assert_eq!(FisherF::new(3.0, 2.0).unwrap().mean(), f64::INFINITY);
+        assert_eq!(FisherF::new(3.0, 4.0).unwrap().variance(), f64::INFINITY);
+    }
+
+    #[test]
+    fn survival_functions_are_complements_in_the_body() {
+        let cases = [
+            (
+                Normal::new(1.0, 2.0).unwrap().cdf(0.5),
+                Normal::new(1.0, 2.0).unwrap().sf(0.5),
+            ),
+            (
+                StudentT::new(10.0).unwrap().cdf(2.0),
+                StudentT::new(10.0).unwrap().sf(2.0),
+            ),
+            (
+                ChiSquared::new(3.0).unwrap().cdf(4.0),
+                ChiSquared::new(3.0).unwrap().sf(4.0),
+            ),
+            (
+                Gamma::new(2.0, 1.5).unwrap().cdf(1.0),
+                Gamma::new(2.0, 1.5).unwrap().sf(1.0),
+            ),
+            (
+                Beta::new(2.0, 3.0).unwrap().cdf(0.4),
+                Beta::new(2.0, 3.0).unwrap().sf(0.4),
+            ),
+            (
+                FisherF::new(3.0, 10.0).unwrap().cdf(2.0),
+                FisherF::new(3.0, 10.0).unwrap().sf(2.0),
+            ),
+        ];
+        for (cdf, sf) in cases {
+            assert!((cdf + sf - 1.0).abs() < 1e-14, "cdf {cdf} + sf {sf}");
+        }
+    }
+
+    #[test]
+    fn survival_functions_keep_small_tails_positive() {
+        // `1 - cdf` would round each of these to zero or flood them with
+        // cancellation error; the direct tails stay relative-accurate.
+        assert!(close_rel(
+            Normal::standard().sf(10.0),
+            7.619_853_024_160_474e-24,
+            1e-12
+        ));
+        assert!(close_rel(
+            ChiSquared::new(2.0).unwrap().sf(100.0),
+            1.928_749_847_963_918_3e-22,
+            1e-12
+        ));
+        assert!(close_rel(
+            FisherF::new(3.0, 10.0).unwrap().sf(100.0),
+            9.327_525_286_716_792e-8,
+            1e-12
+        ));
+        assert!(StudentT::new(10.0).unwrap().sf(10.0) > 0.0);
+        assert!(Gamma::new(2.0, 1.0).unwrap().sf(100.0) > 0.0);
+        assert!(Beta::new(2.0, 3.0).unwrap().sf(0.999_999) > 0.0);
     }
 
     #[test]
@@ -1010,6 +1265,8 @@ mod tests {
         assert!(Poisson::new(0.0).is_err());
         assert!(Binomial::new(0, 0.5).is_err());
         assert!(Binomial::new(5, 1.5).is_err());
+        assert!(FisherF::new(0.0, 1.0).is_err());
+        assert!(FisherF::new(1.0, f64::INFINITY).is_err());
         assert!(Normal::standard().ppf(1.5).is_err());
     }
 }

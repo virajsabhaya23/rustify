@@ -12,18 +12,20 @@ integration, cubic-Hermite dense output), `optimize` (Nelder–Mead, BFGS,
 BFGS-with-gradient, Levenberg–Marquardt) + `roots` (Brent, bisection, Newton),
 `interp` (linear/nearest/previous, cubic spline natural/clamped/not-a-knot,
 PCHIP), `linalg` (solve, lstsq, cholesky, QR, cond, inv), `dist` (Normal,
-StudentT, ChiSquared, Gamma, Beta, Poisson, Binomial, Uniform with pdf/cdf/ppf
-and seeded sampling).
+StudentT, ChiSquared, FisherF, Gamma, Beta, Poisson, Binomial, Uniform with
+pdf/cdf/sf/ppf and seeded sampling). `sf` evaluates the upper tail directly, so
+p-values stay relatively accurate where `1 - cdf` would cancel.
 
 ## Verification
 
-Unit, fixture (109 mpmath rows at 40 digits), proptest and doc tests, 0
+Unit, fixture (127 mpmath rows at 40 digits), proptest and doc tests, 0
 failures. Pedantic clippy clean, fmt clean.
 
 Measured worst scaled error vs mpmath: erf/erfc 1.1e-16, ln_gamma 1.8e-15,
 gamma 3.4e-15, digamma 5.6e-16, betainc 9.4e-16, gammainc 2.2e-16, zeta 9.1e-16,
 Lambert W 1.3e-16, Bessel J 2.3e-14…7.1e-14, Bessel Y ≤1.8e-13, all distribution
-CDFs ≤1e-15.
+CDFs ≤1e-15; survival functions ≤2e-13 relative, measured at the far normal
+tail (5.7e-300).
 
 ## Measured performance
 
