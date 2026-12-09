@@ -12,7 +12,7 @@
 
 use mathtext::{FontFace, LayoutOptions};
 
-use crate::canvas::{Anchor, Primitive, Rect, Scene, StrokeStyle};
+use crate::canvas::{Anchor, PathOp, Primitive, Rect, Scene, StrokeStyle};
 use crate::color::Color;
 use crate::fmt;
 use crate::geo::GeoProjection;
@@ -476,6 +476,8 @@ pub(crate) struct Prepared {
     pub y_positions: Vec<f64>,
     pub x_labels: Vec<String>,
     pub y_labels: Vec<String>,
+    pub x_minor: Vec<f64>,
+    pub y_minor: Vec<f64>,
     pub legend: Option<LegendBox>,
 }
 
@@ -736,13 +738,26 @@ impl Axes {
         keep(&mut x_positions, &mut x_labels, &x, panel.x, panel.right());
         keep(&mut y_positions, &mut y_labels, &y, panel.y, panel.bottom());
 
+        // Minor ticks are log-only and carry no labels, so they only need the
+        // panel clip (projection bounds can still put one outside the view).
+        let clip = |values: &mut Vec<f64>, scale: &Scale, lo: f64, hi: f64| {
+            values.retain(|value| {
+                scale
+                    .forward(*value)
+                    .is_some_and(|p| p >= lo - 1.0 && p <= hi + 1.0)
+            });
+        };
+        let mut x_minor = x_minor;
+        let mut y_minor = y_minor;
+        clip(&mut x_minor, &x, panel.x, panel.right());
+        clip(&mut y_minor, &y, panel.y, panel.bottom());
+
         let legend = if self.show_legend {
             self.place_legend(&panel, &x, &y, theme)
         } else {
             None
         };
 
-        let _ = (x_minor, y_minor);
         Some(Prepared {
             panel,
             x,
@@ -751,6 +766,8 @@ impl Axes {
             y_positions,
             x_labels,
             y_labels,
+            x_minor,
+            y_minor,
             legend,
         })
     }
@@ -1007,7 +1024,9 @@ impl Axes {
     fn draw_ticks(&self, prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
         let panel = prepared.panel;
         let tick_stroke = StrokeStyle::new(theme.spine_width.max(0.4), theme.axis_line);
-        let mut g = Vec::new();
+        // Minor log ticks first, so a major tick always paints over one if the
+        // two ever coincide at a rounded position.
+        let mut g = Self::minor_tick_paths(prepared, theme);
         for (value, label) in prepared.x_positions.iter().zip(prepared.x_labels.iter()) {
             let Some(px) = prepared.x.forward(*value) else {
                 continue;
@@ -1093,6 +1112,49 @@ impl Axes {
             ));
         }
         scene.extend(g);
+    }
+
+    /// One batched path per log axis, with one subpath per minor tick: 32 ticks
+    /// cost two elements, not 32.
+    fn minor_tick_paths(prepared: &Prepared, theme: &Theme) -> Vec<Primitive> {
+        let panel = prepared.panel;
+        let len = theme.minor_tick_len;
+        let stroke = StrokeStyle::new(theme.spine_width.max(0.4), theme.axis_line);
+        let mut paths = Vec::new();
+
+        let mut x_ops = Vec::new();
+        for value in &prepared.x_minor {
+            let Some(px) = prepared.x.forward(*value) else {
+                continue;
+            };
+            x_ops.push(PathOp::MoveTo(px, panel.bottom()));
+            x_ops.push(PathOp::LineTo(px, panel.bottom() + len));
+        }
+        if !x_ops.is_empty() {
+            paths.push(Primitive::Path {
+                ops: x_ops,
+                stroke: Some(stroke.clone()),
+                fill: None,
+            });
+        }
+
+        let mut y_ops = Vec::new();
+        for value in &prepared.y_minor {
+            let Some(py) = prepared.y.forward(*value) else {
+                continue;
+            };
+            y_ops.push(PathOp::MoveTo(panel.x - len, py));
+            y_ops.push(PathOp::LineTo(panel.x, py));
+        }
+        if !y_ops.is_empty() {
+            paths.push(Primitive::Path {
+                ops: y_ops,
+                stroke: Some(stroke),
+                fill: None,
+            });
+        }
+
+        paths
     }
 
     fn draw_legend(prepared: &Prepared, theme: &Theme, scene: &mut Scene) {

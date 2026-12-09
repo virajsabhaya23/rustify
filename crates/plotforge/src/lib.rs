@@ -59,6 +59,8 @@
 //!   server-rendered interactivity).
 //! * **Legend placement is heuristic.** It avoids the densest data corner; it
 //!   does not solve the exact non-overlap problem.
+//! * **Minor ticks are log-axis only.** A log axis draws `2…9` ticks between
+//!   decades; linear axes have no minor ticks and there are no minor grid lines.
 //! * **Projections are spherical**, not ellipsoidal (see [`geoproj`]).
 //! * **Mathtext is a subset.** No `\begin{align}`, no `\left…\right` sizing, no
 //!   colour commands.
