@@ -85,6 +85,7 @@ pub mod figure;
 pub mod fmt;
 pub mod geo;
 pub mod mark;
+mod marker;
 pub mod pdf;
 pub mod scale;
 pub mod stats;

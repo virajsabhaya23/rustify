@@ -17,6 +17,7 @@ use crate::color::Color;
 use crate::fmt;
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, Marker, StepWhere};
+use crate::marker::{push_marker, push_markers};
 use crate::scale::{self, Scale, ScaleKind, Ticks};
 use crate::stats;
 use crate::theme::Theme;
@@ -1162,77 +1163,6 @@ fn resolve_color(layer: &Layer, theme: &Theme) -> Color {
     }
 }
 
-fn push_marker(
-    out: &mut Vec<Primitive>,
-    marker: Marker,
-    center: (f64, f64),
-    radius: f64,
-    color: Color,
-) {
-    let (cx, cy) = center;
-    let r = radius.max(0.4);
-    match marker {
-        Marker::Circle => out.push(Primitive::circle(center, r, color, None)),
-        Marker::Square => out.push(Primitive::Rect {
-            rect: Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
-            fill: Some(color),
-            stroke: None,
-        }),
-        Marker::Diamond => out.push(Primitive::polygon(
-            &[
-                (cx, cy - r * 1.3),
-                (cx + r * 1.1, cy),
-                (cx, cy + r * 1.3),
-                (cx - r * 1.1, cy),
-            ],
-            color,
-            None,
-        )),
-        Marker::Triangle => out.push(Primitive::polygon(
-            &[
-                (cx, cy - r * 1.25),
-                (cx + r * 1.2, cy + r * 0.9),
-                (cx - r * 1.2, cy + r * 0.9),
-            ],
-            color,
-            None,
-        )),
-        Marker::Cross => {
-            let stroke = StrokeStyle::new(1.1, color);
-            out.push(Primitive::segment(
-                (cx - r, cy - r),
-                (cx + r, cy + r),
-                stroke.clone(),
-            ));
-            out.push(Primitive::segment(
-                (cx - r, cy + r),
-                (cx + r, cy - r),
-                stroke,
-            ));
-        }
-        Marker::Plus => {
-            let stroke = StrokeStyle::new(1.1, color);
-            out.push(Primitive::segment(
-                (cx - r, cy),
-                (cx + r, cy),
-                stroke.clone(),
-            ));
-            out.push(Primitive::segment((cx, cy - r), (cx, cy + r), stroke));
-        }
-        Marker::Star => {
-            let mut points = Vec::with_capacity(10);
-            for k in 0..10 {
-                let angle =
-                    -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / 5.0;
-                let radius = if k % 2 == 0 { r * 1.3 } else { r * 0.55 };
-                points.push((cx + radius * angle.cos(), cy + radius * angle.sin()));
-            }
-            out.push(Primitive::polygon(&points, color, None));
-        }
-        Marker::None => {}
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 struct BarContext {
     count: usize,
@@ -1264,11 +1194,12 @@ fn draw_layer(
             }
         }
         LayerKind::Scatter { x, y } => {
-            for (sx, sy) in x.iter().zip(y.iter()) {
-                if let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy)) {
-                    push_marker(out, marker, (px, py), marker_size, color);
-                }
-            }
+            let points: Vec<(f64, f64)> = x
+                .iter()
+                .zip(y.iter())
+                .filter_map(|(sx, sy)| Some((prepared.x.forward(*sx)?, prepared.y.forward(*sy)?)))
+                .collect();
+            push_markers(out, marker, &points, marker_size, color);
         }
         LayerKind::Step { x, y, where_ } => {
             let points = step_points(x, y, *where_, &prepared.x, &prepared.y);
@@ -1626,26 +1557,34 @@ fn draw_layer(
             let Some(geo) = geo else {
                 return;
             };
-            let range = layer.value_range();
+            let mut placed: Vec<(usize, (f64, f64))> = Vec::with_capacity(points.len());
             for (index, point) in points.iter().enumerate() {
                 let Some((gx, gy)) = geo.forward(*point) else {
                     continue;
                 };
-                let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) else {
-                    continue;
-                };
-                let fill = match (range, values.get(index), values.is_empty()) {
-                    (Some((low, high)), Some(value), false) => {
-                        let t = if (high - low).abs() < 1e-15 {
-                            0.5
-                        } else {
-                            (value - low) / (high - low)
-                        };
-                        theme.cmap.sample(t)
-                    }
-                    _ => color,
-                };
-                push_marker(out, marker, (px, py), marker_size, fill);
+                if let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) {
+                    placed.push((index, (px, py)));
+                }
+            }
+            if values.is_empty() {
+                let centers: Vec<(f64, f64)> = placed.iter().map(|&(_, center)| center).collect();
+                push_markers(out, marker, &centers, marker_size, color);
+            } else {
+                let range = layer.value_range();
+                for &(index, center) in &placed {
+                    let fill = match (range, values.get(index)) {
+                        (Some((low, high)), Some(value)) => {
+                            let t = if (high - low).abs() < 1e-15 {
+                                0.5
+                            } else {
+                                (value - low) / (high - low)
+                            };
+                            theme.cmap.sample(t)
+                        }
+                        _ => color,
+                    };
+                    push_marker(out, marker, center, marker_size, fill);
+                }
             }
         }
     }

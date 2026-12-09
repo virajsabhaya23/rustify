@@ -369,6 +369,41 @@ fn all_mark_types_render() {
 }
 
 #[test]
+fn opaque_scatter_batches_into_one_path() {
+    let x: Vec<f64> = (0..100).map(f64::from).collect();
+    let y: Vec<f64> = x.iter().map(|v| (v * 0.3).sin()).collect();
+
+    let frame = |scatter: bool, alpha: Option<f64>| {
+        let mut fig = Figure::new(4.0, 3.0);
+        fig.axes(0).set_xlim(0.0, 99.0).set_ylim(-1.0, 1.0);
+        if scatter {
+            let layer = fig.axes(0).scatter(&x, &y);
+            if let Some(alpha) = alpha {
+                layer.alpha(alpha);
+            }
+        }
+        fig
+    };
+    let paths = |figure: &Figure| figure.svg().matches("<path").count();
+
+    let empty = frame(false, None);
+    let opaque = frame(true, None);
+    assert_eq!(
+        paths(&opaque),
+        paths(&empty) + 1,
+        "100 opaque markers should share one path"
+    );
+
+    let faded = frame(true, Some(0.5));
+    assert_eq!(
+        paths(&faded),
+        paths(&empty) + 100,
+        "translucent markers keep one element each for blending"
+    );
+    assert!(opaque.svg().len() < faded.svg().len());
+}
+
+#[test]
 fn explicit_limits_are_respected() {
     let mut fig = Figure::new(3.6, 2.4);
     fig.axes(0).line(&[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0]);

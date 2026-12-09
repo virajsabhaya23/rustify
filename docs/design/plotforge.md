@@ -126,8 +126,11 @@ SVG (5.6×), 6.26 vs 16.4 for PDF (2.6×) and 2.68 vs 55.6 for 10k scatter (20.7
 
 Must-win target for 0.2: close the 100k-line gap. Closed: `fmt::push_num`
 replaces `format!` with exact integer rounding and the SVG writer streams, which
-is 15.81 → 2.33 ms in criterion (5.6× against matplotlib). Batching scatter
-markers remains a file-size item, not a speed one.
+is 15.81 → 2.33 ms in criterion (5.6× against matplotlib). Scatter batching is
+closed on 2026-12-09: opaque markers share one path with a subpath each, which
+takes a 10k-point figure from 10,008 to 9 `<path>` elements and 2,398,269 to
+2,128,296 B (−11.3%). It is a file-size item, not a speed one. Translucent
+layers stay per-marker so overlapping points blend as before.
 
 ## Test plan (as built)
 
