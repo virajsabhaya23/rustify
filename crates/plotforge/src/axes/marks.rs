@@ -1,0 +1,527 @@
+//! Mark geometry: turns a layer's data into device-space primitives.
+
+use crate::canvas::{Anchor, Primitive, Rect, StrokeStyle};
+use crate::color::Color;
+use crate::geo::GeoProjection;
+use crate::mark::{BarKind, Layer, LayerKind, Marker, StepWhere};
+use crate::marker::{push_marker, push_markers};
+use crate::scale::Scale;
+use crate::stats;
+use crate::theme::Theme;
+
+use super::Prepared;
+use super::ticks::text_primitive;
+
+pub(super) fn resolve_color(layer: &Layer, theme: &Theme) -> Color {
+    let base = layer
+        .style
+        .color
+        .unwrap_or_else(|| theme.series_color(layer.index));
+    match layer.style.alpha {
+        Some(alpha) => base.with_alpha(alpha),
+        None => base,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BarContext {
+    pub(super) count: usize,
+    pub(super) ordinal: usize,
+}
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn draw_layer(
+    layer: &Layer,
+    prepared: &Prepared,
+    theme: &Theme,
+    geo: Option<&GeoProjection>,
+    bars: BarContext,
+    out: &mut Vec<Primitive>,
+) {
+    let color = resolve_color(layer, theme);
+    let width = layer.style.width.unwrap_or(theme.line_width);
+    let marker = layer.style.marker.unwrap_or(Marker::Circle);
+    let marker_size = layer.style.marker_size.unwrap_or(theme.marker_size);
+    let mut stroke = StrokeStyle::new(width, color);
+    if let Some(dash) = &layer.style.dash {
+        stroke = stroke.dashed(dash.clone());
+    }
+
+    match &layer.kind {
+        LayerKind::Line { x, y } => {
+            for run in split_runs(x, y, &prepared.x, &prepared.y) {
+                out.push(Primitive::polyline(&run, stroke.clone()));
+            }
+        }
+        LayerKind::Scatter { x, y } => {
+            let points: Vec<(f64, f64)> = x
+                .iter()
+                .zip(y.iter())
+                .filter_map(|(sx, sy)| Some((prepared.x.forward(*sx)?, prepared.y.forward(*sy)?)))
+                .collect();
+            push_markers(out, marker, &points, marker_size, color);
+        }
+        LayerKind::Step { x, y, where_ } => {
+            let points = step_points(x, y, *where_, &prepared.x, &prepared.y);
+            for run in points {
+                out.push(Primitive::polyline(&run, stroke.clone()));
+            }
+        }
+        LayerKind::Ribbon { x, lo, hi } => {
+            let mut top = Vec::new();
+            let mut bottom = Vec::new();
+            for index in 0..x.len().min(lo.len()).min(hi.len()) {
+                if let (Some(px), Some(pl), Some(ph)) = (
+                    prepared.x.forward(x[index]),
+                    prepared.y.forward(lo[index]),
+                    prepared.y.forward(hi[index]),
+                ) {
+                    top.push((px, ph));
+                    bottom.push((px, pl));
+                }
+            }
+            if top.len() >= 2 {
+                bottom.reverse();
+                top.extend(bottom);
+                let fill = layer
+                    .style
+                    .fill_alpha
+                    .map_or(color.with_alpha(0.28), |a| color.with_alpha(a));
+                out.push(Primitive::polygon(&top, fill, None));
+            }
+        }
+        LayerKind::ErrorBar {
+            x,
+            y,
+            yerr_lo,
+            yerr_hi,
+            xerr,
+        } => {
+            let cap = 2.6;
+            for (index, (sx, sy)) in x.iter().zip(y.iter()).enumerate() {
+                let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy))
+                else {
+                    continue;
+                };
+                let lo = yerr_lo.get(index).copied().unwrap_or(0.0).abs();
+                let hi = yerr_hi.get(index).copied().unwrap_or(0.0).abs();
+                if let (Some(plo), Some(phi)) =
+                    (prepared.y.forward(sy - lo), prepared.y.forward(sy + hi))
+                {
+                    out.push(Primitive::segment((px, plo), (px, phi), stroke.clone()));
+                    out.push(Primitive::segment(
+                        (px - cap, plo),
+                        (px + cap, plo),
+                        stroke.clone(),
+                    ));
+                    out.push(Primitive::segment(
+                        (px - cap, phi),
+                        (px + cap, phi),
+                        stroke.clone(),
+                    ));
+                }
+                if let Some(error) = xerr.get(index).filter(|e| e.is_finite()) {
+                    if let (Some(pleft), Some(pright)) = (
+                        prepared.x.forward(sx - error.abs()),
+                        prepared.x.forward(sx + error.abs()),
+                    ) {
+                        out.push(Primitive::segment(
+                            (pleft, py),
+                            (pright, py),
+                            stroke.clone(),
+                        ));
+                    }
+                }
+            }
+            // Draw the sample marker on top of the bars.
+            for (sx, sy) in x.iter().zip(y.iter()) {
+                if let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy)) {
+                    push_marker(out, marker, (px, py), marker_size * 0.8, color);
+                }
+            }
+        }
+        LayerKind::Bar {
+            labels,
+            values,
+            kind,
+        } => {
+            let (slot, ordinal) = match kind {
+                BarKind::Grouped => (0.8 / bars.count as f64, bars.ordinal),
+                BarKind::Stacked => (0.8, 0),
+            };
+            let mut stack = vec![0.0_f64; labels.len()];
+            for (index, value) in values.iter().enumerate() {
+                if !value.is_finite() {
+                    continue;
+                }
+                let x_center = index as f64;
+                let left_value = if *kind == BarKind::Grouped {
+                    x_center - 0.4 + slot * ordinal as f64
+                } else {
+                    x_center - 0.4
+                };
+                let from = if *kind == BarKind::Stacked {
+                    stack[index]
+                } else {
+                    0.0
+                };
+                let to = from + *value;
+                if *kind == BarKind::Stacked {
+                    stack[index] = to;
+                }
+                let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+                    prepared.x.forward(left_value),
+                    prepared.x.forward(left_value + slot),
+                    prepared.y.forward(from),
+                    prepared.y.forward(to),
+                ) else {
+                    continue;
+                };
+                let rect = Rect::new(x0, y0.min(y1), (x1 - x0).max(0.5), (y1 - y0).abs().max(0.5));
+                let fill = match layer.style.fill_alpha {
+                    Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
+                    None => color,
+                };
+                out.push(Primitive::Rect {
+                    rect,
+                    fill: Some(fill),
+                    stroke: None,
+                });
+            }
+        }
+        LayerKind::Hist { values, bins } => {
+            let hist = stats::histogram(values, *bins);
+            let stroke_color = theme.background;
+            for index in 0..hist.counts.len() {
+                let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+                    prepared.x.forward(hist.edges[index]),
+                    prepared.x.forward(hist.edges[index + 1]),
+                    prepared.y.forward(0.0),
+                    prepared.y.forward(hist.counts[index]),
+                ) else {
+                    continue;
+                };
+                out.push(Primitive::Rect {
+                    rect: Rect::new(x0, y0.min(y1), (x1 - x0).max(0.5), (y1 - y0).abs().max(0.5)),
+                    fill: Some(color),
+                    stroke: Some(StrokeStyle::new(0.4, stroke_color)),
+                });
+            }
+        }
+        LayerKind::Box { groups } => {
+            for (index, (_, samples)) in groups.iter().enumerate() {
+                let Some(box_stats) = stats::box_stats(samples) else {
+                    continue;
+                };
+                let center = index as f64;
+                let half = 0.3;
+                let (Some(px0), Some(px1), Some(py_q1), Some(py_q3), Some(py_med)) = (
+                    prepared.x.forward(center - half),
+                    prepared.x.forward(center + half),
+                    prepared.y.forward(box_stats.q1),
+                    prepared.y.forward(box_stats.q3),
+                    prepared.y.forward(box_stats.median),
+                ) else {
+                    continue;
+                };
+                let Some(py_low) = prepared.y.forward(box_stats.whisker_low) else {
+                    continue;
+                };
+                let Some(py_high) = prepared.y.forward(box_stats.whisker_high) else {
+                    continue;
+                };
+                let cx = prepared.x.forward(center).unwrap_or(px0);
+                let fill = color.with_alpha(0.22);
+                out.push(Primitive::polygon(
+                    &[(px0, py_q3), (px1, py_q3), (px1, py_q1), (px0, py_q1)],
+                    fill,
+                    Some(stroke.clone()),
+                ));
+                out.push(Primitive::segment(
+                    (px0, py_med),
+                    (px1, py_med),
+                    StrokeStyle::new(width * 1.4, color),
+                ));
+                out.push(Primitive::segment(
+                    (cx, py_high),
+                    (cx, py_q3),
+                    stroke.clone(),
+                ));
+                out.push(Primitive::segment(
+                    (cx, py_low),
+                    (cx, py_q1),
+                    stroke.clone(),
+                ));
+                let cap = 3.0;
+                out.push(Primitive::segment(
+                    (cx - cap, py_high),
+                    (cx + cap, py_high),
+                    stroke.clone(),
+                ));
+                out.push(Primitive::segment(
+                    (cx - cap, py_low),
+                    (cx + cap, py_low),
+                    stroke.clone(),
+                ));
+                for outlier in &box_stats.outliers {
+                    if let (Some(px), Some(py)) =
+                        (prepared.x.forward(center), prepared.y.forward(*outlier))
+                    {
+                        push_marker(out, Marker::Circle, (px, py), 1.8, color);
+                    }
+                }
+            }
+        }
+        LayerKind::Heatmap {
+            x,
+            y,
+            z,
+            vmin,
+            vmax,
+            cmap,
+        } => {
+            let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
+            let low = vmin.unwrap_or(low);
+            let high = vmax.unwrap_or(high);
+            let map = cmap.unwrap_or(theme.cmap);
+            let x_edges = edges(x);
+            let y_edges = edges(y);
+            for (row, values) in z.iter().enumerate() {
+                if row + 1 >= y_edges.len() {
+                    break;
+                }
+                for (col, value) in values.iter().enumerate() {
+                    if col + 1 >= x_edges.len() || !value.is_finite() {
+                        continue;
+                    }
+                    let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+                        prepared.x.forward(x_edges[col]),
+                        prepared.x.forward(x_edges[col + 1]),
+                        prepared.y.forward(y_edges[row]),
+                        prepared.y.forward(y_edges[row + 1]),
+                    ) else {
+                        continue;
+                    };
+                    let t = if (high - low).abs() < 1e-15 {
+                        0.5
+                    } else {
+                        (value - low) / (high - low)
+                    };
+                    out.push(Primitive::Rect {
+                        rect: Rect::new(
+                            x0.min(x1),
+                            y0.min(y1),
+                            (x1 - x0).abs() + 0.05,
+                            (y1 - y0).abs() + 0.05,
+                        ),
+                        fill: Some(map.sample(t)),
+                        stroke: None,
+                    });
+                }
+            }
+        }
+        LayerKind::Contour {
+            x,
+            y,
+            z,
+            levels,
+            cmap,
+        } => {
+            let map = cmap.unwrap_or(theme.cmap);
+            let mut resolved = levels.clone();
+            if resolved.len() < 2 {
+                if let Some((low, high)) = layer.value_range() {
+                    resolved = (0..6)
+                        .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
+                        .collect();
+                }
+            }
+            if resolved.len() >= 2 {
+                let low = resolved[0];
+                let high = resolved[resolved.len() - 1];
+                for level in resolved {
+                    let t = if (high - low).abs() < 1e-15 {
+                        0.5
+                    } else {
+                        (level - low) / (high - low)
+                    };
+                    let contour_color = map.sample(t);
+                    for line in stats::contour(x, y, z, level) {
+                        let points: Vec<(f64, f64)> = line
+                            .iter()
+                            .filter_map(|(cx, cy)| {
+                                Some((prepared.x.forward(*cx)?, prepared.y.forward(*cy)?))
+                            })
+                            .collect();
+                        if points.len() >= 2 {
+                            out.push(Primitive::polyline(
+                                &points,
+                                StrokeStyle::new(width * 0.9, contour_color),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        LayerKind::HLine { y } => {
+            if let Some(py) = prepared.y.forward(*y) {
+                out.push(Primitive::segment(
+                    (prepared.panel.x, py),
+                    (prepared.panel.right(), py),
+                    stroke,
+                ));
+            }
+        }
+        LayerKind::VLine { x } => {
+            if let Some(px) = prepared.x.forward(*x) {
+                out.push(Primitive::segment(
+                    (px, prepared.panel.y),
+                    (px, prepared.panel.bottom()),
+                    stroke,
+                ));
+            }
+        }
+        LayerKind::Annotate { x, y, text, dx, dy } => {
+            if let (Some(px), Some(py)) = (prepared.x.forward(*x), prepared.y.forward(*y)) {
+                out.push(text_primitive(
+                    px + dx,
+                    py + dy,
+                    text,
+                    theme.tick_size,
+                    theme.face,
+                    theme.axis_text,
+                    Anchor::Start,
+                    0.0,
+                ));
+            }
+        }
+        LayerKind::GeoLine { lines } => {
+            let Some(geo) = geo else {
+                return;
+            };
+            for line in lines {
+                for piece in geo.project_line(line, 1.0) {
+                    let points: Vec<(f64, f64)> = piece
+                        .into_iter()
+                        .filter_map(|(gx, gy)| {
+                            Some((prepared.x.forward(gx)?, prepared.y.forward(gy)?))
+                        })
+                        .collect();
+                    if points.len() >= 2 {
+                        out.push(Primitive::polyline(&points, stroke.clone()));
+                    }
+                }
+            }
+        }
+        LayerKind::GeoScatter { points, values } => {
+            let Some(geo) = geo else {
+                return;
+            };
+            let mut placed: Vec<(usize, (f64, f64))> = Vec::with_capacity(points.len());
+            for (index, point) in points.iter().enumerate() {
+                let Some((gx, gy)) = geo.forward(*point) else {
+                    continue;
+                };
+                if let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) {
+                    placed.push((index, (px, py)));
+                }
+            }
+            if values.is_empty() {
+                let centers: Vec<(f64, f64)> = placed.iter().map(|&(_, center)| center).collect();
+                push_markers(out, marker, &centers, marker_size, color);
+            } else {
+                let range = layer.value_range();
+                for &(index, center) in &placed {
+                    let fill = match (range, values.get(index)) {
+                        (Some((low, high)), Some(value)) => {
+                            let t = if (high - low).abs() < 1e-15 {
+                                0.5
+                            } else {
+                                (value - low) / (high - low)
+                            };
+                            theme.cmap.sample(t)
+                        }
+                        _ => color,
+                    };
+                    push_marker(out, marker, center, marker_size, fill);
+                }
+            }
+        }
+    }
+}
+
+fn edges(values: &[f64]) -> Vec<f64> {
+    if values.len() < 2 {
+        let v = values.first().copied().unwrap_or(0.0);
+        return vec![v - 0.5, v + 0.5];
+    }
+    let mut out = Vec::with_capacity(values.len() + 1);
+    out.push(values[0] - (values[1] - values[0]) * 0.5);
+    for pair in values.windows(2) {
+        out.push(f64::midpoint(pair[0], pair[1]));
+    }
+    out.push(
+        values[values.len() - 1] + (values[values.len() - 1] - values[values.len() - 2]) * 0.5,
+    );
+    out
+}
+
+fn split_runs(x: &[f64], y: &[f64], sx: &Scale, sy: &Scale) -> Vec<Vec<(f64, f64)>> {
+    let mut runs = Vec::new();
+    let mut current: Vec<(f64, f64)> = Vec::new();
+    for (a, b) in x.iter().zip(y.iter()) {
+        match (sx.forward(*a), sy.forward(*b)) {
+            (Some(px), Some(py)) if px.is_finite() && py.is_finite() => current.push((px, py)),
+            _ => {
+                if current.len() >= 2 {
+                    runs.push(std::mem::take(&mut current));
+                } else {
+                    current.clear();
+                }
+            }
+        }
+    }
+    if current.len() >= 2 {
+        runs.push(current);
+    }
+    runs
+}
+
+fn step_points(
+    x: &[f64],
+    y: &[f64],
+    where_: StepWhere,
+    sx: &Scale,
+    sy: &Scale,
+) -> Vec<Vec<(f64, f64)>> {
+    let mut points = Vec::new();
+    for index in 0..x.len().min(y.len()) {
+        let (Some(px), Some(py)) = (sx.forward(x[index]), sy.forward(y[index])) else {
+            continue;
+        };
+        points.push((px, py));
+    }
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(points.len() * 2);
+    out.push(points[0]);
+    for pair in points.windows(2) {
+        let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
+        match where_ {
+            StepWhere::Mid => {
+                let mid = f64::midpoint(ax, bx);
+                out.push((mid, ay));
+                out.push((mid, by));
+            }
+            StepWhere::Pre => {
+                out.push((bx, ay));
+            }
+            StepWhere::Post => {
+                out.push((ax, by));
+            }
+        }
+        out.push((bx, by));
+    }
+    vec![out]
+}

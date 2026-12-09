@@ -161,10 +161,11 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
-* Split `plotforge/src/axes.rs` (1,778 lines, the last monolith) along its
-  responsibilities — scales, ticks, layout, marks — before adding more marks.
-  Tracked here because review has flagged it twice and it keeps absorbing
-  features.
+* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 944
+  lines of layout and the `Axes` façade; marks (527 lines), legend (219) and
+  ticks (207) live in `axes/{marks,legend,ticks}.rs`. A pure move: all six SVG
+  and six PDF goldens are byte-identical and the 158 `plotforge` tests pass
+  unchanged. This unblocks the 0.2 mark work (violin, hexbin, polar).
 
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.

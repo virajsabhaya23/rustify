@@ -58,7 +58,10 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   tested against hand values.
 * **`axes`** — a deliberate two-pass layout: compute data limits, choose ticks,
   *measure* the resulting labels, then size the panel. Single-pass layout is why
-  many Rust charts clip their y-axis labels.
+  many Rust charts clip their y-axis labels. The module is split by
+  responsibility: `axes.rs` is the layout and `Axes` façade, `axes/ticks.rs`
+  formats and draws ticks, `axes/legend.rs` owns placement and drawing, and
+  `axes/marks.rs` turns layers into device-space primitives.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
   reserve per path) instead of building a temporary string per primitive. The PDF
