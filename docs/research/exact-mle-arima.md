@@ -127,7 +127,7 @@ early on the MA(2) surface; a central-difference gradient with
 statsmodels likelihood. `numforge::optimize::bfgs` already uses central
 differences with the same step rule and an Armijo line search, so it is the
 chosen optimiser. It returns `NotConverged` rather than a silent wrong point;
-the fit wrapper checks the final gradient and falls back to Nelder-Mead.
+the fit wrapper then runs Nelder-Mead from the same start.
 
 ### 2.5 Known quirks and bugs in the reference
 
@@ -284,8 +284,9 @@ w_{n+h} = mu + sum(phi_i (w_{n+h-i} - mu)) + sum(theta_j e_{n+h-j})
 
 with `e` beyond the sample set to zero. Integrate `d` times with the last `d`
 levels of the original series (the existing `integrate` logic is correct for
-`d = 0, 1, 2`). This matches statsmodels `get_forecast` to machine precision on
-the fixtures.
+`d = 0, 1, 2`). At the same coefficients this matches statsmodels `get_forecast`
+to machine precision; independently optimised coefficients differ at the
+optimiser tolerance.
 
 `residuals` are the raw one-step innovations on the differenced scale, length
 `n - d`, with no burn padding. statsmodels pads the first `d` levels with NaN;

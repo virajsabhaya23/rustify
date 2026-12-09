@@ -109,7 +109,8 @@ Acceptance:
 
 * `cargo test -p statforge` green, including the new tests;
 * clippy/fmt/doc clean;
-* no public behaviour changes: `Arima::fit` still runs CSS in U2.
+* the merged U2+U3 unit adds the kernel together with its only caller, so
+  `dead_code` under `-D warnings` does not fire;
 
 ### U3 — exact MLE fit and public surface (same commit)
 
@@ -217,14 +218,17 @@ Files:
 * create `crates/statforge/tests/golden/arima_reference.json`;
 * create `crates/statforge/tests/arima.rs`:
   * the same LCG and data recipes as the script;
-  * the JSON line parser pattern from `tests/regression.rs` (numeric keys only);
+  * `serde_json` for the nested fixture (the line parser in
+    `tests/regression.rs` only handles flat numeric rows);
   * five fits and the comparison table from research §6.1:
     `loglik`/AIC `1e-6`, `sigma2` `1e-5`, coefficients `1e-4`, SEs `1e-3`,
-    forecasts `1e-5` (relative, absolute floor 1);
-  * the fixed-parameter likelihood checks at `1e-10` and the 12-point series
-    constants;
+    forecasts `1e-4` (the two optimisers agree on the coefficients to ~`1e-4`,
+    and a forecast inherits that difference);
+  * the fixed-parameter likelihood checks at `1e-10` as a unit test, because
+    the kernel is private, and the 12-point series constants;
   * a check that the series generators match the fixture's stored `first`,
-    `last` and `sum` values (`1e-12`), so a diverging LCG fails loudly;
+    `last` and `sum` values (`1e-12` for first/last, `1e-10` for the sum because
+    Python 3.12+ sums floats with compensation), so a diverging LCG fails loudly;
 * `.github/workflows/ci.yml`: add
   `python scripts/arima_reference.py --check` to the
   `statsmodels-reference` job.

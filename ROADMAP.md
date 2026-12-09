@@ -120,7 +120,15 @@ point, not another refactor of the solve.
   interactions, and `DesignSpec::apply` reuses the same coding on new data.
   An explicit `Treatment` is normalized to the short `C(g)` label; full-rank
   `0 + C(g)` dummy coding is still not supported.
-* Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares.
+* ~~Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares~~ —
+  closed 2026-12-09. The Gaussian likelihood of the `d`-th differences now comes
+  from an innovations-form Kalman filter initialised at the stationary ARMA
+  covariance, with the variance concentrated out, a PACF transform that enforces
+  stationarity and invertibility, and BFGS with a Nelder–Mead fallback. Fits
+  report observed-information SEs and integrate forecasts back over the
+  differences. Five statsmodels 0.15.0 fits and four fixed-parameter Toeplitz
+  likelihoods pin it; `scripts/arima_reference.py --check` runs in CI. A
+  1000-point ARMA(1,1) fit takes 48.5 ms (criterion).
 * Mixed-effects and survival models: out of scope until the core is stable.
 
 ### `learnforge` — scope decision required

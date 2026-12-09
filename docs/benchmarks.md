@@ -194,6 +194,15 @@ is closed; it stays in this document's history rather than disappearing from it.
 not floating-point work; a hand-written Python RK45 would be closer. We report
 the measured number and the caveat together rather than claiming a 146× "win".
 
+**ARIMA, exact MLE.** The old ARIMA was a conditional-sum-of-squares fit. The
+replacement evaluates the exact Gaussian likelihood with an innovations-form
+Kalman filter and reports numerical observed-information standard errors. There
+is no cross-language row: statsmodels' exact MLE uses a different state-space
+engine, and this page only publishes paired workloads. Criterion, 1000-point
+ARMA(1,1), the whole `Arima::fit` call, 20 samples: **48.5 ms** (range
+47.6–49.8 ms; `cargo bench -p statforge --bench regression -- arima_1e3`). This
+is a tracking number, not a speed claim.
+
 ## Reproducing
 
 ```bash

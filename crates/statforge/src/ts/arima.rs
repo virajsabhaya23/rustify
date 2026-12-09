@@ -7,8 +7,8 @@
 //! polynomial stationary and the MA polynomial invertible. Standard errors are
 //! observed information from a numerical Hessian of the profile likelihood.
 //!
-//! The first `max(p, q)` differences contribute to the likelihood; nothing is
-//! conditioned away, unlike conditional sum of squares.
+//! Every one of the `n - d` differences contributes to the likelihood; nothing
+//! is conditioned away, unlike conditional sum of squares.
 //!
 //! # Limitations
 //!

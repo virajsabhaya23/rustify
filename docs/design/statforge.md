@@ -46,7 +46,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
 | `anova` | sequential (type I) F tests between nested models |
 | `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
-| `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by conditional sum of squares + Nelder–Mead (local, 60 lines; consolidated into `numforge` in 0.2) |
+| `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by exact Gaussian maximum likelihood: innovations-form Kalman filter with the stationary ARMA covariance, concentrated variance, PACF parameterisation, Hannan–Rissanen and zero starts, BFGS with a Nelder–Mead fallback, observed-information SEs, undifferenced forecasts |
 | `summary` | `Summary` with `Display` (plain-text aligned table) and `to_rows()` for plotting |
 
 P-values are not a kernel of this crate. `pval` maps each statistic onto
@@ -91,7 +91,7 @@ e.g. `x:C(g, Sum)`.
 
 ## Non-goals for 0.1
 
-Mixed-effects models, GEE, state-space models, survival analysis, penalised
+Mixed-effects models, GEE, general state-space models (ARIMA's innovations form is internal), survival analysis, penalised
 regression, and formula macros (`I()`, `bs()`, `cr()`) beyond the listed set.
 Each is a `ROADMAP.md` entry, not a silent stub. Unknown formula syntax is a
 hard `Err` with the offending token and column, never a silently dropped term.
@@ -139,5 +139,11 @@ numbers by `crates/statforge/benches/regression.rs`. Recorded in
 * **Contrast parity**: one 20-row frame fitted with each coding; coefficient,
   standard error and R² match `statsmodels` 0.15.0 / `patsy` 1.0.3 to `1e-11`,
   and the column names match `model.exog_names`.
+* **ARIMA parity**: five fits — AR(1), MA(2), ARMA(2,1), ARI(1,1,0) and
+  IMA(1,1) — on deterministic LCG series match statsmodels 0.15.0
+  coefficients, `cov_type="approx"` standard errors, log-likelihood, AIC and
+  forecasts. Four fixed-coefficient likelihoods are checked against a dense
+  Toeplitz evaluation that does not use a Kalman filter.
+  `scripts/arima_reference.py --check` runs in CI.
 * **Edge cases**: perfect collinearity (`Err(Collinear)`), zero variance,
   n < p, empty frame, non-finite values.
