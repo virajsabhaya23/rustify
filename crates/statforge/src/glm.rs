@@ -11,12 +11,13 @@
 use std::fmt;
 
 use nalgebra::{DMatrix, DVector};
+use numforge::special::ln_gamma;
 
 use crate::data::DataFrame;
 use crate::design::DesignSpec;
 use crate::error::{Error, Result};
 use crate::formula::parse;
-use crate::pval::{ln_gamma, norm_two_sided};
+use crate::pval::norm_two_sided;
 
 /// Exponential family used by [`glm`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -737,7 +738,9 @@ fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> 
         Family::Poisson => y
             .iter()
             .zip(mu)
-            .map(|(observed, fitted)| observed * fitted.ln() - fitted - ln_gamma(observed + 1.0))
+            .map(|(observed, fitted)| {
+                observed * fitted.ln() - fitted - ln_gamma(observed + 1.0).unwrap_or(f64::NAN)
+            })
             .sum(),
         Family::Gamma => {
             let pearson: f64 = y
@@ -754,7 +757,7 @@ fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> 
                     nu * (nu * observed / fitted).ln()
                         - nu * observed / fitted
                         - observed.ln()
-                        - ln_gamma(nu)
+                        - ln_gamma(nu).unwrap_or(f64::NAN)
                 })
                 .sum()
         }

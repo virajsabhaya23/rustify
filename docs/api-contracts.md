@@ -34,7 +34,7 @@ Status: **v1, frozen for the 0.1 milestone.**
 | `plotforge` | Visualization agent | `mathtext`, `geoproj` |
 | `plotforge-live` | Interactive agent | `plotforge`, `serde`, `serde_json` |
 | `numforge` | Numerics agent | `nalgebra` |
-| `statforge` | Statistics agent | `nalgebra` (0.1 keeps its p-value kernels internal; delegation to `numforge::dist` is a 0.2 roadmap item) |
+| `statforge` | Statistics agent | `nalgebra`, `numforge` (p-values use `numforge::dist` survival functions) |
 | `learnforge` | ML agent | `nalgebra`, `rand`, `rayon` |
 | `benchcmp` | lead | all libraries (timing harness, not published) |
 
@@ -265,7 +265,7 @@ body (1 MiB), 64 concurrent connections, 5 s read/write timeouts.
 
 ```rust
 pub mod special;   // erf, erfc, ln_gamma, gamma, digamma, ln_beta, betainc,
-                   // gammainc_p, gammainc_q, bessel_j0/j1/jn, bessel_y0/y1,
+                   // betainc_q, gammainc_p, gammainc_q, bessel_j0/j1/jn, bessel_y0/y1,
                    // zeta, lambert_w0, lambert_wm1
 pub mod quad;      // integrate(f, a, b, &QuadOptions) -> QuadResult
 pub mod ode;       // solve_ivp(f, t_span, y0, &OdeOptions) -> OdeSolution

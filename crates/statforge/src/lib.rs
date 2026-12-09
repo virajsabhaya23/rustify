@@ -45,8 +45,8 @@
 //! * ADF reports `MacKinnon` critical values; the p-value is not interpolated in
 //!   0.1 (`p_value` is `None`).
 //! * No mixed-effects, GEE, state-space or survival models.
-//! * The p-value kernels are internal in 0.1 and will move to `numforge::dist`
-//!   in 0.2 (tracked in `ROADMAP.md`).
+//! * Every t, F, chi-square and normal p-value comes from `numforge::dist`;
+//!   `statforge` keeps no probability kernels of its own.
 
 // See docs/lints.md for the rationale behind each exception.
 #![allow(clippy::cast_precision_loss, clippy::many_single_char_names)]

@@ -17,10 +17,13 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-91 tests: 69 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
+92 tests: 70 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
-for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. The
+for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
+t/F/χ²/normal p-value is also checked against 142 statsmodels 0.15.0 / SciPy
+1.18.1 references (`scripts/pvalue_reference.py`, relative 1e-10; the worst is
+5.4e-11 at one million degrees of freedom). The
 binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
 values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
@@ -57,8 +60,7 @@ normal-equations change; `benchcmp` times the same fit at 37.8 ms).
 
 Treatment coding only; `poly()` uses raw powers (reports rank deficiency instead
 of returning garbage); ARIMA is conditional sum of squares, not exact MLE; no
-mixed-effects/GEE/state-space/survival. The p-value kernels are internal in 0.1
-and will delegate to `numforge::dist` in 0.2. GLM `se` is the scale-free
+mixed-effects/GEE/state-space/survival. GLM `se` is the scale-free
 covariance for every family: Gamma's dispersion is estimated for the
 log-likelihood but not applied to `se`, where statsmodels scales it (0.0422 on
 the reference fixture, so its `bse` is 4.9× smaller than the scale-free value).
