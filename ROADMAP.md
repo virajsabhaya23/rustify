@@ -59,7 +59,7 @@ at 2.31×, as recorded below. None is a wish list.
    compute the `2…9` minor positions and discard them, so a log axis with one
    or two decades had a single labelled tick. It now draws them on both spines
    at `Theme::minor_tick_len`. Eight view intervals match matplotlib 3.11.2's
-   own axis to `1e-12` (`scripts/logtick_reference.py`, checked in CI), and a
+   own axis to `1e-12` (`scripts/logtick_reference.py`, run with `--check` before a merge), and a
    scene-level test counts exactly 24 minors per axis for `1…1000`. Each axis's
    ticks are one path with a subpath per tick, so the log–log golden gains two
    elements for 72 ticks (32 x, 40 y) and goes 5,758 → 8,682 B SVG; no other
@@ -69,7 +69,7 @@ at 2.31×, as recorded below. None is a wish list.
    scriptscript style (0.49 em). matplotlib 3.11.2's mathtext engine reports
    the same 4.9 pt index on a 10 pt body; the width ratios of `\sqrt[3]{x}`,
    `\sqrt[10]{x}` and `\sqrt[n+1]{x}` to `\sqrt{x}` agree within 0.05
-   (`scripts/mathtext_sqrt_reference.py`, checked in CI). A one-digit index
+   (`scripts/mathtext_sqrt_reference.py`, run with `--check` before a merge). A one-digit index
    keeps the plain radical's width, as matplotlib does.
 6. ~~**`mathtext` auto-sizing delimiters**~~ — closed 2026-12-09. `\left…\right`
    parses any delimiter (`(`, `[`, `\{`, `|`, angle brackets, and `.` for an
@@ -77,7 +77,7 @@ at 2.31×, as recorded below. None is a wish list.
    A one-line body stays at text size; a fraction grows the glyph; nested
    delimiters grow outward. matplotlib 3.11.2's mathtext engine agrees on the
    glyph sequence and the normalized body/closing positions within 0.01
-   (`scripts/mathtext_delim_reference.py`, checked in CI). Scaled base glyphs
+   (`scripts/mathtext_delim_reference.py`, run with `--check` before a merge). Scaled base glyphs
    are not TeX's stacked extension construction; this is documented.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
@@ -106,7 +106,14 @@ point, not another refactor of the solve.
 ### `plotforge`
 * PNG export via an optional `raster` feature (own deflate + bitmap font, or a
   documented `resvg` bridge — decide with a spike, do not ship half-quality text).
-* Violin plots, 2D histogram/hexbin, stream graphs, polar axes.
+* ~~**Violin plots**~~ — closed 2026-12-09. `Axes::violin` draws one Gaussian
+  kernel-density estimate per `(label, samples)` group on a 64-point grid, with
+  Scott's bandwidth and a median tick, scaled to each violin's own peak. Values
+  match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over three sample sets
+  (`scripts/violin_reference.py`); the new golden is 10,323 B SVG / 10,986 B
+  PDF. Groups without spread draw nothing. This was the first mark added after
+  the `axes.rs` split.
+* 2D histogram/hexbin, stream graphs, polar axes.
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 
@@ -139,7 +146,7 @@ point, not another refactor of the solve.
   coefficients and standard errors agree with `statsmodels`: four fits on one
   20-row frame match to `1e-11`, pinned by
   `tests/golden/contrasts_reference.json` and
-  `scripts/contrasts_reference.py --check` in CI. Coding applies inside
+  `scripts/contrasts_reference.py --check` before each merge. Coding applies inside
   interactions, and `DesignSpec::apply` reuses the same coding on new data.
   An explicit `Treatment` is normalized to the short `C(g)` label; full-rank
   `0 + C(g)` dummy coding is still not supported.
@@ -161,8 +168,8 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
-* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 944
-  lines of layout and the `Axes` façade; marks (527 lines), legend (219) and
+* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 933
+  lines of layout and the `Axes` façade; marks (527 lines), legend (223) and
   ticks (207) live in `axes/{marks,legend,ticks}.rs`. A pure move: all six SVG
   and six PDF goldens are byte-identical and the 158 `plotforge` tests pass
   unchanged. This unblocks the 0.2 mark work (violin, hexbin, polar).
@@ -170,7 +177,7 @@ Not decided in 0.1 because it does not block anything else.
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.
 * Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
-  crate (PyO3 + maturin). The binding surface exists; wheels are not built in CI
+  crate (PyO3 + maturin). The binding surface exists; wheels are not built
   yet.
 * A Quarto/Markdown figure pipeline? Only if a user asks; not a goal.
 * WASM demo page: `plotforge` is `no-fs` in its core and already compiles to

@@ -14,12 +14,14 @@ Pure code movement, no behaviour change:
 
 | File | Contents | Lines |
 | --- | --- | ---: |
-| `axes.rs` | `Axes` façade, two-pass `prepare`, `draw` (grid/spines/group), geo graticule, tests | 944 |
+| `axes.rs` | `Axes` façade, two-pass `prepare`, `draw` (grid/spines/group), geo graticule, tests | 933 |
 | `axes/marks.rs` | `draw_layer`, `resolve_color`, `BarContext`, `edges`, `split_runs`, `step_points` | 527 |
-| `axes/legend.rs` | `LegendPos`, entries, density-based placement, legend drawing | 219 |
+| `axes/legend.rs` | `LegendPos`, entries, density-based placement, legend drawing | 223 |
 | `axes/ticks.rs` | `TickFormat`, label formatting, text helpers, major and minor tick drawing | 207 |
 
-Public paths are unchanged: `axes.rs` re-exports `LegendPos` and `TickFormat`,
+The four files total 1,890 lines; the 50 over the original 1,840 are module
+headers and re-exports. Public paths are unchanged: `axes.rs` re-exports
+`LegendPos` and `TickFormat`,
 so `plotforge::{LegendPos, TickFormat}` and `plotforge::axes::*` keep working.
 
 Out of scope: renaming `Prepared`, changing the two-pass algorithm, or touching

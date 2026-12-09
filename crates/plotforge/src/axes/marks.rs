@@ -272,6 +272,15 @@ pub(super) fn draw_layer(
                 }
             }
         }
+        LayerKind::Violin { groups } => draw_violin(
+            out,
+            prepared,
+            groups,
+            color,
+            &stroke,
+            width,
+            layer.style.fill_alpha,
+        ),
         LayerKind::Heatmap {
             x,
             y,
@@ -445,6 +454,61 @@ pub(super) fn draw_layer(
                     };
                     push_marker(out, marker, center, marker_size, fill);
                 }
+            }
+        }
+    }
+}
+
+fn draw_violin(
+    out: &mut Vec<Primitive>,
+    prepared: &Prepared,
+    groups: &[(String, Vec<f64>)],
+    color: Color,
+    stroke: &StrokeStyle,
+    width: f64,
+    fill_alpha: Option<f64>,
+) {
+    let fill = match fill_alpha {
+        Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
+        None => color.with_alpha(0.30),
+    };
+    for (index, (_, samples)) in groups.iter().enumerate() {
+        let Some(kde) = stats::gaussian_kde(samples, 64) else {
+            continue;
+        };
+        let peak = kde.density.iter().copied().fold(0.0, f64::max);
+        if !peak.is_finite() || peak <= 0.0 {
+            continue;
+        }
+        let center = index as f64;
+        let (Some(cx), Some(edge)) = (prepared.x.forward(center), prepared.x.forward(center + 0.4))
+        else {
+            continue;
+        };
+        let half = (edge - cx).abs();
+        let mut right = Vec::with_capacity(kde.grid.len());
+        let mut left = Vec::with_capacity(kde.grid.len());
+        for (value, density) in kde.grid.iter().zip(&kde.density) {
+            let Some(py) = prepared.y.forward(*value) else {
+                continue;
+            };
+            let half_width = half * density / peak;
+            right.push((cx + half_width, py));
+            left.push((cx - half_width, py));
+        }
+        if right.len() < 2 {
+            continue;
+        }
+        let mut polygon = right;
+        polygon.extend(left.into_iter().rev());
+        out.push(Primitive::polygon(&polygon, fill, Some(stroke.clone())));
+        if let Some(box_stats) = stats::box_stats(samples) {
+            if let Some(py) = prepared.y.forward(box_stats.median) {
+                out.push(Primitive::segment(
+                    (cx - half * 0.4, py),
+                    (cx + half * 0.4, py),
+                    StrokeStyle::new(width * 1.3, color),
+                ));
             }
         }
     }

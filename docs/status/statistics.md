@@ -36,7 +36,7 @@ and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
 The four contrast codings are fitted on one 20-row, four-level frame and checked
 against `statsmodels` 0.15.0 / `patsy` 1.0.3 coefficients, standard errors and
 R² (tolerance `1e-11`) in `tests/golden/contrasts_reference.json`;
-`scripts/contrasts_reference.py --check` runs in CI. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
+`scripts/contrasts_reference.py --check` runs before each merge. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
 (coefficients, standard errors, deviance, log-likelihood and fitted means all
 compare equal at the bit level). `the_factor_matches_the_deleted_kernels_bit_for_bit`
 keeps the deleted Cholesky factor, triangular solve and triangular inverse in

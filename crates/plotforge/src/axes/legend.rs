@@ -57,6 +57,7 @@ impl Axes {
                 LayerKind::Bar { .. }
                     | LayerKind::Hist { .. }
                     | LayerKind::Box { .. }
+                    | LayerKind::Violin { .. }
                     | LayerKind::Ribbon { .. }
                     | LayerKind::Heatmap { .. }
             );

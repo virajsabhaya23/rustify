@@ -267,6 +267,19 @@ impl Axes {
         })
     }
 
+    /// Add kernel-density violins, one per `(label, samples)` group.
+    ///
+    /// Each violin is scaled to its own peak density, so widths are comparable
+    /// within a group but not across groups. The fill is 30 % opaque by default;
+    /// [`Layer::fill_alpha`] overrides it. The density uses
+    /// [`crate::stats::gaussian_kde`] (Scott's rule) on 64 points; a group with
+    /// fewer than two finite values or no spread draws nothing.
+    pub fn violin(&mut self, groups: &[(String, Vec<f64>)]) -> &mut Layer {
+        self.push(LayerKind::Violin {
+            groups: groups.to_vec(),
+        })
+    }
+
     /// Add a heatmap grid.
     pub fn heatmap(&mut self, x: &[f64], y: &[f64], z: &[Vec<f64>]) -> &mut Layer {
         self.push(LayerKind::Heatmap {
@@ -693,6 +706,9 @@ impl Axes {
                     return Some(labels.clone());
                 }
                 LayerKind::Box { groups } if !groups.is_empty() => {
+                    return Some(groups.iter().map(|(label, _)| label.clone()).collect());
+                }
+                LayerKind::Violin { groups } if !groups.is_empty() => {
                     return Some(groups.iter().map(|(label, _)| label.clone()).collect());
                 }
                 _ => {}

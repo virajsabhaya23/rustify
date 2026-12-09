@@ -37,7 +37,11 @@ Updated 2026-12-09.
   distributions, 3 end-to-end statsmodels tests), worst 5.4e-11 relative at one
   million degrees of freedom. `numforge` gained `sf`, `FisherF`, a stable
   `ln_beta` branch and `betainc_q`, with NaN/infinity edge tests.
-* `plotforge` PDF output is pinned by six committed byte goldens, beside SVG.
+* `plotforge` PDF output is pinned by seven committed byte goldens, beside SVG.
+* `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
+  bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
+  overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
+  density values; a new 10,323 B SVG / 10,986 B PDF golden pins the geometry.
 * `plotforge` scatter batching: opaque markers share one path with a subpath
   each (10k points: 10,008 → 9 `<path>` elements, 2,398,269 → 2,128,296 B SVG,
   −11.3%; PDF −12.7%). A unit test compares the batched ops with the old
@@ -47,11 +51,11 @@ Updated 2026-12-09.
   treatment coding, with `patsy`-compatible matrices and column names. All four
   codings match statsmodels 0.15.0 coefficients, standard errors and R² on a
   20-row fixture (`1e-11`); `scripts/contrasts_reference.py --check` guards the
-  fixture in CI.
+  fixture before each merge.
 * `mathtext` supports `\sqrt[n]{…}`: the optional argument is parsed as math and
   set in scriptscript style (0.49 em), with the baseline under the radical bar.
   matplotlib 3.11.2's mathtext engine uses 4.9 pt on a 10 pt body and the same
-  width ratios; `scripts/mathtext_sqrt_reference.py --check` runs in CI. A
+  width ratios; `scripts/mathtext_sqrt_reference.py --check` runs before each merge. A
   one-digit index does not move the radicand, matching matplotlib.
 * `mathtext` supports `\left…\right`: any ASCII delimiter, `\{`/`\}`, angle
   brackets and `.` for an invisible side. The body is parsed up to the matching
@@ -59,7 +63,7 @@ Updated 2026-12-09.
   keeps the text size and nested delimiters grow outward. matplotlib 3.11.2's
   mathtext engine agrees on the glyph sequence and the normalized body and
   closing positions within 0.01; `scripts/mathtext_delim_reference.py --check`
-  runs in CI.
+  runs before each merge.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
@@ -71,8 +75,8 @@ Updated 2026-12-09.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **581 passed, 0 failed** · golden files
-committed for mathtext and six plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **610 passed, 0 failed** · golden files
+committed for mathtext and seven plotforge figures in SVG and PDF.
 
 ## Known problems
 

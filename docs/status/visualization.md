@@ -7,7 +7,7 @@ Updated 2026-12-09.
 `crates/plotforge`: color (OKLab interpolation, Okabe-Ito,
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
-stats (histogram binning, quartiles, marching squares), 13 marks, two-pass axes
+stats (histogram binning, quartiles, marching squares, Gaussian KDE), 14 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
 
@@ -28,11 +28,12 @@ Translucent layers stay one element per marker so overlapping points keep their
 blend. The shape builder lives in `marker.rs`.
 
 2026-12-09: `axes.rs` is split along its responsibilities. The 1,840-line file
-became `axes.rs` (944 lines: the `Axes` façade, two-pass layout, grid, spines)
+became `axes.rs` (933 lines: the `Axes` façade, two-pass layout, grid, spines)
 plus `axes/marks.rs` (527: mark geometry and its helpers), `axes/legend.rs`
-(219: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
-labels, major and minor ticks). Only imports and `pub(super)` visibility
-changed; all twelve goldens are byte-identical and the tests are untouched.
+(223: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
+labels, major and minor ticks). The 50 extra lines are module headers and
+re-exports. Only imports and `pub(super)` visibility changed; all twelve goldens
+are byte-identical and the tests are untouched.
 
 2026-12-09: minor log ticks are drawn. `Axes::prepare` used to compute the `2…9`
 positions and discard them, leaving a `3…40` axis with one tick at 10. Both
@@ -42,11 +43,24 @@ subpath per tick. Eight view intervals match matplotlib 3.11.2's own axis to
 5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. Explicit ticks, linear axes and geo
 axes still get no minors, and there are no minor grid lines.
 
+## Violin marks
+
+`Axes::violin` draws one Gaussian kernel-density estimate per `(label,
+samples)` group on a 64-point grid, scaled to that violin's own peak, with a
+median tick at 40 % of the half width. The bandwidth is Scott's rule
+(`sigma * n^-1/5`, `sigma` the sample standard deviation with `n - 1`). The
+values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over three sample
+sets (75 density values; `scripts/violin_reference.py`, run with `--check`
+before a merge). Groups with fewer than two finite values or no spread draw
+nothing, and a group label comes from the usual categorical-label path. The new
+golden is 10,323 B SVG / 10,986 B PDF with 14 paths; a scene test asserts three
+closed filled polygons for three groups and one for a mixed valid/flat input.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
+Unit, integration and doc tests, 0 failures. Seven SVG and seven PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
