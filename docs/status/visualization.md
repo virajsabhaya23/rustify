@@ -28,6 +28,14 @@ Translucent layers stay one element per marker so overlapping points keep their
 blend. The shape builder lives in `marker.rs`; `axes.rs` is 1,778 lines, so the
 0.3 split has less to move.
 
+2026-12-09: minor log ticks are drawn. `Axes::prepare` used to compute the `2…9`
+positions and discard them, leaving a `3…40` axis with one tick at 10. Both
+spines now draw them at `Theme::minor_tick_len`, one path per axis with a
+subpath per tick. Eight view intervals match matplotlib 3.11.2's own axis to
+`1e-12`; the log–log golden gains two batched paths for 72 ticks and goes
+5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. Explicit ticks, linear axes and geo
+axes still get no minors, and there are no minor grid lines.
+
 ## Verification
 
 Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
@@ -71,9 +79,9 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 
 ## Limitations (also in crate docs)
 
-No raster output; base-14 fonts only; legend placement is a heuristic; minor log
-ticks computed but not drawn; bar category labels come from the first bar layer
-only.
+No raster output; base-14 fonts only; legend placement is a heuristic; minor
+ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
+bar category labels come from the first bar layer only.
 
 ## Deviation from the contract
 

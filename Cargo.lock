@@ -629,6 +629,7 @@ dependencies = [
  "geoproj",
  "mathtext",
  "proptest",
+ "serde_json",
 ]
 
 [[package]]

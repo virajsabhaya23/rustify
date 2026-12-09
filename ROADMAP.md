@@ -55,6 +55,15 @@ at 2.31×, as recorded below. None is a wish list.
    rasterised line+scatter golden differs from the previous render by 24 pixels
    of at most one channel step. Translucent markers stay one element each,
    because merging them would change how overlapping points blend.
+4. ~~**`plotforge` minor log ticks**~~ — closed 2026-12-09. `Axes` used to
+   compute the `2…9` minor positions and discard them, so a log axis with one
+   or two decades had a single labelled tick. It now draws them on both spines
+   at `Theme::minor_tick_len`. Eight view intervals match matplotlib 3.11.2's
+   own axis to `1e-12` (`scripts/logtick_reference.py`, checked in CI), and a
+   scene-level test counts exactly 24 minors per axis for `1…1000`. Each axis's
+   ticks are one path with a subpath per tick, so the log–log golden gains two
+   elements for 72 ticks (32 x, 40 y) and goes 5,758 → 8,682 B SVG; no other
+   golden changes.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
@@ -83,7 +92,6 @@ point, not another refactor of the solve.
 * PNG export via an optional `raster` feature (own deflate + bitmap font, or a
   documented `resvg` bridge — decide with a spike, do not ship half-quality text).
 * Violin plots, 2D histogram/hexbin, stream graphs, polar axes.
-* Minor log ticks (computed but not drawn in 0.1).
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 
