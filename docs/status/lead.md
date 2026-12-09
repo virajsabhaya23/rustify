@@ -33,16 +33,17 @@ Updated 2026-12-07.
   streams into the document buffer, taking 100k-line SVG from 15.81 to 2.33 ms in
   criterion (5.6× against matplotlib) and PDF to 2.6×.
 * `statforge` p-values delegate to `numforge::dist` survival functions; the
-  duplicated beta/gamma kernels are gone. 142 statsmodels/SciPy reference
-  p-values, worst 5.4e-11 relative at one million degrees of freedom. `numforge`
-  gained `sf`, `FisherF`, a stable `ln_beta` branch and `betainc_q`.
+  duplicated beta/gamma kernels are gone. 145 reference p-values (142 SciPy
+  distributions, 3 end-to-end statsmodels tests), worst 5.4e-11 relative at one
+  million degrees of freedom. `numforge` gained `sf`, `FisherF`, a stable
+  `ln_beta` branch and `betainc_q`, with NaN/infinity edge tests.
 * `plotforge` PDF output is pinned by six committed byte goldens, beside SVG.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **560 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **561 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems

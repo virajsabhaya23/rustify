@@ -53,8 +53,9 @@ P-values are not a kernel of this crate. `pval` maps each statistic onto
 `numforge::dist`'s survival functions (`StudentT`, `FisherF`, `ChiSquared`,
 `Normal`), which own the incomplete-beta/gamma code and its mpmath fixtures.
 `statforge` keeps only `t_crit_975`, a bisection on the t tail for the summary
-table. The tail itself is checked against 142 statsmodels/SciPy reference
-values, with relative error on the far tails.
+table. The tail itself is checked against 145 reference values: 142 SciPy
+distributions that statsmodels delegates to, plus 3 end-to-end statsmodels
+tests, with relative error on the far tails.
 
 ## Why it is differentiated
 

@@ -151,9 +151,9 @@ mod tests {
                     .expect("fixture argument is numeric")
             };
             let actual = match parts[0] {
-                "t" => t_pvalue(arg(2), arg(1)),
-                "f" => f_pvalue(arg(3), arg(1), arg(2)),
-                "chi2" => chi2_pvalue(arg(2), arg(1)),
+                "t" | "sm_t" => t_pvalue(arg(2), arg(1)),
+                "f" | "sm_f" => f_pvalue(arg(3), arg(1), arg(2)),
+                "chi2" | "sm_chi2" => chi2_pvalue(arg(2), arg(1)),
                 "norm" => norm_two_sided(arg(1)),
                 "tcrit" => t_crit_975(arg(1)),
                 other => panic!("unknown fixture kind `{other}`"),
@@ -172,9 +172,16 @@ mod tests {
             );
             checked += 1;
         }
-        assert!(checked >= 130, "only {checked} p-value fixtures");
+        assert_eq!(checked, 145, "p-value fixture count changed");
+        for prefix in ["sm_t|", "sm_chi2|", "sm_f|"] {
+            assert!(
+                fixture.keys().any(|key| key.starts_with(prefix)),
+                "missing statsmodels cross-check {prefix}"
+            );
+        }
         println!(
-            "p-values: {checked} statsmodels references, worst relative error {worst:.1e} at {worst_key}"
+            "p-values: {checked} references (142 SciPy distributions + 3 statsmodels tests), \
+             worst relative error {worst:.1e} at {worst_key}"
         );
     }
 }
