@@ -23,7 +23,8 @@
 //! # What is implemented (0.1)
 //!
 //! * `DataFrame` with numeric/categorical columns and a CSV reader.
-//! * Wilkinson formulas: `+ - * : ~`, `C()`, `poly()`, `log()`, `sqrt()`, `x**k`,
+//! * Wilkinson formulas: `+ - * : ~`, `C()` (treatment, sum, Helmert and
+//!   orthogonal polynomial contrasts), `poly()`, `log()`, `sqrt()`, `x**k`,
 //!   intercept control (`1`, `0`, `-1`).
 //! * OLS and WLS with QR factorisation, classical and HC0–HC3/cluster-robust
 //!   standard errors, `predict` on new data, and a printable summary.
@@ -36,7 +37,9 @@
 //!
 //! # Honest limitations
 //!
-//! * Categorical coding is treatment-only (no sum/helmert/poly contrasts).
+//! * Categorical coding is reduced rank only (no full-rank `0 + C(g)` dummy
+//!   matrix); the supported codings are treatment, sum, Helmert and
+//!   orthogonal polynomial.
 //! * `poly(x, n)` uses raw powers, not orthogonal polynomials, so high degrees
 //!   are ill-conditioned — the design matrix reports rank deficiency instead of
 //!   returning garbage.
@@ -69,7 +72,7 @@ pub use data::{Column, DataFrame};
 pub use design::{DesignSpec, design_matrix};
 pub use diagnostics::Diagnostics;
 pub use error::{Error, Result};
-pub use formula::{Formula, Term, TransformKind, parse as parse_formula};
+pub use formula::{Coding, Formula, Term, TransformKind, parse as parse_formula};
 pub use glm::{Family, Glm, glm};
 pub use hypothesis::{Chi2Test, TTest, chi2_contingency, ttest_1samp, ttest_ind, ttest_rel};
 pub use ols::{CovKind, Ols, ols, wls};

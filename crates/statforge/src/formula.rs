@@ -8,8 +8,9 @@
 //! rhs      := product (("+" | "-") product)*
 //! product  := interaction ("*" interaction)*      // expands to all subsets
 //! interaction := primary (":" primary)*
-//! primary  := name | "C(" name ")" | "poly(" name "," int ")"
+//! primary  := name | "C(" name ["," contrast] ")" | "poly(" name "," int ")"
 //!           | ("log" | "sqrt") "(" name ")" | name "**" int
+//! contrast := "Treatment" | "Sum" | "Helmert" | "Poly"
 //! ```
 //!
 //! `1` inserts an intercept (the default), `0` and `-1` remove it. Terms are
@@ -63,6 +64,42 @@ impl fmt::Display for TransformKind {
     }
 }
 
+/// How a categorical column maps to design-matrix columns.
+///
+/// Every coding is reduced rank: it produces `levels - 1` columns, so it can sit
+/// beside an intercept. The matrices and column names match `patsy` 1.0, which is
+/// the encoder under `statsmodels`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Coding {
+    /// Drop the first sorted level. Each column is one level against that
+    /// reference: `C(g)[T.b]`. `C(g, Treatment)` is the same coding and is
+    /// normalized to the short `C(g)` label.
+    #[default]
+    Treatment,
+    /// Sum-to-zero coding. The last sorted level is the negative sum of the
+    /// others: `C(g, Sum)[S.a]`.
+    Sum,
+    /// Helmert coding. Each column compares one level with the mean of the
+    /// levels before it: `C(g, Helmert)[H.b]`.
+    Helmert,
+    /// Orthogonal polynomial coding on the sorted level order: `C(g,
+    /// Poly).Linear`.
+    Poly,
+}
+
+impl Coding {
+    /// The name used in a formula and in column names.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Treatment => "Treatment",
+            Self::Sum => "Sum",
+            Self::Helmert => "Helmert",
+            Self::Poly => "Poly",
+        }
+    }
+}
+
 /// One term of a formula, i.e. one block of design-matrix columns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
@@ -71,8 +108,13 @@ pub enum Term {
     Intercept,
     /// A numeric column used as-is.
     Numeric(String),
-    /// A categorical column, treatment-coded against its first (sorted) level.
-    Categorical(String),
+    /// A categorical column with its contrast coding.
+    Categorical {
+        /// Column name.
+        name: String,
+        /// Contrast coding for the sorted levels.
+        coding: Coding,
+    },
     /// Raw powers `x, x², …, x^degree` of one numeric column.
     Poly {
         /// Column name.
@@ -98,7 +140,10 @@ impl Term {
         match self {
             Self::Intercept => "Intercept".to_string(),
             Self::Numeric(name) => name.clone(),
-            Self::Categorical(name) => format!("C({name})"),
+            Self::Categorical { name, coding } => match coding {
+                Coding::Treatment => format!("C({name})"),
+                other => format!("C({name}, {})", other.name()),
+            },
             Self::Poly { name, degree } => format!("poly({name},{degree})"),
             Self::Transform { kind, name } => kind.label(name),
             Self::Interaction(parts) => parts.iter().map(Term::label).collect::<Vec<_>>().join(":"),
@@ -553,19 +598,7 @@ impl Parser {
             return Err(Error::Formula(format!("`{function}()` needs an argument")));
         }
         match function {
-            "C" => {
-                let Token::Ident(name) = &args[0] else {
-                    return Err(Error::Formula("`C()` expects a column name".into()));
-                };
-                if args.len() != 1 {
-                    return Err(Error::Formula(
-                        "`C()` takes exactly one argument in statforge 0.1 \
-                         (custom contrasts are not implemented)"
-                            .into(),
-                    ));
-                }
-                Ok(Term::Categorical(name.clone()))
-            }
+            "C" => parse_categorical(&args),
             "poly" => {
                 let Token::Ident(name) = &args[0] else {
                     return Err(Error::Formula("`poly()` expects a column name".into()));
@@ -616,6 +649,42 @@ impl Parser {
     }
 }
 
+/// Parse the arguments of `C(name)` or `C(name, contrast)`.
+fn parse_categorical(args: &[Token]) -> Result<Term> {
+    if args.len() > 2 {
+        return Err(Error::Formula(
+            "`C()` takes a column and an optional contrast name".into(),
+        ));
+    }
+    let Token::Ident(name) = &args[0] else {
+        return Err(Error::Formula("`C()` expects a column name".into()));
+    };
+    let coding = match args.get(1) {
+        None => Coding::Treatment,
+        Some(Token::Ident(contrast)) => match contrast.as_str() {
+            "Treatment" => Coding::Treatment,
+            "Sum" => Coding::Sum,
+            "Helmert" => Coding::Helmert,
+            "Poly" => Coding::Poly,
+            other => {
+                return Err(Error::Formula(format!(
+                    "unknown contrast `{other}`; supported: Treatment, Sum, Helmert, Poly"
+                )));
+            }
+        },
+        Some(token) => {
+            return Err(Error::Formula(format!(
+                "the contrast in `C()` must be a name, found {}",
+                token.describe()
+            )));
+        }
+    };
+    Ok(Term::Categorical {
+        name: name.clone(),
+        coding,
+    })
+}
+
 fn push_unique(terms: &mut Vec<Term>, term: Term) {
     if !terms.contains(&term) {
         terms.push(term);
@@ -634,7 +703,7 @@ fn collect_columns(term: &Term, out: &mut Vec<String>) {
     match term {
         Term::Intercept => {}
         Term::Numeric(name)
-        | Term::Categorical(name)
+        | Term::Categorical { name, .. }
         | Term::Poly { name, .. }
         | Term::Transform { name, .. } => out.push(name.clone()),
         Term::Interaction(parts) => {
@@ -647,7 +716,7 @@ fn collect_columns(term: &Term, out: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Term, TransformKind, parse};
+    use super::{Coding, Term, TransformKind, parse};
 
     #[test]
     fn simple_formula() {
@@ -704,7 +773,10 @@ mod tests {
                 .unwrap()
                 .terms,
             vec![
-                Term::Categorical("g".into()),
+                Term::Categorical {
+                    name: "g".into(),
+                    coding: Coding::Treatment,
+                },
                 Term::Poly {
                     name: "x".into(),
                     degree: 2
@@ -734,7 +806,36 @@ mod tests {
     #[test]
     fn removal_is_silent_but_parsing_errors_are_not() {
         assert_eq!(parse("y ~ a + b - b").unwrap().terms.len(), 1);
-        assert!(parse("y ~ C(g, Treatment)").is_err());
+        assert_eq!(
+            parse("y ~ C(g, Treatment)").unwrap().terms,
+            vec![Term::Categorical {
+                name: "g".into(),
+                coding: Coding::Treatment,
+            }]
+        );
+        assert_eq!(
+            parse("y ~ C(g, Sum)").unwrap().terms,
+            vec![Term::Categorical {
+                name: "g".into(),
+                coding: Coding::Sum,
+            }]
+        );
+        assert_eq!(
+            parse("y ~ C(g, Helmert) + C(g, Poly)").unwrap().terms,
+            vec![
+                Term::Categorical {
+                    name: "g".into(),
+                    coding: Coding::Helmert,
+                },
+                Term::Categorical {
+                    name: "g".into(),
+                    coding: Coding::Poly,
+                },
+            ]
+        );
+        assert!(parse("y ~ C(g, Diff)").is_err());
+        assert!(parse("y ~ C(g, Treatment, b)").is_err());
+        assert!(parse("y ~ C(g, 2)").is_err());
         assert!(parse("y ~ bs(x, 3)").is_err());
         assert!(parse("y ~ x +").is_err());
         assert!(parse("y ~").is_err());

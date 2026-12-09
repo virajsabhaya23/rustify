@@ -307,9 +307,13 @@ impl Ols {
 }
 ```
 
-Formula grammar (Wilkinson): `~`, `+`, `-`, `*`, `:`, `C(x)`, `poly(x, n)`,
+Formula grammar (Wilkinson): `~`, `+`, `-`, `*`, `:`, `C(x[, coding])`, `poly(x, n)`,
 `log(x)`, `sqrt(x)`, `x**2`, `1` (intercept), `0`/`-1` (no intercept).
-Categorical coding: treatment (drop first level), levels sorted for determinism.
+Categorical coding is reduced rank; treatment (drop first level) is the default,
+and `Sum`, `Helmert` and `Poly` select the other codings. Levels are sorted for
+determinism, and the matrices and default column names match `patsy` 1.0 for
+reduced-rank models. An explicit `Treatment` is normalized to the short `C(x)`
+label; full-rank `0 + C(x)` coding is not supported.
 
 ---
 

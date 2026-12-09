@@ -6,8 +6,9 @@ Updated 2026-12-09.
 
 `crates/statforge` (13 modules): `DataFrame` (numeric + categorical,
 CSV with quotes), Wilkinson formula parser (`+ - * : ~`, `C()`, `poly()`, `log()`,
-`sqrt()`, `x**k`, intercept control), treatment-coded design matrices with
-deterministic sorted levels and re-application on new data, OLS/WLS via
+`sqrt()`, `x**k`, intercept control), reduced-rank contrast-coded design
+matrices (treatment, sum, Helmert and orthogonal polynomial; `patsy`-compatible
+names) with deterministic sorted levels and re-application on new data, OLS/WLS via
 hand-written Householder QR with full inference, HC0–HC3 + cluster robust SEs,
 GLM by IRLS on equilibrated normal equations with a Householder-QR fallback
 (Gaussian/Binomial/Poisson/Gamma; the Cholesky factor and triangular solve come
@@ -19,7 +20,7 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-93 tests: 71 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
+100 tests: 77 unit + 22 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
@@ -32,7 +33,10 @@ binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.
 values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
 and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
-The 0.2 linear-algebra move left the 200-row logit fit bit-identical
+The four contrast codings are fitted on one 20-row, four-level frame and checked
+against `statsmodels` 0.15.0 / `patsy` 1.0.3 coefficients, standard errors and
+R² (tolerance `1e-11`) in `tests/golden/contrasts_reference.json`;
+`scripts/contrasts_reference.py --check` runs in CI. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
 (coefficients, standard errors, deviance, log-likelihood and fitted means all
 compare equal at the bit level). `the_factor_matches_the_deleted_kernels_bit_for_bit`
 keeps the deleted Cholesky factor, triangular solve and triangular inverse in
@@ -63,6 +67,9 @@ no change detected.
 
 ## Deviations from the contract
 
+* `Term::Categorical` changed from a tuple variant to `{ name, coding }` to
+  carry the chosen contrast. The crate is unpublished, so the break lands in
+  0.2 rather than behind a deprecation.
 * `robust_se` returns `Result<Vec<f64>>` (a bad cluster vector must not panic).
 * `CovKind::Cluster(Vec<usize>)` instead of `&[usize]` (lifetime-free enum).
 * t-tests live in `hypothesis`, re-exported at the root as `ttest_*`.
@@ -71,8 +78,10 @@ no change detected.
 
 ## Limitations
 
-Treatment coding only; `poly()` uses raw powers (reports rank deficiency instead
-of returning garbage); ARIMA is conditional sum of squares, not exact MLE; no
+Reduced-rank coding only (treatment, sum, Helmert, polynomial); full-rank
+`0 + C(g)` dummy coding is not supported. `poly()` uses raw powers (reports
+rank deficiency instead of returning garbage); ARIMA is conditional sum of
+squares, not exact MLE; no
 mixed-effects/GEE/state-space/survival. GLM `se` is the scale-free
 covariance for every family: Gamma's dispersion is estimated for the
 log-likelihood but not applied to `se`, where statsmodels scales it (0.0422 on

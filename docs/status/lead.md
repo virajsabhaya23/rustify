@@ -43,6 +43,11 @@ Updated 2026-12-09.
   −11.3%; PDF −12.7%). A unit test compares the batched ops with the old
   per-marker ops bit-for-bit, and the rasterised golden differs by at most one
   channel step. Translucent layers stay per-marker for blending.
+* `statforge` gained sum, Helmert and orthogonal-polynomial contrasts beside
+treatment coding, with `patsy`-compatible matrices and column names. All four
+codings match statsmodels 0.15.0 coefficients, standard errors and R² on a
+20-row fixture (`1e-11`); `scripts/contrasts_reference.py --check` guards the
+fixture in CI.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
@@ -54,7 +59,7 @@ Updated 2026-12-09.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **574 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **581 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems
@@ -83,5 +88,5 @@ committed for mathtext and six plotforge figures in SVG and PDF.
 ## Next
 
 The `learnforge` keep/drop decision, and approval to rewrite the 69 MB of
-committed build artifacts out of history. The 0.2 duplication debts and the
-scatter file-size item are closed.
+committed build artifacts out of history. The 0.2 duplication debts, the
+scatter file-size item and `statforge` contrasts are closed.

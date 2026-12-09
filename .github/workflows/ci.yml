@@ -27,11 +27,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/check_benchmarks.py
 
-  # The GLM regression tests compare against a committed statsmodels fixture, so
-  # a stale fixture would silently weaken them. `--check` refits the three models
-  # and diffs the values (1e-10, so a different BLAS is not a failure).
-  glm-reference:
-    name: statsmodels GLM fixture check
+  # The GLM and contrast regression tests compare against committed statsmodels
+  # fixtures, so a stale fixture would silently weaken them. `--check` refits the
+  # models and diffs the values (1e-10, so a different BLAS is not a failure).
+  statsmodels-reference:
+    name: statsmodels fixture checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,7 @@ jobs:
           python-version: "3.12"
       - run: pip install "numpy==2.5.5" "statsmodels==0.15.0"
       - run: python scripts/glm_reference.py --check
+      - run: python scripts/contrasts_reference.py --check
 
   clippy:
     name: clippy (deny warnings)
