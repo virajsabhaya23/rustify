@@ -22,7 +22,7 @@
 //! # Ok::<(), numforge::Error>(())
 //! ```
 
-use crate::special::{betainc, erfc, gammainc_p, gammainc_q, ln_beta, ln_gamma};
+use crate::special::{betainc, betainc_q, erfc, gammainc_p, gammainc_q, ln_beta, ln_gamma};
 use crate::{Error, Result};
 use rand::{Rng, RngExt};
 
@@ -301,6 +301,38 @@ impl StudentT {
     }
 }
 
+impl StudentT {
+    /// One tail of the t distribution, choosing the stable incomplete-beta
+    /// argument.
+    ///
+    /// The upper tail is `½ I_{v/(v+x²)}(v/2, ½)`. When `x` is small the first
+    /// argument is close to 1, and forming it as `v/(v+x²)` makes the
+    /// continued fraction's `1 - x` lose about ten digits at one million
+    /// degrees of freedom. There the complement `½(1 - I_{x²/(v+x²)}(½, v/2))`
+    /// keeps the small argument exact; for a far tail the direct form is used,
+    /// where the subtraction would cancel instead.
+    fn tail(self, x: f64) -> f64 {
+        if x.is_nan() {
+            return f64::NAN;
+        }
+        if !x.is_finite() {
+            return 0.0;
+        }
+        let v = self.df;
+        let a = 0.5 * v;
+        // `x²/(v+x²)` is formed directly; `1 - v/(v+x²)` would lose about ten
+        // digits at a million degrees of freedom. The incomplete beta is then
+        // evaluated on whichever side keeps its argument small.
+        let small = x * x / (v + x * x);
+        let lower = if small > 3.0 / (v + 5.0) {
+            betainc(a, 0.5, v / (v + x * x)).unwrap_or(0.0)
+        } else {
+            1.0 - betainc(0.5, a, small).unwrap_or(0.0)
+        };
+        0.5 * lower
+    }
+}
+
 impl Continuous for StudentT {
     fn pdf(&self, x: f64) -> f64 {
         let v = self.df;
@@ -310,14 +342,12 @@ impl Continuous for StudentT {
     }
 
     fn cdf(&self, x: f64) -> f64 {
-        let v = self.df;
-        let tail = 0.5 * betainc(0.5 * v, 0.5, v / (v + x * x)).unwrap_or(0.0);
+        let tail = self.tail(x);
         if x <= 0.0 { tail } else { 1.0 - tail }
     }
 
     fn sf(&self, x: f64) -> f64 {
-        let v = self.df;
-        let tail = 0.5 * betainc(0.5 * v, 0.5, v / (v + x * x)).unwrap_or(0.0);
+        let tail = self.tail(x);
         if x >= 0.0 { tail } else { 1.0 - tail }
     }
 
@@ -758,7 +788,7 @@ impl Continuous for Beta {
         if x >= 1.0 {
             return 0.0;
         }
-        betainc(self.b, self.a, 1.0 - x).unwrap_or(0.0)
+        betainc_q(self.a, self.b, x).unwrap_or(0.0)
     }
 
     fn ppf(&self, p: f64) -> Result<f64> {

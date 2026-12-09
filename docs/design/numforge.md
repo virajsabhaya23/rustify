@@ -50,7 +50,7 @@ diagnostic (`error_estimate`, `residual`, …) so callers never guess.
 
 | Module | Contents | Numerical method |
 | --- | --- | --- |
-| `special` | `erf`, `erfc`, `gamma`, `ln_gamma`, `digamma`, `ln_beta`, `betainc`, `gammainc_p/q`, `bessel_j0/j1/jn`, `bessel_y0/y1`, `zeta`, `lambert_w0/wm1` | Lanczos `ln_gamma`; continued fractions (Lentz) for incomplete beta/gamma; rational Chebyshev approximations for Bessel (Abramowitz & Stegun 9.4/9.8); Euler–Maclaurin for ζ |
+| `special` | `erf`, `erfc`, `gamma`, `ln_gamma`, `digamma`, `ln_beta`, `betainc`, `betainc_q`, `gammainc_p/q`, `bessel_j0/j1/jn`, `bessel_y0/y1`, `zeta`, `lambert_w0/wm1` | Stirling `ln_gamma`; continued fractions (Lentz) for incomplete beta/gamma; asymptotic `ln_beta` when one shape is large; rational Chebyshev approximations for Bessel (Abramowitz & Stegun 9.4/9.8); Euler–Maclaurin for ζ |
 | `quad` | `integrate`, `integrate_inf`, `integrate_with` | adaptive Gauss–Kronrod 15/7 (QUADPACK `qk15` nodes), bisection refinement, infinite ranges via `t = 1/(1-x)`-style transforms |
 | `ode` | `solve_ivp` | Dormand–Prince 5(4) with PI step control, initial-step heuristic from Hairer |
 | `optimize` | `nelder_mead`, `bfgs`, `least_squares_lm`, `brentq`, `bisect`, `newton` | standard; BFGS with Wolfe-ish backtracking, numerical gradient when none supplied |

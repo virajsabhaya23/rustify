@@ -199,7 +199,40 @@ pub fn ln_beta(a: f64, b: f64) -> Result<f64> {
             value: if a <= 0.0 { a } else { b },
         });
     }
-    Ok(ln_gamma_pos(a) + ln_gamma_pos(b) - ln_gamma_pos(a + b))
+    Ok(ln_beta_pos(a, b))
+}
+
+/// `ln B(a, b)` without validation.
+///
+/// The direct difference `ln Γ(a) + ln Γ(b) - ln Γ(a + b)` loses about
+/// `1e-9` absolute once the logs reach `1e6` (a Student-t tail at one million
+/// degrees of freedom is the practical case). When one shape is at most 1 and
+/// the other at least `1e4`, the asymptotic difference below avoids forming
+/// the large logs at all and stays at machine precision.
+fn ln_beta_pos(a: f64, b: f64) -> f64 {
+    if a >= 1.0e4 && b <= 1.0 {
+        return ln_beta_large_small(a, b);
+    }
+    if b >= 1.0e4 && a <= 1.0 {
+        return ln_beta_large_small(b, a);
+    }
+    ln_gamma_pos(a) + ln_gamma_pos(b) - ln_gamma_pos(a + b)
+}
+
+/// `ln B(x, s)` for large `x` and `s <= 1`.
+///
+/// From Stirling's series:
+///
+/// ```text
+/// ln Γ(x+s) - ln Γ(x) = s ln x + (x+s-1/2) ln(1+s/x) - s
+///   + 1/(12(x+s)) - 1/(12x) - 1/(360(x+s)^3) + 1/(360x^3) + ...
+/// ```
+///
+/// and `ln B = ln Γ(s) - (ln Γ(x+s) - ln Γ(x))`.
+fn ln_beta_large_small(x: f64, s: f64) -> f64 {
+    let correction = 1.0 / (12.0 * x) - 1.0 / (12.0 * (x + s)) + 1.0 / (360.0 * (x + s).powi(3))
+        - 1.0 / (360.0 * x.powi(3));
+    ln_gamma_pos(s) - s * x.ln() - (x + s - 0.5) * (s / x).ln_1p() + s + correction
 }
 
 /// Beta function `B(a, b)`.
@@ -284,36 +317,81 @@ fn betacf(a: f64, b: f64, x: f64) -> f64 {
 /// # Ok::<(), numforge::Error>(())
 /// ```
 pub fn betainc(a: f64, b: f64, x: f64) -> Result<f64> {
-    finite(a, "betainc.a")?;
-    finite(b, "betainc.b")?;
-    finite(x, "betainc.x")?;
-    if a <= 0.0 || b <= 0.0 {
-        return Err(Error::Domain {
-            what: "betainc",
-            value: if a <= 0.0 { a } else { b },
-        });
-    }
-    if !(0.0..=1.0).contains(&x) {
-        return Err(Error::Domain {
-            what: "betainc.x",
-            value: x,
-        });
-    }
+    validate_beta(a, b, x)?;
     if x == 0.0 {
         return Ok(0.0);
     }
     if x == 1.0 {
         return Ok(1.0);
     }
-    let ln_front =
-        a * x.ln() + b * (1.0 - x).ln() - ln_gamma_pos(a) - ln_gamma_pos(b) + ln_gamma_pos(a + b);
-    let front = ln_front.exp();
-    let value = if x < (a + 1.0) / (a + b + 2.0) {
+    let front = beta_front(a, b, x);
+    let value = if x < beta_threshold(a, b) {
         front * betacf(a, b, x) / a
     } else {
         1.0 - front * betacf(b, a, 1.0 - x) / b
     };
     Ok(value.clamp(0.0, 1.0))
+}
+
+/// Upper regularised incomplete beta function `1 - I_x(a, b)`.
+///
+/// The branch that makes the requested tail the **direct** continued fraction
+/// is selected, so a tail near zero is not the difference of two nearly equal
+/// numbers. `betainc(a, b, 0.9999)` can only return `1` when the complement is
+/// `1e-23`; this function returns the `1e-23`.
+///
+/// # Errors
+///
+/// Returns [`Error::Domain`] unless `a > 0`, `b > 0` and `0 ≤ x ≤ 1`.
+///
+/// ```
+/// use numforge::special;
+/// assert!((special::betainc_q(2.0, 3.0, 0.5)? - 0.3125).abs() < 1e-15);
+/// assert!((special::betainc(2.0, 3.0, 0.5)? + special::betainc_q(2.0, 3.0, 0.5)? - 1.0).abs() < 1e-15);
+/// # Ok::<(), numforge::Error>(())
+/// ```
+pub fn betainc_q(a: f64, b: f64, x: f64) -> Result<f64> {
+    validate_beta(a, b, x)?;
+    if x == 0.0 {
+        return Ok(1.0);
+    }
+    if x == 1.0 {
+        return Ok(0.0);
+    }
+    let front = beta_front(a, b, x);
+    let value = if x < beta_threshold(a, b) {
+        1.0 - front * betacf(a, b, x) / a
+    } else {
+        front * betacf(b, a, 1.0 - x) / b
+    };
+    Ok(value.clamp(0.0, 1.0))
+}
+
+fn validate_beta(a: f64, b: f64, x: f64) -> Result<()> {
+    finite(a, "beta.a")?;
+    finite(b, "beta.b")?;
+    finite(x, "beta.x")?;
+    if a <= 0.0 || b <= 0.0 {
+        return Err(Error::Domain {
+            what: "beta shape",
+            value: if a <= 0.0 { a } else { b },
+        });
+    }
+    if !(0.0..=1.0).contains(&x) {
+        return Err(Error::Domain {
+            what: "beta.x",
+            value: x,
+        });
+    }
+    Ok(())
+}
+
+fn beta_threshold(a: f64, b: f64) -> f64 {
+    (a + 1.0) / (a + b + 2.0)
+}
+
+fn beta_front(a: f64, b: f64, x: f64) -> f64 {
+    (a * x.ln() + b * (1.0 - x).ln() - ln_beta_pos(a, b)).exp()
 }
 
 /// Series representation of the lower regularised incomplete gamma `P(a, x)`.
