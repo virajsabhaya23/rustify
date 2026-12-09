@@ -942,7 +942,9 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "nalgebra",
+ "numforge",
  "proptest",
+ "serde_json",
 ]
 
 [[package]]

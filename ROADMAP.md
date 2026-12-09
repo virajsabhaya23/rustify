@@ -20,13 +20,17 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. Both remaining items are duplication debt found in review; the
-two 0.1 performance items are closed with measurements (below). None is a wish
-list.
+crate docs list. One duplication debt remains; the p-value item and the two 0.1
+performance items are closed with measurements (below). None is a wish list.
 
-1. **`statforge` p-values → `numforge::dist`** — remove the duplicated incomplete
-   beta/gamma kernels; this was a deliberate 0.1 parallel-work decision, recorded
-   in `docs/design/statforge.md`.
+1. ~~**`statforge` p-values → `numforge::dist`**~~ — closed 2026-12-09.
+   `statforge` now calls the survival functions of `StudentT`, `FisherF`,
+   `ChiSquared` and `Normal`, and its own beta/gamma kernels are deleted.
+   `numforge::dist` gained direct `sf` methods and the F distribution. The move
+   also forced a stable `ln_beta` for one large and one small shape, and a direct
+   beta upper tail: a million-degree t tail used to lose ten digits to
+   cancellation. Checked against 142 statsmodels/SciPy references
+   (`scripts/pvalue_reference.py`).
 2. **`statforge` dense linear algebra → `numforge::linalg`** — the IRLS Cholesky
    factor, triangular solve and inverse duplicate `numforge::linalg::{cholesky,
    solve, inv}`. Consolidating means taking the dependency and avoiding an

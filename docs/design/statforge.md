@@ -49,11 +49,12 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by conditional sum of squares + Nelder–Mead (local, 60 lines; consolidated into `numforge` in 0.2) |
 | `summary` | `Summary` with `Display` (plain-text aligned table) and `to_rows()` for plotting |
 
-The p-value machinery (`betainc`, `gammainc`) is a small internal `pval` module
-in 0.1 — ~70 lines of continued fractions, tested against published t/F/χ²
-values. **Known duplication:** `numforge::dist` will own this in 0.2 and
-`statforge` will delegate; tracked as a roadmap item so the boundary is honest
-rather than pretended.
+P-values are not a kernel of this crate. `pval` maps each statistic onto
+`numforge::dist`'s survival functions (`StudentT`, `FisherF`, `ChiSquared`,
+`Normal`), which own the incomplete-beta/gamma code and its mpmath fixtures.
+`statforge` keeps only `t_crit_975`, a bisection on the t tail for the summary
+table. The tail itself is checked against 142 statsmodels/SciPy reference
+values, with relative error on the far tails.
 
 ## Why it is differentiated
 
