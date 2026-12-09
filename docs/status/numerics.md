@@ -23,8 +23,10 @@ p-values stay relatively accurate where `1 - cdf` would cancel.
 Unit, fixture (136 mpmath rows at 40 digits, plus 5 `NumPy` linear-algebra
 cases), proptest and doc tests, 0 failures. Pedantic clippy clean, fmt clean.
 The `Cholesky` factor, solve and triangular inverse match `NumPy` at `1e-13`
-relative (`1e-10` for a scaled Hilbert matrix), and a refactor into an existing
-buffer produces the same factor bits as a fresh factorisation. `ln_beta` has a stable asymptotic
+relative, or absolute below 1 (`1e-10` for a scaled Hilbert matrix), and a
+refactor into an existing buffer produces the same factor bits as a fresh
+factorisation. The pivot floor (`1e-14` times the largest diagonal entry) and
+the failed-refactor state are covered by unit tests. `ln_beta` has a stable asymptotic
 branch for one large and one small shape, and `betainc_q` returns a small upper
 beta tail without subtracting from 1. The touched CDFs return `NaN` for `NaN`
 input and their correct 0/1 limits at infinities; `FisherF` also handles a

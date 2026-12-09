@@ -392,7 +392,7 @@ fn irls_normal(
     let mut scale = vec![0.0_f64; p];
     let mut step = vec![0.0_f64; p];
     let mut new_beta = vec![0.0_f64; p];
-    let mut factor = Cholesky::zeros(p);
+    let mut factor = Cholesky::workspace(p).ok()?;
     for iteration in 0..100 {
         weighted_cross_into(&mut cross, &mut rhs, rows, y, family, &beta, p);
         equilibrate_into(&mut cross, &mut rhs, &mut scale, p)?;
@@ -706,7 +706,7 @@ fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> 
 mod tests {
     use super::{Family, glm};
     use crate::data::{Column, DataFrame};
-    use numforge::linalg::DMatrix;
+    use numforge::linalg::{Cholesky, DMatrix};
 
     fn frame() -> DataFrame {
         DataFrame::from_columns(vec![
@@ -853,6 +853,132 @@ mod tests {
                 assert!(
                     (got - expected).abs() < 1e-11 * expected.abs().max(1.0),
                     "{label} ({j}, {k}): {got} vs {expected}"
+                );
+            }
+        }
+    }
+
+    /// The Cholesky factor, triangular solve and triangular inverse that this
+    /// module used before the 0.2 move to `numforge::linalg`, frozen as a
+    /// witness. Do not tidy these loops: the assertion below is bit equality
+    /// with the deleted implementation, not closeness.
+    fn legacy_cholesky(cross: &[f64], p: usize) -> Vec<f64> {
+        let mut lower = vec![0.0_f64; p * p];
+        for j in 0..p {
+            let mut pivot = cross[j * p + j];
+            for k in 0..j {
+                pivot -= lower[j * p + k] * lower[j * p + k];
+            }
+            assert!(pivot.is_finite() && pivot > 1e-14, "legacy pivot {pivot}");
+            let diagonal = pivot.sqrt();
+            lower[j * p + j] = diagonal;
+            for i in (j + 1)..p {
+                let mut value = cross[i * p + j];
+                for k in 0..j {
+                    value -= lower[i * p + k] * lower[j * p + k];
+                }
+                lower[i * p + j] = value / diagonal;
+            }
+        }
+        lower
+    }
+
+    fn legacy_cholesky_solve(lower: &[f64], rhs: &[f64], p: usize) -> Vec<f64> {
+        let mut forward = vec![0.0_f64; p];
+        for i in 0..p {
+            let mut value = rhs[i];
+            for k in 0..i {
+                value -= lower[i * p + k] * forward[k];
+            }
+            forward[i] = value / lower[i * p + i];
+        }
+        let mut solution = vec![0.0_f64; p];
+        for i in (0..p).rev() {
+            let mut value = forward[i];
+            for k in (i + 1)..p {
+                value -= lower[k * p + i] * solution[k];
+            }
+            solution[i] = value / lower[i * p + i];
+        }
+        solution
+    }
+
+    fn legacy_lower_inverse(lower: &[f64], p: usize) -> Vec<f64> {
+        let mut inverse = vec![0.0_f64; p * p];
+        for column in 0..p {
+            inverse[column * p + column] = 1.0 / lower[column * p + column];
+            for i in (column + 1)..p {
+                let mut value = 0.0;
+                for k in column..i {
+                    value += lower[i * p + k] * inverse[k * p + column];
+                }
+                inverse[i * p + column] = -value / lower[i * p + i];
+            }
+        }
+        inverse
+    }
+
+    fn bits(values: &[f64]) -> Vec<u64> {
+        values.iter().map(|value| value.to_bits()).collect()
+    }
+
+    #[test]
+    fn the_factor_matches_the_deleted_kernels_bit_for_bit() {
+        // A three-column logit design at a fixed non-answer iterate, so every
+        // weight is non-trivial and the cross-product is not near-diagonal.
+        let mut df = logistic_frame();
+        let x = df.numeric("x").unwrap().to_vec();
+        df.push_column(
+            "x2",
+            Column::Numeric(x.iter().map(|value| value * value).collect()),
+        )
+        .unwrap();
+        let parsed = crate::formula::parse("y ~ x + x2").unwrap();
+        let spec = crate::design::DesignSpec::fit(&df, &parsed).unwrap();
+        let design = spec.apply(&df).unwrap();
+        let response = df.numeric("y").unwrap().to_vec();
+        let (n, p) = (design.nrows(), design.ncols());
+        let mut rows = vec![0.0_f64; n * p];
+        for j in 0..p {
+            for (i, value) in design.column(j).iter().enumerate() {
+                rows[i * p + j] = *value;
+            }
+        }
+        let beta = vec![0.3, -0.2, 0.1];
+        let mut cross = vec![0.0_f64; p * p];
+        let mut rhs = vec![0.0_f64; p];
+        let mut scale = vec![0.0_f64; p];
+        super::weighted_cross_into(
+            &mut cross,
+            &mut rhs,
+            &rows,
+            &response,
+            Family::Binomial,
+            &beta,
+            p,
+        );
+        super::equilibrate_into(&mut cross, &mut rhs, &mut scale, p).unwrap();
+
+        let mut factor = Cholesky::workspace(p).unwrap();
+        factor.refactor(&cross, p).unwrap();
+        let mut step = vec![0.0_f64; p];
+        factor.solve_into(&rhs, &mut step).unwrap();
+        let inverse = factor.inverse_lower().unwrap();
+
+        let legacy_lower = legacy_cholesky(&cross, p);
+        assert_eq!(bits(factor.lower()), bits(&legacy_lower), "factor bits");
+        assert_eq!(
+            bits(&step),
+            bits(&legacy_cholesky_solve(&legacy_lower, &rhs, p)),
+            "step bits"
+        );
+        let legacy_inverse = legacy_lower_inverse(&legacy_lower, p);
+        for i in 0..p {
+            for j in 0..p {
+                assert_eq!(
+                    inverse[(i, j)].to_bits(),
+                    legacy_inverse[i * p + j].to_bits(),
+                    "inverse ({i}, {j})"
                 );
             }
         }

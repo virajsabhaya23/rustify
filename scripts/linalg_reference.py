@@ -13,8 +13,11 @@ Run in the benchmark virtualenv:
 
 The row layout is `[name, n, matrix, rhs, lower, solve, inverse_lower, tol]`,
 with matrices flattened row-major. `--check` recomputes the fixture and
-compares it with the committed file at 1e-12 relative, so a different BLAS or
-NumPy release does not turn a last-bit difference into a failure.
+compares it with the committed file at 1e-12 relative, or absolutely below 1,
+so a different BLAS or NumPy release does not turn a last-bit difference into
+a failure. LAPACK leaves rounding noise in the upper triangle of `L` and of
+`L⁻¹`; that noise is zeroed before the fixture is written, because the Rust
+side never produces or compares it.
 """
 
 from __future__ import annotations
@@ -40,6 +43,10 @@ def case(
     assert a.shape == (n, n), f"{name}: matrix must be square"
     assert len(rhs) == n, f"{name}: right-hand side must have n entries"
     lower = np.linalg.cholesky(a)
+    inverse = np.linalg.inv(lower)
+    above = np.triu_indices(n, 1)
+    lower[above] = 0.0
+    inverse[above] = 0.0
     return [
         name,
         float(n),
@@ -47,7 +54,7 @@ def case(
         [float(value) for value in rhs],
         [float(value) for value in lower.ravel()],
         [float(value) for value in np.linalg.solve(a, np.asarray(rhs, dtype=float))],
-        [float(value) for value in np.linalg.inv(lower).ravel()],
+        [float(value) for value in inverse.ravel()],
         tol,
     ]
 
@@ -111,7 +118,7 @@ def check(committed: list[list[Any]], generated: list[list[Any]]) -> int:
                 if not (math.isfinite(left) and math.isfinite(right)):
                     print(f"{want[0]}[{field}]: non-finite value", file=sys.stderr)
                     return 1
-                difference = abs(left - right) / max(abs(left), 1e-300)
+                difference = abs(left - right) / max(abs(left), 1.0)
                 worst = max(worst, difference)
                 if difference > 1e-12:
                     print(

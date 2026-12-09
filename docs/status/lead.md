@@ -41,15 +41,15 @@ Updated 2026-12-07.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
-  bit-identical, and criterion reports no measurable speed change (45.13 →
-  44.52 ms, −0.5%, p = 0.48). The factor itself is checked against NumPy on five
-  SPD matrices.
+  bit-identical, pinned by a test that keeps the deleted loops as a witness;
+  criterion reports no measurable speed change (45.13 → 44.52 ms, −0.5%,
+  p = 0.48). The factor itself is checked against NumPy on five SPD matrices.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **566 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **569 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems

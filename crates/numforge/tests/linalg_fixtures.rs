@@ -5,7 +5,8 @@
 //! `tests/golden/linalg.json` comes from `NumPy` 2.5.5, not from `numforge`:
 //! `np.linalg.cholesky`, `np.linalg.solve` and `np.linalg.inv` on five
 //! symmetric positive-definite matrices, including a scaled Hilbert matrix.
-//! `scripts/linalg_reference.py` regenerates and checks the fixture.
+//! `scripts/linalg_reference.py` regenerates and checks the fixture. Each
+//! comparison is `tol` relative, or absolute when the reference is below 1.
 //!
 //! The rows are `[name, n, matrix, rhs, lower, solve, inverse_lower, tol]`,
 //! with matrices flattened row-major. Only the lower triangle of the matrix is
@@ -83,7 +84,7 @@ fn cholesky_matches_numpy_reference() {
     let Json::Arr(rows) = Parser::new(LINALG_JSON).value() else {
         panic!("linalg fixture root must be an array");
     };
-    assert!(rows.len() >= 4, "suspiciously few linalg fixtures");
+    assert_eq!(rows.len(), 5, "linalg fixture count changed");
     let count = rows.len();
     for row in rows {
         let Json::Arr(items) = row else {
@@ -142,7 +143,7 @@ fn cholesky_matches_numpy_reference() {
         }
         let packed = Cholesky::from_lower(&triangle, n).unwrap();
         assert_eq!(packed.lower(), factor.lower(), "{name}: packed lower");
-        let mut reused = Cholesky::zeros(n);
+        let mut reused = Cholesky::workspace(n).unwrap();
         reused.refactor(&triangle, n).unwrap();
         assert_eq!(reused.lower(), factor.lower(), "{name}: refactored lower");
         assert!(
