@@ -281,8 +281,8 @@ tuple returns. Accuracy bar: `1e-12` relative error against committed
 SciPy-generated fixtures for `special` and `dist`, `1e-10` for `quad` on smooth
 integrands, `1e-8` for ODE/optimization convergence. The `linalg::Cholesky`
 factor, its solve and its triangular inverse are checked against `NumPy`
-(`scripts/linalg_reference.py`, five matrices, `1e-13` relative, `1e-10` for a
-scaled Hilbert matrix).
+(`scripts/linalg_reference.py`, five matrices, `1e-13` relative or absolute
+below 1, `1e-10` for a scaled Hilbert matrix).
 
 ---
 

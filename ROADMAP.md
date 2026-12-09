@@ -38,11 +38,13 @@ the two 0.1 performance items are closed too. None is a wish list.
    solves both triangular passes into a caller-owned step vector, and builds the
    covariance from `Cholesky::inverse_lower`. The 200-row logit fixture produces
    bit-identical coefficients, standard errors, deviance, log-likelihood and
-   fitted means. Criterion reports no measurable speed change on the logit
-   benchmark (45.13 → 44.52 ms, −0.5%, p = 0.48), which is expected for a
-   121-element factor; the win is the deleted duplicate kernels. The factor is
-   checked against NumPy's factor, LU solve and triangular inverse on five
-   SPD matrices (`scripts/linalg_reference.py`).
+   fitted means; a unit test keeps the deleted loops as a witness and asserts
+   bit equality of the factor, the step and the triangular inverse. Criterion
+   reports no measurable speed change on the logit benchmark (45.13 → 44.52 ms,
+   −0.5%, p = 0.48), which is expected for a 121-element factor; the win is the
+   deleted duplicate kernels. The factor is checked against NumPy's factor, LU
+   solve and triangular inverse on five SPD matrices
+   (`scripts/linalg_reference.py`).
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`

@@ -19,7 +19,7 @@ CSS-ARIMA with Nelder–Mead and undifferenced forecasts).
 
 ## Verification
 
-92 tests: 70 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
+93 tests: 71 unit + 21 integration + 1 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
@@ -34,7 +34,11 @@ values (coefficients to 1e-11, standard errors to 1e-6) from
 and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
 The 0.2 linear-algebra move left the 200-row logit fit bit-identical
 (coefficients, standard errors, deviance, log-likelihood and fitted means all
-compare equal at the bit level).
+compare equal at the bit level). `the_factor_matches_the_deleted_kernels_bit_for_bit`
+keeps the deleted Cholesky factor, triangular solve and triangular inverse in
+the test module as a witness and compares the bits of the factor, the step and
+the inverse on a three-column logit cross-product, so the claim stays tested
+after the temporary before/after snapshot is gone.
 
 Criterion (1e5×10, release): OLS 16.2 ms, WLS 16.8 ms, HC3 3.6 ms (9.0 ms before
 rank-one accumulation), design matrix

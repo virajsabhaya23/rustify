@@ -76,18 +76,23 @@ pub struct Cholesky {
 impl Cholesky {
     /// Factor the symmetric positive-definite matrix `a`.
     ///
-    /// The lower triangle of `a` is read; the upper triangle is ignored.
+    /// The lower triangle of `a` is read, and a non-finite entry anywhere in
+    /// `a` is rejected.
     ///
     /// # Errors
     ///
     /// [`Error::EmptyInput`] for an empty matrix, [`Error::Dimension`] for a
-    /// non-square matrix, [`Error::NonFinite`] for non-finite entries, and
-    /// [`Error::Domain`] when `a` is not positive definite.
+    /// non-square matrix or an overflowing dimension, [`Error::NonFinite`] for
+    /// non-finite entries, and [`Error::Domain`] when `a` is not positive
+    /// definite.
     pub fn new(a: &DMatrix<f64>) -> Result<Self> {
         check_square(a, "a")?;
         let n = a.nrows();
+        let size = n.checked_mul(n).ok_or(Error::Dimension {
+            what: "cholesky dimension overflows usize",
+        })?;
         let mut factor = Self {
-            lower: vec![0.0; n * n],
+            lower: vec![0.0; size],
             n: 0,
         };
         for j in 0..n {
@@ -120,16 +125,22 @@ impl Cholesky {
         Ok(factor)
     }
 
-    /// Allocate an `n × n` factor buffer without factorising a matrix.
+    /// Allocate a factor buffer for `n × n` matrices without factorising one.
     ///
     /// [`Cholesky::refactor`] fills it. Until a refactor succeeds, the factor
     /// methods return [`Error::EmptyInput`].
-    #[must_use]
-    pub fn zeros(n: usize) -> Self {
-        Self {
-            lower: vec![0.0; n * n],
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Dimension`] when `n * n` does not fit in `usize`.
+    pub fn workspace(n: usize) -> Result<Self> {
+        let size = n.checked_mul(n).ok_or(Error::Dimension {
+            what: "cholesky dimension overflows usize",
+        })?;
+        Ok(Self {
+            lower: vec![0.0; size],
             n: 0,
-        }
+        })
     }
 
     /// Factor a new matrix into the existing buffer.
@@ -147,16 +158,23 @@ impl Cholesky {
         if n == 0 {
             return Err(Error::EmptyInput { what: "cholesky" });
         }
-        if triangle.len() != n * n {
+        let size = n.checked_mul(n).ok_or(Error::Dimension {
+            what: "cholesky dimension overflows usize",
+        })?;
+        if triangle.len() != size {
             return Err(Error::LengthMismatch {
                 a: "lower triangle",
                 b: "n * n",
             });
         }
-        self.lower.resize(n * n, 0.0);
+        self.lower.resize(size, 0.0);
         for j in 0..n {
             for i in j..n {
-                self.lower[i * n + j] = triangle[i * n + j];
+                let value = triangle[i * n + j];
+                if !value.is_finite() {
+                    return Err(Error::NonFinite { what: "cholesky" });
+                }
+                self.lower[i * n + j] = value;
             }
         }
         factor_lower(&mut self.lower, n)?;
@@ -174,7 +192,7 @@ impl Cholesky {
     /// held.
     #[must_use]
     pub fn lower(&self) -> &[f64] {
-        &self.lower[..self.n * self.n]
+        if self.n == 0 { &[] } else { &self.lower }
     }
 
     /// Solve `A x = b` into `out`, reusing the caller's buffer.
@@ -207,7 +225,7 @@ impl Cholesky {
         if rhs.iter().any(|v| !v.is_finite()) {
             return Err(Error::NonFinite { what: "b" });
         }
-        let lower = &self.lower[..n * n];
+        let lower = &self.lower;
         for i in 0..n {
             let mut value = rhs[i];
             for k in 0..i {
@@ -247,7 +265,7 @@ impl Cholesky {
         if n == 0 {
             return Err(Error::EmptyInput { what: "cholesky" });
         }
-        let lower = &self.lower[..n * n];
+        let lower = &self.lower;
         for j in 0..n {
             let diagonal = lower[j * n + j];
             if !diagonal.is_finite() || diagonal <= 0.0 {
@@ -344,12 +362,15 @@ pub fn lstsq(a: &DMatrix<f64>, b: &DVector<f64>) -> Result<DVector<f64>> {
 
 /// Cholesky factor `L` with `A = L Lᵀ`, for symmetric positive-definite `A`.
 ///
-/// The lower triangle of `a` is read. For the reusable factor behind this
-/// function, see [`Cholesky`].
+/// The lower triangle of `a` is read. A pivot below `1e-14` times the largest
+/// diagonal entry is treated as not positive definite, so a matrix whose
+/// diagonal spans more than about 14 orders of magnitude is rejected even when
+/// it is positive definite in exact arithmetic. For the reusable factor behind
+/// this function, see [`Cholesky`].
 ///
 /// # Errors
 ///
-/// [`Error::Domain`] when the matrix is not positive definite.
+/// [`Error::Domain`] when the matrix is not positive definite to that floor.
 pub fn cholesky(a: &DMatrix<f64>) -> Result<DMatrix<f64>> {
     let factor = Cholesky::new(a)?;
     let n = factor.n();
@@ -489,7 +510,7 @@ mod tests {
         let first = DMatrix::from_row_slice(2, 2, &[4.0, 2.0, 2.0, 3.0]);
         let second = DMatrix::from_row_slice(2, 2, &[9.0, 3.0, 3.0, 5.0]);
         let triangle = lower_triangle(&second);
-        let mut factor = Cholesky::zeros(2);
+        let mut factor = Cholesky::workspace(2).unwrap();
         assert!(factor.solve(&DVector::zeros(2)).is_err());
         factor.refactor(&triangle, 2).unwrap();
         let fresh = Cholesky::from_lower(&triangle, 2).unwrap();
@@ -502,13 +523,47 @@ mod tests {
     }
 
     #[test]
-    fn cholesky_rejects_bad_input() {
+    fn a_failed_refactor_leaves_no_usable_factor() {
+        let good = DMatrix::from_row_slice(2, 2, &[4.0, 2.0, 2.0, 3.0]);
+        let indefinite = DMatrix::from_row_slice(2, 2, &[1.0, 2.0, 2.0, 1.0]);
+        let mut factor = Cholesky::new(&good).unwrap();
+        assert!(factor.refactor(&lower_triangle(&indefinite), 2).is_err());
+        assert!(factor.solve(&DVector::from_row_slice(&[1.0, 2.0])).is_err());
+        assert!(factor.inverse_lower().is_err());
+        assert_eq!(factor.lower(), [0.0_f64; 0]);
+        factor.refactor(&lower_triangle(&good), 2).unwrap();
+        assert!(factor.solve(&DVector::from_row_slice(&[1.0, 2.0])).is_ok());
+    }
+
+    #[test]
+    fn the_pivot_floor_is_relative_to_the_diagonal_scale() {
+        // Each diagonal entry is far below the absolute 1e-14 floor, but the
+        // matrix is 1e-20 times the identity and is perfectly conditioned.
+        let tiny = DMatrix::from_row_slice(2, 2, &[1e-20, 0.0, 0.0, 1e-20]);
+        assert!(Cholesky::new(&tiny).is_ok());
+        let accepted = DMatrix::from_row_slice(2, 2, &[1e-13, 0.0, 0.0, 1.0]);
+        assert!(Cholesky::new(&accepted).is_ok());
+        let rejected = DMatrix::from_row_slice(2, 2, &[1e-15, 0.0, 0.0, 1.0]);
+        assert!(Cholesky::new(&rejected).is_err());
+    }
+
+    #[test]
+    fn cholesky_rejects_bad_input_without_panicking() {
         let indefinite = DMatrix::from_row_slice(2, 2, &[1.0, 2.0, 2.0, 1.0]);
         assert!(Cholesky::new(&indefinite).is_err());
         assert!(Cholesky::from_lower(&[1.0, 0.0, 0.0], 2).is_err());
         assert!(Cholesky::from_lower(&[], 0).is_err());
+        assert!(Cholesky::from_lower(&[], usize::MAX).is_err());
+        assert!(Cholesky::workspace(usize::MAX).is_err());
         let nan = DMatrix::from_row_slice(2, 2, &[f64::NAN, 0.0, 0.0, 1.0]);
         assert!(Cholesky::new(&nan).is_err());
+        // A non-finite off-diagonal entry must be reported as non-finite, not
+        // as a domain error from the pivot that sees it.
+        let nan_off = [1.0, 0.0, f64::NAN, 1.0];
+        assert_eq!(
+            Cholesky::from_lower(&nan_off, 2).unwrap_err(),
+            Error::NonFinite { what: "cholesky" }
+        );
         let factor = Cholesky::new(&DMatrix::from_row_slice(1, 1, &[4.0])).unwrap();
         assert!(factor.solve(&DVector::zeros(2)).is_err());
         assert!(factor.solve_into(&[1.0], &mut [0.0, 0.0]).is_err());
