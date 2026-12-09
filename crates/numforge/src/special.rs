@@ -337,8 +337,8 @@ pub fn betainc(a: f64, b: f64, x: f64) -> Result<f64> {
 ///
 /// The branch that makes the requested tail the **direct** continued fraction
 /// is selected, so a tail near zero is not the difference of two nearly equal
-/// numbers. `betainc(a, b, 0.9999)` can only return `1` when the complement is
-/// `1e-23`; this function returns the `1e-23`.
+/// numbers. `betainc(2, 10, 0.99)` rounds to `1` because its complement is
+/// `1.09e-19`; this function returns the complement.
 ///
 /// # Errors
 ///
@@ -348,6 +348,8 @@ pub fn betainc(a: f64, b: f64, x: f64) -> Result<f64> {
 /// use numforge::special;
 /// assert!((special::betainc_q(2.0, 3.0, 0.5)? - 0.3125).abs() < 1e-15);
 /// assert!((special::betainc(2.0, 3.0, 0.5)? + special::betainc_q(2.0, 3.0, 0.5)? - 1.0).abs() < 1e-15);
+/// assert!(special::betainc(2.0, 10.0, 0.99)? == 1.0);
+/// assert!(special::betainc_q(2.0, 10.0, 0.99)? > 0.0);
 /// # Ok::<(), numforge::Error>(())
 /// ```
 pub fn betainc_q(a: f64, b: f64, x: f64) -> Result<f64> {
