@@ -176,7 +176,8 @@ Conventions to keep:
 * public APIs return `Result` and never panic on user data;
 * every public item has `# Errors` and an example in the crate docs;
 * golden fixtures are JSON, loaded by a small line parser, with a
-  `scripts/*_reference.py --check` job in CI (the GLM and contrast pattern);
+  `scripts/*_reference.py --check` step in the local gate (the GLM and contrast
+  pattern);
 * the status file `docs/status/statistics.md`, the design doc
   `docs/design/statforge.md` and `ROADMAP.md` are updated in the same change;
 * `cargo fmt --all --check`, pedantic clippy with `-D warnings`, `cargo test
@@ -249,11 +250,10 @@ MA(1), MA(2), MA(3), ARMA(2,1) and ARMA(2,2).
      zero, otherwise use the sample mean;
    * if `phi` is non-stationary or `theta` non-invertible, shrink both by 0.9
      until the PACF map succeeds; if it still fails, start from zeros.
-2. Multi-start: Hannan-Rissanen, zeros (with the sample mean), and the
-   Hannan-Rissanen shrinkage path if it differs. Run BFGS from each and keep the
-   best final likelihood. On the fixtures the Hannan-Rissanen start alone
-   reaches the statsmodels optimum for MA(2), MA(3) and ARMA(2,2); zeros is the
-   deterministic fallback.
+2. Multi-start: Hannan-Rissanen (with its shrink loop) and zeros (with the
+   sample mean). Run BFGS from each and keep the best final likelihood. On the
+   fixtures the Hannan-Rissanen start alone reaches the statsmodels optimum for
+   MA(2), MA(3) and ARMA(2,2); zeros is the deterministic fallback.
 3. BFGS with central differences, `g_tol = 1e-7`, `x_tol = 1e-10`,
    `max_iter = 1000`. If it returns `NotConverged`, run Nelder-Mead from the
    same start and keep the better finite point. Return `Error::Convergence`
@@ -265,10 +265,16 @@ MA(1), MA(2), MA(3), ARMA(2,1) and ARMA(2,2).
 
 At the MLE, compute the central-difference Hessian of the negative profile
 log-likelihood in `(intercept, ar..., ma...)`, with
-`h = 1e-4 * (1 + |x|)`. Invert it; the diagonal square roots are the standard
-errors. `se(sigma2) = sigma2 * sqrt(2 / n_eff)`. The profile and joint
-information agree on the mean/ARMA block, and the cross terms vanish at the
-MLE, so this is the observed information of the full parameter vector.
+`h = 1e-4 * (1 + |x|)`. If a central step would leave the stationary or
+invertible region, use a second-order one-sided difference for that coordinate
+and a mixed one-sided difference for its off-diagonal entries. Invert the
+Hessian; the diagonal square roots are the standard errors.
+`se(sigma2) = sigma2 * sqrt(2 / n_eff)`. The cross terms between `sigma2` and
+the mean/ARMA block do not vanish; the inverse of the profile Hessian is the
+corresponding block of the inverse of the joint information (the Schur
+complement), so these are the joint observed-information standard errors for
+the mean and ARMA coefficients. The `sigma2` entry uses the concentrated
+formula.
 
 The plan exposes `se: Vec<f64>` in statsmodels order
 `[intercept, ar.L1.., ma.L1.., sigma2]` and `param_names()` to make the mapping
@@ -355,8 +361,8 @@ Two independent sources, as for the OLS and GLM work.
   This part does not use statsmodels.
 * `--check` refits, diffs the committed values at `1e-6` relative for the
   optimizer-dependent quantities and `1e-9` for the fixed-coefficient Toeplitz
-  values, and fails if the fixture is stale. CI adds it to the existing
-  `statsmodels-reference` job.
+  values, and fails if the fixture is stale. `scripts/check.sh` runs it with the
+  other fixture checks in the local gate.
 
 The Rust integration test rebuilds the same LCG series, fits each model and
 compares at:
@@ -367,7 +373,7 @@ compares at:
 | `sigma2` | `1e-5` relative | follows the likelihood |
 | coefficients | `1e-4` relative | optimiser path, flat surfaces |
 | `se` | `1e-3` relative | observed information vs `approx` finite differences |
-| forecasts | `1e-5` relative | follows coefficients |
+| forecasts | `1e-4` relative | the two optimizers agree on the coefficients to ~`1e-4`, and a forecast inherits that |
 
 The fixed-parameter likelihood values are checked at `1e-10` relative, because
 no optimiser is involved.
@@ -377,7 +383,10 @@ no optimiser is involved.
 * AR(1) exact log-likelihood in closed form, on a short series, `1e-12`.
 * White-noise exact log-likelihood in closed form, `1e-12`.
 * The initial covariance satisfies `P0 = T P0 T' + R R'` and is positive
-  definite for every supported `(p, q)` shape, `1e-10`.
+  definite for the supported shapes, including `p + q = 20` (`1e-10`; the
+  kernel rejects a non-PD result).
+* The kernel rejects nonstationary AR and non-invertible MA coefficients, and
+  a central Hessian step at the boundary falls back to a one-sided step.
 * A direct dense covariance log-likelihood built from a truncated impulse
   response on a 12-point ARMA(2,1) series, `1e-9`; this is the same check the
   Python script performs, in Rust, so it runs without Python too.
@@ -397,9 +406,9 @@ no optimiser is involved.
 * No new dependency; `unsafe` stays forbidden.
 * `cargo fmt --all --check`, pedantic clippy `-D warnings`, `cargo test
   --workspace`, `RUSTDOCFLAGS="-D warnings" cargo doc` clean.
-* CI statsmodels job green with `scripts/arima_reference.py --check`.
+* The local gate is green with `scripts/arima_reference.py --check`.
 * The public API has doc examples; the crate example still compiles.
-* A criterion benchmark records ARIMA(1,1,0) on 1,000 points; no cross-language
+* A criterion benchmark records ARMA(1,1) on 1,000 points; no cross-language
   speed claim without a paired measurement.
 
 ## 7. Risks, unsupported cases and decisions
@@ -407,12 +416,12 @@ no optimiser is involved.
 | Item | Decision |
 | --- | --- |
 | Local maxima, especially near-cancelling ARMA(1,1) | Accepted and documented; deterministic multi-start; the parity fixture avoids the ridge. Standard ARIMA caveat. |
-| Unit roots / boundary estimates | Excluded by the `tanh` clip (`1 - 1e-9`) and documented; a near-unit-root series reports a large coefficient and a warning-free fit. |
+| Unit roots / boundary estimates | Excluded by the `tanh` clip (`1 - 1e-9`); standard errors use a one-sided step at the boundary. A series that wants a unit root can still stop at the boundary and return `Convergence` when the information is not numerically resolvable. Documented. |
 | `d = 2` has no statsmodels trend equivalent | Use the independent Toeplitz oracle and integration tests; document that the intercept is the mean of the second differences. |
-| `se` is observed information, not statsmodels' default OPG | Deliberate: it matches `cov_type="approx"` to `1.5e-5` and is the more stable finite-sample estimator. Documented. |
+| `se` is observed information, not statsmodels' default OPG | Deliberate: the probe matches `cov_type="approx"` to `1.5e-5`; the committed fixture uses `1e-3` to absorb BLAS and version differences. It is the more stable finite-sample estimator. Documented. |
 | Lyapunov cost is `O((p+q)^6)` | Cap `p + q <= 20`; for the supported orders the solve is small (at most `400 x 400`). Documented. |
 | Performance | No target; ARIMA is not on the measured hot path. A criterion bench guards against gross regressions. |
-| Golden fixture staleness | `--check` in CI, like GLM/contrasts. |
+| Golden fixture staleness | `--check` in the local gate, like GLM/contrasts. |
 | Missing/seasonal/exogenous data | Out of scope and documented; the error is explicit for non-finite input. |
 | Forecast intervals | Out of scope; point forecasts only. |
 | Package version | The crate is unpublished and pre-1.0; the `fit` behaviour change is a 0.2 note, not a deprecation. |

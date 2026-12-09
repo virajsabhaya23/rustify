@@ -21,7 +21,7 @@ forecasts).
 
 ## Verification
 
-120 tests: 95 unit + 23 integration + 2 doc, all passing. Pedantic clippy, fmt
+124 tests: 99 unit + 23 integration + 2 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
@@ -33,17 +33,20 @@ degrees of freedom. The
 binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
 values (coefficients to 1e-11, standard errors to 1e-6) from
 `tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
-and CI re-checks with `--check` (1e-10, so a different BLAS is not a failure).
+and the local gate re-checks with `--check` (1e-10, so a different BLAS is not a failure).
 The four contrast codings are fitted on one 20-row, four-level frame and checked
 against `statsmodels` 0.15.0 / `patsy` 1.0.3 coefficients, standard errors and
 R² (tolerance `1e-11`) in `tests/golden/contrasts_reference.json`;
-`scripts/contrasts_reference.py --check` runs in CI. Five ARIMA fits — AR(1),
+`scripts/contrasts_reference.py --check` runs in the local gate. Five ARIMA fits — AR(1),
 MA(2), ARMA(2,1), ARI(1,1,0), IMA(1,1) — match `statsmodels` 0.15.0 on
 deterministic LCG series: coefficients to `1e-4`, log-likelihood and AIC to
 `1e-6`, `cov_type="approx"` standard errors to `1e-3`, forecasts to `1e-4`.
 Four fixed-coefficient likelihoods match a dense Toeplitz evaluation, which
 does not use the filter, to `1e-10` (a unit test, since the kernel is private).
-`scripts/arima_reference.py --check` regenerates the fixture in CI. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
+`scripts/arima_reference.py --check` regenerates the fixture in the local gate.
+The fit rejects nonstationary AR and non-invertible MA coefficients and a state
+covariance that is not positive definite; a central Hessian step that would
+leave the boundary falls back to a one-sided difference. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
 (coefficients, standard errors, deviance, log-likelihood and fitted means all
 compare equal at the bit level). `the_factor_matches_the_deleted_kernels_bit_for_bit`
 keeps the deleted Cholesky factor, triangular solve and triangular inverse in

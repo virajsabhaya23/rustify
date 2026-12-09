@@ -5,7 +5,8 @@
 //! The residual variance is concentrated out. Coefficients are estimated by
 //! BFGS on a partial-autocorrelation parameterisation that makes the AR
 //! polynomial stationary and the MA polynomial invertible. Standard errors are
-//! observed information from a numerical Hessian of the profile likelihood.
+//! observed information from a numerical Hessian of the profile likelihood,
+//! with a one-sided fallback where a central step would leave the boundary.
 //!
 //! Every one of the `n - d` differences contributes to the likelihood; nothing
 //! is conditioned away, unlike conditional sum of squares.
@@ -44,7 +45,8 @@ pub struct Arima {
     pub intercept: f64,
     /// Number of differences.
     pub d: usize,
-    /// Maximum-likelihood residual variance, `SSR / n` on `n - d` observations.
+    /// Maximum-likelihood residual variance: the filter's variance-weighted
+    /// sum of squared innovations divided by `n - d`.
     pub sigma2: f64,
     /// Exact concentrated Gaussian log-likelihood.
     pub loglik: f64,
@@ -54,8 +56,9 @@ pub struct Arima {
     pub order: (usize, usize, usize),
     /// One-step-ahead innovations on the differenced scale, length `n - d`.
     pub residuals: Vec<f64>,
-    /// Observed-information standard errors in
-    /// `[intercept, ar..., ma..., sigma2]` order.
+    /// Observed-information standard errors of the profile likelihood in
+    /// `[intercept, ar..., ma..., sigma2]` order; the `sigma2` entry comes from
+    /// the concentrated variance.
     pub se: Vec<f64>,
     differenced: Vec<f64>,
     last_levels: Vec<f64>,
@@ -65,8 +68,8 @@ impl Arima {
     /// Fit an ARIMA model by exact maximum likelihood.
     ///
     /// The intercept is the mean of the `d`-th differences. The reported
-    /// `sigma2` is the maximum-likelihood estimate (`SSR / n`), and `se` is the
-    /// observed information of the profile likelihood.
+    /// `sigma2` is the maximum-likelihood estimate on `n - d` observations, and
+    /// `se` is the observed information of the profile likelihood.
     ///
     /// # Example
     ///
@@ -102,10 +105,10 @@ impl Arima {
                 "only d = 0, 1 or 2 is supported".into(),
             ));
         }
-        if p + q > MAX_ORDER {
+        if p > MAX_ORDER || q > MAX_ORDER || p + q > MAX_ORDER {
             return Err(Error::InvalidValue(format!(
                 "p + q = {} exceeds the supported maximum of {MAX_ORDER}",
-                p + q
+                p.saturating_add(q)
             )));
         }
         if x.iter().any(|v| !v.is_finite()) {
@@ -172,9 +175,14 @@ impl Arima {
         }
         let p = self.ar.len();
         let q = self.ma.len();
+        let total = self
+            .differenced
+            .len()
+            .checked_add(horizon)
+            .ok_or_else(|| Error::InvalidValue("forecast horizon is too large".into()))?;
         let mut levels = self.differenced.clone();
         let mut innovations = self.residuals.clone();
-        innovations.resize(levels.len() + horizon, 0.0);
+        innovations.resize(total, 0.0);
         let original_length = levels.len();
         for step in 0..horizon {
             let t = original_length + step;
@@ -385,6 +393,7 @@ fn stationary_covariance(
     if (0..m).any(|i| covariance[(i, i)] <= 0.0) {
         return None;
     }
+    covariance.clone().cholesky()?;
     Some(covariance)
 }
 
@@ -411,6 +420,10 @@ fn innovations_loglik(y: &[f64], mu: f64, ar: &[f64], ma: &[f64]) -> Option<Like
         || y.iter().any(|v| !v.is_finite())
         || ar.iter().chain(ma).any(|v| !v.is_finite())
     {
+        return None;
+    }
+    // The likelihood is defined on the stationary, invertible representation.
+    if ar_to_pacf(ar).is_none() || theta_to_pacf(ma).is_none() {
         return None;
     }
     let space = state_space(ar, ma);
@@ -700,7 +713,96 @@ fn exact_fit(y: &[f64], p: usize, q: usize) -> Result<ExactFit> {
     })
 }
 
+/// Hessian by central differences, with a one-sided fallback at a boundary.
+fn numerical_hessian<F>(base: &[f64], evaluate: &F) -> Option<DMatrix<f64>>
+where
+    F: Fn(&[f64]) -> Option<f64>,
+{
+    let k = base.len();
+    let at = evaluate(base)?;
+    let mut steps = vec![0.0; k];
+    let mut plus = vec![false; k];
+    let mut minus = vec![false; k];
+    let mut direction = vec![1.0; k];
+    for i in 0..k {
+        steps[i] = 1e-4 * (1.0 + base[i].abs());
+        let mut up = base.to_vec();
+        let mut down = base.to_vec();
+        up[i] += steps[i];
+        down[i] -= steps[i];
+        plus[i] = evaluate(&up).is_some();
+        minus[i] = evaluate(&down).is_some();
+        if !plus[i] && !minus[i] {
+            return None;
+        }
+        if !plus[i] {
+            direction[i] = -1.0;
+        }
+    }
+    let mut hessian = DMatrix::zeros(k, k);
+    for i in 0..k {
+        for j in i..k {
+            let (hi, hj) = (steps[i], steps[j]);
+            let value = if i == j {
+                if plus[i] && minus[i] {
+                    let mut up = base.to_vec();
+                    let mut down = base.to_vec();
+                    up[i] += hi;
+                    down[i] -= hi;
+                    (evaluate(&up)? - 2.0 * at + evaluate(&down)?) / (hi * hi)
+                } else {
+                    let mut first = base.to_vec();
+                    let mut second = base.to_vec();
+                    first[i] += direction[i] * hi;
+                    second[i] += 2.0 * direction[i] * hi;
+                    (at - 2.0 * evaluate(&first)? + evaluate(&second)?) / (hi * hi)
+                }
+            } else if plus[i] && minus[i] && plus[j] && minus[j] {
+                let mut pp = base.to_vec();
+                let mut pm = base.to_vec();
+                let mut mp = base.to_vec();
+                let mut mm = base.to_vec();
+                pp[i] += hi;
+                pp[j] += hj;
+                pm[i] += hi;
+                pm[j] -= hj;
+                mp[i] -= hi;
+                mp[j] += hj;
+                mm[i] -= hi;
+                mm[j] -= hj;
+                let values = [
+                    evaluate(&pp)?,
+                    evaluate(&pm)?,
+                    evaluate(&mp)?,
+                    evaluate(&mm)?,
+                ];
+                (values[0] - values[1] - values[2] + values[3]) / (4.0 * hi * hj)
+            } else {
+                let mut both = base.to_vec();
+                let mut only_i = base.to_vec();
+                let mut only_j = base.to_vec();
+                both[i] += direction[i] * hi;
+                both[j] += direction[j] * hj;
+                only_i[i] += direction[i] * hi;
+                only_j[j] += direction[j] * hj;
+                (evaluate(&both)? - evaluate(&only_i)? - evaluate(&only_j)? + at) / (hi * hj)
+            };
+            if !value.is_finite() {
+                return None;
+            }
+            hessian[(i, j)] = value;
+            hessian[(j, i)] = value;
+        }
+    }
+    Some(hessian)
+}
+
 /// Observed-information standard errors of the profile likelihood.
+///
+/// The Hessian uses central differences in the natural coefficients. When a
+/// coefficient sits on the stationarity boundary, the central step can leave
+/// the valid region, so that coordinate uses a second-order one-sided
+/// difference and a mixed one-sided difference for its off-diagonal entries.
 fn profile_standard_errors(
     y: &[f64],
     intercept: f64,
@@ -715,56 +817,12 @@ fn profile_standard_errors(
     base.extend_from_slice(ar);
     base.extend_from_slice(ma);
     let k = base.len();
-    let evaluate = |theta: &[f64]| -> f64 {
+    let evaluate = |theta: &[f64]| -> Option<f64> {
         innovations_loglik(y, theta[0], &theta[1..][..p], &theta[1 + p..])
-            .map_or(f64::NAN, |likelihood| -likelihood.loglik)
+            .map(|likelihood| -likelihood.loglik)
     };
-    let at = evaluate(&base);
-    if !at.is_finite() {
-        return Err(Error::Convergence { iterations: 0 });
-    }
-    let mut hessian = DMatrix::zeros(k, k);
-    for i in 0..k {
-        let hi = 1e-4 * (1.0 + base[i].abs());
-        for j in i..k {
-            let hj = 1e-4 * (1.0 + base[j].abs());
-            let value = if i == j {
-                let mut plus = base.clone();
-                let mut minus = base.clone();
-                plus[i] += hi;
-                minus[i] -= hi;
-                let upper = evaluate(&plus);
-                let lower = evaluate(&minus);
-                if !upper.is_finite() || !lower.is_finite() {
-                    return Err(Error::Convergence { iterations: 0 });
-                }
-                (upper - 2.0 * at + lower) / (hi * hi)
-            } else {
-                let mut pp = base.clone();
-                let mut pm = base.clone();
-                let mut mp = base.clone();
-                let mut mm = base.clone();
-                pp[i] += hi;
-                pp[j] += hj;
-                pm[i] += hi;
-                pm[j] -= hj;
-                mp[i] -= hi;
-                mp[j] += hj;
-                mm[i] -= hi;
-                mm[j] -= hj;
-                let values = [evaluate(&pp), evaluate(&pm), evaluate(&mp), evaluate(&mm)];
-                if values.iter().any(|v| !v.is_finite()) {
-                    return Err(Error::Convergence { iterations: 0 });
-                }
-                (values[0] - values[1] - values[2] + values[3]) / (4.0 * hi * hj)
-            };
-            if !value.is_finite() {
-                return Err(Error::Convergence { iterations: 0 });
-            }
-            hessian[(i, j)] = value;
-            hessian[(j, i)] = value;
-        }
-    }
+    let hessian =
+        numerical_hessian(&base, &evaluate).ok_or(Error::Convergence { iterations: 0 })?;
     let covariance = hessian
         .try_inverse()
         .ok_or(Error::Convergence { iterations: 0 })?;
@@ -783,8 +841,8 @@ fn profile_standard_errors(
 #[cfg(test)]
 mod tests {
     use super::{
-        Arima, ar_to_pacf, innovations_loglik, pacf_to_ar, state_space, stationary_covariance,
-        theta_from_pacf, theta_to_pacf,
+        Arima, ar_to_pacf, innovations_loglik, pacf_to_ar, profile_standard_errors, state_space,
+        stationary_covariance, theta_from_pacf, theta_to_pacf,
     };
     use nalgebra::{DMatrix, DVector};
     use numforge::linalg::Cholesky;
@@ -928,6 +986,17 @@ mod tests {
     }
 
     #[test]
+    fn d2_with_ar_terms_forecasts() {
+        let shocks = noise(80, 0x0BAD_F00D_DEAD_BEEF);
+        let x: Vec<f64> = (0..80)
+            .map(|i| 5.0 + 0.2 * (i as f64).powi(2) + shocks[i])
+            .collect();
+        let model = Arima::fit(&x, 1, 2, 0).unwrap();
+        let forecast = model.forecast(3).unwrap();
+        assert!(forecast.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
     fn intercept_is_the_mean_of_the_differences() {
         let x = noise(600, 0x2545_F491_4F6C_DD1D);
         let mean = x.iter().sum::<f64>() / x.len() as f64;
@@ -947,6 +1016,24 @@ mod tests {
     }
 
     #[test]
+    fn near_boundary_standard_errors_use_a_one_sided_step() {
+        let x = ar1(200, 0.6, 0x9E37_79B9_7F4A_7C15);
+        let se = profile_standard_errors(&x, 0.0, &[0.9999], &[], 1.0).unwrap();
+        assert_eq!(se.len(), 3);
+        assert!(se.iter().all(|v| v.is_finite() && *v > 0.0));
+    }
+
+    #[test]
+    fn high_order_covariance_is_positive_definite() {
+        let ar = vec![0.05; 10];
+        let ma = vec![0.05; 10];
+        let space = state_space(&ar, &ma);
+        let covariance = stationary_covariance(&space.transition, &space.loading).unwrap();
+        assert_eq!(covariance.nrows(), 20);
+        assert!(covariance.clone().cholesky().is_some());
+    }
+
+    #[test]
     fn param_names_and_se_have_the_same_length() {
         let x = ar1(300, 0.4, 0x0BAD_F00D_DEAD_BEEF);
         let model = Arima::fit(&x, 2, 0, 1).unwrap();
@@ -960,10 +1047,17 @@ mod tests {
         let x: Vec<f64> = (0..60).map(f64::from).collect();
         assert!(Arima::fit(&x, 1, 3, 0).is_err());
         assert!(Arima::fit(&x, 11, 0, 10).is_err());
+        assert!(Arima::fit(&x, usize::MAX, 0, usize::MAX).is_err());
         let short: Vec<f64> = (0..5).map(f64::from).collect();
         assert!(Arima::fit(&short, 2, 0, 2).is_err());
         let longer = ar1(40, 0.5, 0x2545_F491_4F6C_DD1D);
         assert!(Arima::fit(&longer, 1, 0, 0).unwrap().forecast(0).is_err());
+    }
+
+    #[test]
+    fn huge_horizon_is_an_error() {
+        let model = Arima::fit(&ar1(40, 0.5, 0x2545_F491_4F6C_DD1D), 1, 0, 0).unwrap();
+        assert!(model.forecast(usize::MAX).is_err());
     }
 
     #[test]
@@ -1130,6 +1224,10 @@ mod tests {
         assert!(ar_to_pacf(&[0.5, 0.6]).is_none());
         assert!(theta_to_pacf(&[1.0]).is_none());
         assert_eq!(theta_from_pacf(&[0.5]), vec![-0.5]);
+
+        let y = ar1(50, 0.3, 0x2545_F491_4F6C_DD1D);
+        assert!(innovations_loglik(&y, 0.0, &[1.5, -0.5], &[]).is_none());
+        assert!(innovations_loglik(&y, 0.0, &[], &[1.2]).is_none());
     }
 
     proptest! {

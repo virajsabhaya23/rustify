@@ -116,7 +116,7 @@ point, not another refactor of the solve.
   coefficients and standard errors agree with `statsmodels`: four fits on one
   20-row frame match to `1e-11`, pinned by
   `tests/golden/contrasts_reference.json` and
-  `scripts/contrasts_reference.py --check` in CI. Coding applies inside
+  `scripts/contrasts_reference.py --check` in the local gate. Coding applies inside
   interactions, and `DesignSpec::apply` reuses the same coding on new data.
   An explicit `Treatment` is normalized to the short `C(g)` label; full-rank
   `0 + C(g)` dummy coding is still not supported.
@@ -127,8 +127,9 @@ point, not another refactor of the solve.
   stationarity and invertibility, and BFGS with a Nelder–Mead fallback. Fits
   report observed-information SEs and integrate forecasts back over the
   differences. Five statsmodels 0.15.0 fits and four fixed-parameter Toeplitz
-  likelihoods pin it; `scripts/arima_reference.py --check` runs in CI. A
-  1000-point ARMA(1,1) fit takes 48.5 ms (criterion).
+  likelihoods pin it; `scripts/arima_reference.py --check` runs in the local
+  gate. Invalid AR/MA coefficients are rejected, and boundary standard errors
+  use a one-sided step. A 1000-point ARMA(1,1) fit takes 48.5 ms (criterion).
 * Mixed-effects and survival models: out of scope until the core is stable.
 
 ### `learnforge` — scope decision required
@@ -154,8 +155,8 @@ Not decided in 0.1 because it does not block anything else.
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.
 * Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
-  crate (PyO3 + maturin). The binding surface exists; wheels are not built in CI
-  yet.
+  crate (PyO3 + maturin). The binding surface exists; wheels are not built by
+  the local gate yet.
 * A Quarto/Markdown figure pipeline? Only if a user asks; not a goal.
 * WASM demo page: `plotforge` is `no-fs` in its core and already compiles to
   `wasm32-unknown-unknown`.

@@ -46,7 +46,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
 | `anova` | sequential (type I) F tests between nested models |
 | `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
-| `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by exact Gaussian maximum likelihood: innovations-form Kalman filter with the stationary ARMA covariance, concentrated variance, PACF parameterisation, Hannan–Rissanen and zero starts, BFGS with a Nelder–Mead fallback, observed-information SEs, undifferenced forecasts |
+| `ts` | `acf`, `pacf`, `adf`, `Arima::fit(p,d,q)` by exact Gaussian maximum likelihood: innovations-form Kalman filter with the stationary ARMA covariance, concentrated variance, PACF parameterisation, Hannan–Rissanen and zero starts, BFGS with a Nelder–Mead fallback, observed-information SEs with a one-sided boundary fallback, undifferenced forecasts |
 | `summary` | `Summary` with `Display` (plain-text aligned table) and `to_rows()` for plotting |
 
 P-values are not a kernel of this crate. `pval` maps each statistic onto
@@ -83,9 +83,9 @@ e.g. `x:C(g, Sum)`.
    the actual adoption blocker for statsmodels users.
 2. **Inference, not prediction.** p-values, robust SEs, diagnostics and ANOVA
    tables are the product.
-3. **Deterministic level ordering and column names** so a summary is diffable in
-   CI — reproducible research in a way statsmodels is not (patsy orders by first
-   appearance).
+3. **Deterministic level ordering and column names** so a summary is diffable
+   between runs — reproducible research in a way statsmodels is not (patsy
+   orders by first appearance).
 4. Numerically identical to statsmodels on the reference datasets (checked to
    `1e-10`); see the benchmark table below.
 
@@ -143,7 +143,9 @@ numbers by `crates/statforge/benches/regression.rs`. Recorded in
   IMA(1,1) — on deterministic LCG series match statsmodels 0.15.0
   coefficients, `cov_type="approx"` standard errors, log-likelihood, AIC and
   forecasts. Four fixed-coefficient likelihoods are checked against a dense
-  Toeplitz evaluation that does not use a Kalman filter.
-  `scripts/arima_reference.py --check` runs in CI.
+  Toeplitz evaluation that does not use a Kalman filter. The kernel rejects
+  nonstationary AR and non-invertible MA coefficients and a state covariance
+  that is not positive definite; a boundary standard error uses a one-sided
+  step. `scripts/arima_reference.py --check` runs in the local gate.
 * **Edge cases**: perfect collinearity (`Err(Collinear)`), zero variance,
   n < p, empty frame, non-finite values.
