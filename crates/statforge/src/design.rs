@@ -1,9 +1,14 @@
 //! Design-matrix construction from a parsed [`Formula`].
 //!
-//! Categorical predictors use **treatment coding**: levels are sorted, the first
-//! level is the reference and one indicator column is produced for every other
-//! level (`C(g)[T.level]`). Sorting rather than order-of-appearance is what makes
-//! the design matrix — and therefore every coefficient — reproducible.
+//! Categorical predictors use reduced-rank **contrast coding**: levels are
+//! sorted, then [`Coding`] maps them to `levels - 1` columns. Treatment (the
+//! default) drops the first level (`C(g)[T.b]`), Sum makes the last level the
+//! negative sum of the others (`C(g, Sum)[S.a]`), Helmert compares each level with
+//! the mean of the levels before it (`C(g, Helmert)[H.b]`), and Poly uses
+//! orthonormal polynomial scores (`C(g, Poly).Linear`). The matrices and names
+//! match `patsy` 1.0, the encoder under `statsmodels`. Sorting rather than
+//! order-of-appearance is what makes the design matrix — and therefore every
+//! coefficient — reproducible.
 //!
 //! [`DesignSpec`] is the fitted encoding: it stores the training levels so that
 //! [`DesignSpec::apply`] produces exactly the same columns for new data, and
@@ -16,7 +21,7 @@ use nalgebra::DMatrix;
 
 use crate::data::DataFrame;
 use crate::error::{Error, Result};
-use crate::formula::{Formula, Term};
+use crate::formula::{Coding, Formula, Term};
 
 /// The reusable encoding of a formula: terms, intercept flag, categorical levels
 /// and the resulting column names.
@@ -130,7 +135,7 @@ fn assemble(n: usize, columns: &[Vec<f64>]) -> DMatrix<f64> {
 
 fn collect_categoricals(term: &Term, out: &mut Vec<String>) {
     match term {
-        Term::Categorical(name) => out.push(name.clone()),
+        Term::Categorical { name, .. } => out.push(name.clone()),
         Term::Interaction(parts) => {
             for part in parts {
                 collect_categoricals(part, out);
@@ -161,27 +166,30 @@ fn expand_term(
     match term {
         Term::Intercept => Ok(vec![("Intercept".to_string(), vec![1.0; df.nrows()])]),
         Term::Numeric(name) => Ok(vec![(name.clone(), numeric_checked(df, name)?.to_vec())]),
-        Term::Categorical(name) => {
+        Term::Categorical { name, coding } => {
             let values = df.categorical(name)?;
             let known = levels
                 .get(name)
                 .ok_or_else(|| Error::UnknownColumn(name.clone()))?;
+            let index: BTreeMap<&str, usize> = known
+                .iter()
+                .enumerate()
+                .map(|(row, level)| (level.as_str(), row))
+                .collect();
+            let (column_names, matrix) = contrast(*coding, name, known);
+            let mut columns: Vec<Vec<f64>> =
+                vec![Vec::with_capacity(values.len()); column_names.len()];
             for (row, value) in values.iter().enumerate() {
-                if !known.contains(value) {
+                let Some(&level) = index.get(value.as_str()) else {
                     return Err(Error::InvalidValue(format!(
                         "column `{name}` has level `{value}` at row {row} that was not seen during fit"
                     )));
+                };
+                for (column, cell) in columns.iter_mut().zip(&matrix[level]) {
+                    column.push(*cell);
                 }
             }
-            let mut out = Vec::new();
-            for level in known.iter().skip(1) {
-                let indicator = values
-                    .iter()
-                    .map(|value| if value == level { 1.0 } else { 0.0 })
-                    .collect();
-                out.push((format!("C({name})[T.{level}]"), indicator));
-            }
-            Ok(out)
+            Ok(column_names.into_iter().zip(columns).collect())
         }
         Term::Poly { name, degree } => {
             let values = numeric_checked(df, name)?;
@@ -234,6 +242,104 @@ fn expand_term(
             Ok(acc)
         }
     }
+}
+
+/// Column names and a row-major contrast matrix for `coding` on `levels`.
+///
+/// Every coding is reduced rank, so the matrix has `levels - 1` columns (none
+/// for a single level). The values follow `patsy.contrasts` 1.0 so a fit here
+/// and a fit in `statsmodels` produce the same coefficients.
+fn contrast(coding: Coding, name: &str, levels: &[String]) -> (Vec<String>, Vec<Vec<f64>>) {
+    let k = levels.len();
+    let p = k.saturating_sub(1);
+    let mut values = vec![vec![0.0; p]; k];
+    let mut names = Vec::with_capacity(p);
+    match coding {
+        Coding::Treatment => {
+            for (index, level) in levels.iter().enumerate().skip(1) {
+                values[index][index - 1] = 1.0;
+                names.push(format!("C({name})[T.{level}]"));
+            }
+        }
+        Coding::Sum => {
+            for (index, level) in levels.iter().enumerate().take(p) {
+                values[index][index] = 1.0;
+                names.push(format!("C({name}, Sum)[S.{level}]"));
+            }
+            if let Some(last) = values.last_mut() {
+                last.fill(-1.0);
+            }
+        }
+        Coding::Helmert => {
+            for (index, row) in values.iter_mut().enumerate() {
+                for (column, value) in row.iter_mut().enumerate() {
+                    *value = if index == 0 {
+                        -1.0
+                    } else if column + 1 == index {
+                        index as f64
+                    } else if column + 1 > index {
+                        -1.0
+                    } else {
+                        0.0
+                    };
+                }
+                if index >= 1 {
+                    names.push(format!("C({name}, Helmert)[H.{}]", levels[index]));
+                }
+            }
+        }
+        Coding::Poly => {
+            let matrix = poly_contrast(k);
+            let suffixes = [".Linear", ".Quadratic", ".Cubic"];
+            for column in 0..p {
+                for (row, value) in values.iter_mut().enumerate() {
+                    value[column] = matrix[row][column + 1];
+                }
+                let suffix = suffixes
+                    .get(column)
+                    .copied()
+                    .map_or_else(|| format!("^{}", column + 1), ToString::to_string);
+                names.push(format!("C({name}, Poly){suffix}"));
+            }
+        }
+    }
+    (names, values)
+}
+
+/// Rows of the orthonormal polynomial basis for `k` equally spaced levels.
+///
+/// This is the Householder-QR basis `patsy` computes, normalized the same way:
+/// column 0 is the constant, and modified Gram-Schmidt gives the positive
+/// diagonal that fixes the sign of every later column.
+fn poly_contrast(k: usize) -> Vec<Vec<f64>> {
+    let center = (k as f64 - 1.0) / 2.0;
+    let mut columns: Vec<Vec<f64>> = (0..k)
+        .map(|power| {
+            let exponent = i32::try_from(power).unwrap_or(i32::MAX);
+            (0..k)
+                .map(|level| (level as f64 - center).powi(exponent))
+                .collect()
+        })
+        .collect();
+    for j in 0..k {
+        let (left, right) = columns.split_at_mut(j);
+        let column = &mut right[0];
+        for basis in left {
+            let dot: f64 = basis.iter().zip(column.iter()).map(|(a, b)| a * b).sum();
+            for (value, q) in column.iter_mut().zip(basis) {
+                *value -= dot * *q;
+            }
+        }
+        let norm = column.iter().map(|value| value * value).sum::<f64>().sqrt();
+        if norm > 0.0 {
+            for value in column.iter_mut() {
+                *value /= norm;
+            }
+        }
+    }
+    (0..k)
+        .map(|row| columns.iter().map(|column| column[row]).collect())
+        .collect()
 }
 
 #[cfg(test)]
@@ -345,5 +451,188 @@ mod tests {
         .unwrap();
         let err = design_matrix(&df, &parse("y ~ log(x)").unwrap()).unwrap_err();
         assert!(err.to_string().contains("undefined"));
+    }
+
+    fn four_level_frame() -> DataFrame {
+        DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0])),
+            (
+                "g",
+                Column::Categorical(vec!["a".into(), "b".into(), "c".into(), "d".into()]),
+            ),
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn sum_coding_makes_the_last_level_the_negative_sum() {
+        let df = four_level_frame();
+        let (x, spec) = design_matrix(&df, &parse("y ~ C(g, Sum)").unwrap()).unwrap();
+        assert_eq!(
+            spec.names,
+            vec![
+                "Intercept",
+                "C(g, Sum)[S.a]",
+                "C(g, Sum)[S.b]",
+                "C(g, Sum)[S.c]"
+            ]
+        );
+        assert_eq!(
+            x.row(3).iter().copied().collect::<Vec<_>>(),
+            [1.0, -1.0, -1.0, -1.0]
+        );
+        assert_eq!(
+            x.row(1).iter().copied().collect::<Vec<_>>(),
+            [1.0, 0.0, 1.0, 0.0]
+        );
+        for column in 1..4 {
+            let total: f64 = x.column(column).iter().sum();
+            assert!(
+                total.abs() < 1e-12,
+                "sum coding column {column} sums to {total}"
+            );
+        }
+    }
+
+    #[test]
+    fn helmert_coding_matches_patsy() {
+        let df = four_level_frame();
+        let (x, spec) = design_matrix(&df, &parse("y ~ C(g, Helmert)").unwrap()).unwrap();
+        assert_eq!(
+            spec.names,
+            vec![
+                "Intercept",
+                "C(g, Helmert)[H.b]",
+                "C(g, Helmert)[H.c]",
+                "C(g, Helmert)[H.d]"
+            ]
+        );
+        // patsy.contrasts.Helmert().code_without_intercept(["a", "b", "c", "d"])
+        let expected = [
+            [-1.0, -1.0, -1.0],
+            [1.0, -1.0, -1.0],
+            [0.0, 2.0, -1.0],
+            [0.0, 0.0, 3.0],
+        ];
+        for row in 0..4 {
+            for column in 0..3 {
+                assert!(
+                    (x[(row, column + 1)] - expected[row][column]).abs() < 1e-12,
+                    "row {row} column {column}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn polynomial_coding_matches_r_contr_poly() {
+        let df = four_level_frame();
+        let (x, spec) = design_matrix(&df, &parse("y ~ C(g, Poly)").unwrap()).unwrap();
+        assert_eq!(
+            spec.names,
+            vec![
+                "Intercept",
+                "C(g, Poly).Linear",
+                "C(g, Poly).Quadratic",
+                "C(g, Poly).Cubic"
+            ]
+        );
+        // R `options(digits=15); contr.poly(4)`; patsy produces the same values.
+        let expected = [
+            [-0.670_820_393_249_936_9, 0.5, -0.223_606_797_749_978_96],
+            [-0.223_606_797_749_978_96, -0.5, 0.670_820_393_249_936_9],
+            [0.223_606_797_749_978_96, -0.5, -0.670_820_393_249_936_9],
+            [0.670_820_393_249_936_9, 0.5, 0.223_606_797_749_978_96],
+        ];
+        for (row, want) in expected.iter().enumerate() {
+            for (column, value) in want.iter().enumerate() {
+                assert!(
+                    (x[(row, column + 1)] - value).abs() < 1e-12,
+                    "row {row} column {column}: {} vs {value}",
+                    x[(row, column + 1)]
+                );
+            }
+        }
+        // Orthonormal columns are what makes the coefficients independent.
+        for left in 1..4 {
+            for right in 1..4 {
+                let dot: f64 = x
+                    .column(left)
+                    .iter()
+                    .zip(x.column(right))
+                    .map(|(a, b)| a * b)
+                    .sum();
+                let want = if left == right { 1.0 } else { 0.0 };
+                assert!(
+                    (dot - want).abs() < 1e-12,
+                    "columns {left}/{right} dot {dot}"
+                );
+            }
+        }
+
+        // Above the cubic, patsy names the column by its power.
+        let five = DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![1.0; 5])),
+            (
+                "g",
+                Column::Categorical(
+                    ["a", "b", "c", "d", "e"]
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                ),
+            ),
+        ])
+        .unwrap();
+        let (_, spec) = design_matrix(&five, &parse("y ~ C(g, Poly)").unwrap()).unwrap();
+        assert_eq!(spec.names.last().unwrap(), "C(g, Poly)^4");
+    }
+
+    #[test]
+    fn apply_reuses_the_coding_on_new_rows() {
+        let df = four_level_frame();
+        let spec = DesignSpec::fit(&df, &parse("y ~ C(g, Sum)").unwrap()).unwrap();
+        let new = DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![9.0])),
+            ("g", Column::Categorical(vec!["d".into()])),
+        ])
+        .unwrap();
+        let x = spec.apply(&new).unwrap();
+        assert_eq!(
+            x.row(0).iter().copied().collect::<Vec<_>>(),
+            [1.0, -1.0, -1.0, -1.0]
+        );
+    }
+
+    #[test]
+    fn explicit_treatment_coding_sits_beside_the_default() {
+        let df = four_level_frame();
+        let default = design_matrix(&df, &parse("y ~ C(g)").unwrap()).unwrap();
+        let explicit = design_matrix(&df, &parse("y ~ C(g, Treatment)").unwrap()).unwrap();
+        assert_eq!(default.1.names, explicit.1.names);
+        assert_eq!(default.0, explicit.0);
+    }
+
+    #[test]
+    fn coding_applies_inside_an_interaction() {
+        let mut df = four_level_frame();
+        df.push_column("x", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0]))
+            .unwrap();
+        let (x, spec) = design_matrix(&df, &parse("y ~ x:C(g, Sum)").unwrap()).unwrap();
+        assert_eq!(
+            spec.names,
+            vec![
+                "Intercept",
+                "x:C(g, Sum)[S.a]",
+                "x:C(g, Sum)[S.b]",
+                "x:C(g, Sum)[S.c]"
+            ]
+        );
+        // Level "a" at x=1 contributes a 1 in its column, and the last level
+        // contributes -x in every column.
+        assert_eq!(x[(0, 1)], 1.0);
+        assert_eq!(x[(3, 1)], -4.0);
+        assert_eq!(x[(3, 2)], -4.0);
+        assert_eq!(x[(3, 3)], -4.0);
     }
 }

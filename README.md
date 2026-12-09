@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **31.8k source lines** (36.8k with
-tests), **574 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **32.1k source lines** (37.2k with
+tests), **581 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 31,766 lines of library source (36,775 including tests);
+commit. The tree is 32,159 lines of library source (37,272 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,

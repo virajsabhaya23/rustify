@@ -110,7 +110,14 @@ point, not another refactor of the solve.
 * Vectorised distribution evaluation over slices (`cdf_many`, `ppf_many`).
 
 ### `statforge`
-* Sum/Helmert/polynomial contrasts.
+* ~~Sum/Helmert/polynomial contrasts~~ — closed 2026-12-09. `C(g, Sum)`,
+  `C(g, Helmert)` and `C(g, Poly)` join the default `C(g)` treatment coding.
+  Matrices and column names match `patsy` 1.0, so coefficients and standard
+  errors agree with `statsmodels`: four fits on one 20-row frame match to
+  `1e-11`, pinned by `tests/golden/contrasts_reference.json` and
+  `scripts/contrasts_reference.py --check` in CI. Coding applies inside
+  interactions, and `DesignSpec::apply` reuses the same coding on new data.
+  Full-rank `0 + C(g)` dummy coding is still not supported.
 * Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares.
 * Mixed-effects and survival models: out of scope until the core is stable.
 
