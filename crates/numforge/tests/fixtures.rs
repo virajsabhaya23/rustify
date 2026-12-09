@@ -14,6 +14,9 @@
     clippy::cast_lossless
 )]
 
+mod common;
+
+use common::{Json, Parser};
 use numforge::dist::{
     Beta, Binomial, ChiSquared, Continuous, Discrete, FisherF, Gamma, Normal, Poisson, StudentT,
 };
@@ -21,81 +24,6 @@ use numforge::special;
 
 const SPECIAL_JSON: &str = include_str!("golden/special.json");
 const DIST_JSON: &str = include_str!("golden/dist.json");
-
-#[derive(Debug, Clone, PartialEq)]
-enum Json {
-    Num(f64),
-    Str(String),
-    Arr(Vec<Json>),
-}
-
-struct Parser<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn new(s: &'a str) -> Self {
-        Self {
-            bytes: s.as_bytes(),
-            pos: 0,
-        }
-    }
-
-    fn skip_ws(&mut self) {
-        while let Some(&b) = self.bytes.get(self.pos) {
-            if b == b' ' || b == b'\n' || b == b'\r' || b == b'\t' || b == b',' {
-                self.pos += 1;
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn value(&mut self) -> Json {
-        self.skip_ws();
-        match self.bytes.get(self.pos).copied() {
-            Some(b'[') => {
-                self.pos += 1;
-                let mut items = Vec::new();
-                loop {
-                    self.skip_ws();
-                    match self.bytes.get(self.pos).copied() {
-                        Some(b']') => {
-                            self.pos += 1;
-                            break;
-                        }
-                        Some(_) => items.push(self.value()),
-                        None => break,
-                    }
-                }
-                Json::Arr(items)
-            }
-            Some(b'"') => {
-                self.pos += 1;
-                let start = self.pos;
-                while self.pos < self.bytes.len() && self.bytes[self.pos] != b'"' {
-                    self.pos += 1;
-                }
-                let s = String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned();
-                self.pos += 1;
-                Json::Str(s)
-            }
-            _ => {
-                let start = self.pos;
-                while let Some(&b) = self.bytes.get(self.pos) {
-                    if b.is_ascii_digit() || b"-+.eE".contains(&b) {
-                        self.pos += 1;
-                    } else {
-                        break;
-                    }
-                }
-                let text = std::str::from_utf8(&self.bytes[start..self.pos]).unwrap_or("NaN");
-                Json::Num(text.parse().unwrap_or(f64::NAN))
-            }
-        }
-    }
-}
 
 struct Case {
     name: String,

@@ -272,14 +272,17 @@ pub mod ode;       // solve_ivp(f, t_span, y0, &OdeOptions) -> OdeSolution
 pub mod optimize;  // nelder_mead, bfgs, least_squares_lm, brentq, bisect, newton
 pub mod interp;    // Interp1d, CubicSpline, Pchip
 pub mod roots;     // brentq, bisect, newton (re-exported by optimize)
-pub mod linalg;    // solve, lstsq, cholesky, qr, cond, inv
+pub mod linalg;    // solve, lstsq, cholesky, Cholesky factor, qr, cond, inv
 pub mod dist;      // Normal, StudentT, ChiSquared, FisherF, Gamma, Beta, Poisson, Binomial, Uniform
 ```
 
 Shapes are "results are structs, options are `&Options` with `Default`", never
 tuple returns. Accuracy bar: `1e-12` relative error against committed
 SciPy-generated fixtures for `special` and `dist`, `1e-10` for `quad` on smooth
-integrands, `1e-8` for ODE/optimization convergence.
+integrands, `1e-8` for ODE/optimization convergence. The `linalg::Cholesky`
+factor, its solve and its triangular inverse are checked against `NumPy`
+(`scripts/linalg_reference.py`, five matrices, `1e-13` relative, `1e-10` for a
+scaled Hilbert matrix).
 
 ---
 
