@@ -41,12 +41,14 @@ for x in [0.5, 1.0, 3.7, -0.5, -1.5]:
 for x in [0.5, 1.0, 2.7, 10.0, -0.5]:
     sp("digamma", [x], mp.digamma)
 
-for a, b in [(2.0, 3.0), (0.5, 0.5), (10.0, 0.7)]:
+for a, b in [(2.0, 3.0), (0.5, 0.5), (10.0, 0.7), (1.0e4, 0.5), (5.0e5, 0.5), (1.0e6, 1.0)]:
     sp("ln_beta", [a, b], lambda x, y: mp.log(mp.beta(x, y)))
     sp("beta", [a, b], mp.beta)
 
 for a, b, x in [(2.0, 3.0, 0.37), (0.5, 0.5, 0.2), (10.0, 0.7, 0.9), (1.0, 1.0, 0.5)]:
     sp("betainc", [a, b, x], lambda aa, bb, xx: mp.betainc(aa, bb, 0, xx, regularized=True))
+for a, b, x in [(2.0, 3.0, 0.5), (0.5, 0.5, 0.2), (5.0e5, 0.5, 0.9999)]:
+    sp("betainc_q", [a, b, x], lambda aa, bb, xx: mp.betainc(aa, bb, xx, 1, regularized=True), 1e-12)
 
 for a, x in [(1.0, 2.0), (2.5, 1.0), (10.0, 3.0), (0.5, 5.0), (3.0, 0.1)]:
     sp("gammainc_p", [a, x], lambda aa, xx: mp.gammainc(aa, 0, xx, regularized=True))

@@ -152,6 +152,7 @@ fn evaluate(name: &str, a: &[f64]) -> Option<f64> {
         "ln_beta" => special::ln_beta(a[0], a[1]).ok()?,
         "beta" => special::beta(a[0], a[1]).ok()?,
         "betainc" => special::betainc(a[0], a[1], a[2]).ok()?,
+        "betainc_q" => special::betainc_q(a[0], a[1], a[2]).ok()?,
         "gammainc_p" => special::gammainc_p(a[0], a[1]).ok()?,
         "gammainc_q" => special::gammainc_q(a[0], a[1]).ok()?,
         "erf" => special::erf(a[0]).ok()?,

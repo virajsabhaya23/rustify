@@ -5,7 +5,8 @@ Updated 2026-12-06.
 ## Landed
 
 `crates/numforge`: `special` (erf/erfc, gamma/ln_gamma/digamma,
-ln_beta/beta, betainc, gammainc_p/q, Bessel J0/J1/Jn/Y0/Y1, zeta, Lambert W0/W-1),
+ln_beta/beta, betainc/betainc_q, gammainc_p/q, Bessel J0/J1/Jn/Y0/Y1, zeta,
+Lambert W0/W-1),
 `quad` (adaptive Gauss–Kronrod 15/7, QUADPACK qk15 nodes, error estimate,
 infinite/reversed limits), `ode` (Dormand–Prince 5(4), PI control, FSAL, backward
 integration, cubic-Hermite dense output), `optimize` (Nelder–Mead, BFGS,
@@ -18,8 +19,10 @@ p-values stay relatively accurate where `1 - cdf` would cancel.
 
 ## Verification
 
-Unit, fixture (127 mpmath rows at 40 digits), proptest and doc tests, 0
-failures. Pedantic clippy clean, fmt clean.
+Unit, fixture (136 mpmath rows at 40 digits), proptest and doc tests, 0
+failures. Pedantic clippy clean, fmt clean. `ln_beta` has a stable asymptotic
+branch for one large and one small shape, and `betainc_q` returns a small upper
+beta tail without subtracting from 1.
 
 Measured worst scaled error vs mpmath: erf/erfc 1.1e-16, ln_gamma 1.8e-15,
 gamma 3.4e-15, digamma 5.6e-16, betainc 9.4e-16, gammainc 2.2e-16, zeta 9.1e-16,
