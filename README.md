@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **30.6k source lines** (35.4k with
-tests), **555 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **30.9k source lines** (35.7k with
+tests), **560 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -33,7 +33,8 @@ fig.save_pdf("figure.pdf")?;
 
 Both files are vector, both come from the same scene graph, and both are
 byte-identical for a given figure: the renderer reads no clock, no RNG and no
-hash-map iteration order, and the golden tests assert exact string equality.
+hash-map iteration order, and the golden tests assert exact equality (SVG
+strings, PDF bytes).
 
 ---
 
@@ -75,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 30,630 lines of library source (35,372 including tests);
+commit. The tree is 30,893 lines of library source (35,675 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -151,15 +152,16 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **555 tests**: unit, integration, property (`proptest`), doc tests.
-* **Golden images**: six committed SVG goldens (line+scatter with mathtext,
-  grouped bars, boxplot, heatmap, log–log, geo map) compared byte-for-byte;
-  regenerate explicitly with `UPDATE_GOLDEN=1`.
+* **560 tests**: unit, integration, property (`proptest`), doc tests.
+* **Golden images**: six committed SVG and six committed PDF goldens
+  (line+scatter with mathtext, grouped bars, boxplot, heatmap, log–log, geo
+  map), both backends compared byte-for-byte; regenerate explicitly with
+  `UPDATE_GOLDEN=1`.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics
-  state are asserted, not eyeballed.
-* **Reference values**: `numforge` compares 109 fixtures against mpmath
+  state are asserted, and the committed PDF goldens pin the bytes.
+* **Reference values**: `numforge` compares 136 fixtures against mpmath
   (40-digit) values; `statforge` checks OLS/p-values against exact rational
   arithmetic; `plotforge` checks quartiles and tick selection against hand
   values.

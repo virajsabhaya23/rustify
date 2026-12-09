@@ -71,10 +71,10 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Six committed SVG goldens compared
-   byte-for-byte, PDF structure assertions (not "it opens"), and a
-   `proptest` property that arbitrary finite data never produces `NaN` in the
-   output.
+1. **Verified, not just rendered.** Six committed SVG and six committed PDF
+   goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
+   and a `proptest` property that arbitrary finite data never produces `NaN` in
+   the output.
 2. **Determinism by construction.** Coordinates round through `fmt::push_num` to
    three decimals — exact integer arithmetic on the mantissa, so the fast path
    reproduces `{:.3}` byte for byte, ties included; no layer iterates a hash map.
@@ -96,8 +96,9 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — six byte-compared SVG goldens, PDF structure assertions, a
-   determinism test, and a published benchmark table that names every workload,
+1. **Verification** — six SVG and six PDF byte-compared goldens, PDF structure
+   assertions, a determinism test, and a published benchmark table that names
+   every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
    No equivalent published suite was
    found for `dataviz`; that is an absence of evidence, not proof of absence.
@@ -130,7 +131,8 @@ markers remains a file-size item, not a speed one.
 
 ## Test plan (as built)
 
-Unit, integration (byte-compared goldens) and doc tests; goldens for line/scatter with mathtext,
-grouped bar, boxplot, heatmap, log–log and a geo map; PDF structural tests;
-determinism test (two renders, identical bytes); proptest for no-panic and
-no-`NaN`; an example gallery that writes 10 figures in both formats.
+Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
+for line/scatter with mathtext, grouped bar, boxplot, heatmap, log–log and a
+geo map; PDF structural tests; determinism test (two renders, identical bytes);
+proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
+both formats.

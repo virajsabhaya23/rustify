@@ -32,13 +32,18 @@ Updated 2026-12-07.
   integer arithmetic (byte-identical to `{:.3}`, ties-to-even) and the SVG writer
   streams into the document buffer, taking 100k-line SVG from 15.81 to 2.33 ms in
   criterion (5.6× against matplotlib) and PDF to 2.6×.
+* `statforge` p-values delegate to `numforge::dist` survival functions; the
+  duplicated beta/gamma kernels are gone. 142 statsmodels/SciPy reference
+  p-values, worst 5.4e-11 relative at one million degrees of freedom. `numforge`
+  gained `sf`, `FisherF`, a stable `ln_beta` branch and `betainc_q`.
+* `plotforge` PDF output is pinned by six committed byte goldens, beside SVG.
 * Docs: README, ROADMAP, AGENTS, api-contracts, six design docs, this status dir.
 
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **555 passed, 0 failed** · golden files
-committed for mathtext and six plotforge figures.
+clean · `cargo test --workspace` = **560 passed, 0 failed** · golden files
+committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems
 
@@ -63,6 +68,6 @@ committed for mathtext and six plotforge figures.
 
 ## Next
 
-0.2 duplication debt (`statforge` p-values and linear algebra), the `learnforge`
-keep/drop decision, and approval to rewrite the 69 MB of committed build
-artifacts out of history.
+0.2 duplication debt (`statforge` linear algebra → `numforge::linalg`), the
+`learnforge` keep/drop decision, and approval to rewrite the 69 MB of committed
+build artifacts out of history.
