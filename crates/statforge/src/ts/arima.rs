@@ -1083,6 +1083,48 @@ mod tests {
     }
 
     #[test]
+    fn fixed_parameter_likelihoods_match_the_independent_oracle() {
+        let text = include_str!("../../tests/golden/arima_reference.json");
+        let root: serde_json::Value = serde_json::from_str(text).expect("fixture is valid JSON");
+        for case in root["fixed_likelihoods"].as_array().expect("array") {
+            let y: Vec<f64> = case["y"]
+                .as_array()
+                .expect("y")
+                .iter()
+                .map(|v| v.as_f64().expect("number"))
+                .collect();
+            let mu = case["mu"].as_f64().expect("mu");
+            let ar: Vec<f64> = case["ar"]
+                .as_array()
+                .expect("ar")
+                .iter()
+                .map(|v| v.as_f64().expect("number"))
+                .collect();
+            let ma: Vec<f64> = case["ma"]
+                .as_array()
+                .expect("ma")
+                .iter()
+                .map(|v| v.as_f64().expect("number"))
+                .collect();
+            let got = innovations_loglik(&y, mu, &ar, &ma).expect("valid model");
+            let expected = case["loglik"].as_f64().expect("loglik");
+            assert!(
+                (got.loglik - expected).abs() <= 1e-10 * expected.abs().max(1.0),
+                "{}: {} vs {expected}",
+                case["name"],
+                got.loglik
+            );
+            let expected_sigma2 = case["sigma2"].as_f64().expect("sigma2");
+            assert!(
+                (got.sigma2 - expected_sigma2).abs() <= 1e-10 * expected_sigma2.abs().max(1.0),
+                "{} sigma2: {} vs {expected_sigma2}",
+                case["name"],
+                got.sigma2
+            );
+        }
+    }
+
+    #[test]
     fn non_stationary_polynomials_are_rejected() {
         assert!(ar_to_pacf(&[1.2]).is_none());
         assert!(ar_to_pacf(&[0.5, 0.6]).is_none());

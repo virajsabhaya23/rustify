@@ -41,6 +41,7 @@ jobs:
       - run: pip install "numpy==2.5.5" "statsmodels==0.15.0"
       - run: python scripts/glm_reference.py --check
       - run: python scripts/contrasts_reference.py --check
+      - run: python scripts/arima_reference.py --check
 
   clippy:
     name: clippy (deny warnings)
