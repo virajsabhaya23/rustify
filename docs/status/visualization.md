@@ -21,27 +21,40 @@ patterns, a dense coordinate range, exact ties and the large-magnitude branch);
 goldens sit beside the SVGs and are compared byte-for-byte, so a change to
 path emission, text matrices or the xref table is a reviewable diff.
 
+2026-12-09: opaque scatter and geo-scatter layers write one path with a subpath
+per marker. A 10k-point figure drops from 10,008 `<path>` elements and
+2,398,269 B to 9 elements and 2,128,296 B (−11.3%); its PDF drops 12.7%.
+Translucent layers stay one element per marker so overlapping points keep their
+blend.
+
 ## Verification
 
 Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
 heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
-are byte-identical.
+are byte-identical. The batched scatter path is compared with the old per-marker
+ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
+differs from the previous render by 24 pixels of at most one channel step.
 `cargo clippy --all-targets --no-deps -- -D warnings` clean.
 
-Gallery: 10 figures, both formats, 2.7 ms total (2.5–3.1 ms across six runs),
-115,879 B SVG / 116,874 B PDF — identical bytes on every run.
+Gallery: 10 figures, both formats, 2.41–2.90 ms total across six runs (median
+2.55 ms), 115,204 B SVG / 116,098 B PDF — identical bytes on every run.
 
 ## Measured
 
-| Workload | Time |
+| Workload | Measured |
 | --- | ---: |
 | scene build, 100k line | 0.68 ms |
 | SVG, 100k line | 2.33 ms |
 | PDF, 100k line | 5.78 ms |
 | SVG, 10k heatmap | 1.50 ms |
 | SVG, 50k scatter | 14.0 ms |
+| 10k scatter, SVG size | 2,128,296 B |
+| 10k scatter, PDF size | 2,136,809 B |
+
+The scatter figures are now one path (10,008 paths and 2,398,269 B SVG /
+2,446,778 B PDF before batching).
 
 criterion medians on 2026-12-07 (`cargo bench -p plotforge --bench render`); the
 cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
@@ -58,9 +71,8 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 ## Limitations (also in crate docs)
 
 No raster output; base-14 fonts only; legend placement is a heuristic; minor log
-ticks computed but not drawn; 50k scatter is one path per marker — batching would
-shrink the file, not the render time (14.0 ms); bar category labels come from the
-first bar layer only.
+ticks computed but not drawn; bar category labels come from the first bar layer
+only.
 
 ## Deviation from the contract
 

@@ -20,8 +20,8 @@ API stabilises.
 ## 0.2 — correctness and performance debt (highest priority)
 
 These are the honest losses from `docs/benchmarks.md` and the limitations the
-crate docs list. Both duplication debts are closed, with measurements below;
-the two 0.1 performance items are closed too. None is a wish list.
+crate docs list. All correctness, performance and file-size debts are closed,
+with measurements below. None is a wish list.
 
 1. ~~**`statforge` p-values → `numforge::dist`**~~ — closed 2026-12-09.
    `statforge` now calls the survival functions of `StudentT`, `FisherF`,
@@ -45,6 +45,15 @@ the two 0.1 performance items are closed too. None is a wish list.
    deleted duplicate kernels. The factor is checked against NumPy's factor, LU
    solve and triangular inverse on five SPD matrices
    (`scripts/linalg_reference.py`).
+3. ~~**`plotforge` scatter batching**~~ — closed 2026-12-09. Opaque scatter and
+   geo-scatter layers emit one path with one subpath per marker. A 10k-point
+   scatter figure drops from 10,008 `<path>` elements and 2,398,269 B to 9
+   elements and 2,128,296 B (−11.3% SVG); its PDF goes 2,446,778 → 2,136,809 B
+   (−12.7%). The geometry did not move: a unit test compares the batched ops
+   with the old per-marker ops bit-for-bit for all seven shapes, and the
+   rasterised line+scatter golden differs from the previous render by 24 pixels
+   of at most one channel step. Translucent markers stay one element each,
+   because merging them would change how overlapping points blend.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
@@ -71,9 +80,6 @@ point, not another refactor of the solve.
 ## 0.2 — API and feature work
 
 ### `plotforge`
-* Batch scatter markers into one path with a subpath per marker: a file-size win
-  (10k markers are 10k `<path>` elements today), not a speed one — they render
-  in 2.7 ms.
 * PNG export via an optional `raster` feature (own deflate + bitmap font, or a
   documented `resvg` bridge — decide with a spike, do not ship half-quality text).
 * Violin plots, 2D histogram/hexbin, stream graphs, polar axes.

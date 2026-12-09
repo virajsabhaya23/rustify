@@ -341,50 +341,58 @@ impl Primitive {
         fill: Color,
         stroke: Option<StrokeStyle>,
     ) -> Self {
+        let mut ops = Vec::with_capacity(6);
+        Primitive::circle_ops(center, radius, &mut ops);
+        Primitive::Path {
+            ops,
+            stroke,
+            fill: Some(fill),
+        }
+    }
+
+    /// Append a four-Bézier circle to `ops` as one closed subpath.
+    ///
+    /// This is the shape behind [`Primitive::circle`]; marker batches use it
+    /// to put many circles in one path without changing the geometry.
+    pub(crate) fn circle_ops(center: (f64, f64), radius: f64, ops: &mut Vec<PathOp>) {
         const KAPPA: f64 = 0.552_284_749_830_793_6;
         let (cx, cy) = center;
         let r = radius.max(0.0);
         let k = r * KAPPA;
-        Primitive::Path {
-            ops: vec![
-                PathOp::MoveTo(cx + r, cy),
-                PathOp::CubicTo {
-                    x1: cx + r,
-                    y1: cy + k,
-                    x2: cx + k,
-                    y2: cy + r,
-                    x: cx,
-                    y: cy + r,
-                },
-                PathOp::CubicTo {
-                    x1: cx - k,
-                    y1: cy + r,
-                    x2: cx - r,
-                    y2: cy + k,
-                    x: cx - r,
-                    y: cy,
-                },
-                PathOp::CubicTo {
-                    x1: cx - r,
-                    y1: cy - k,
-                    x2: cx - k,
-                    y2: cy - r,
-                    x: cx,
-                    y: cy - r,
-                },
-                PathOp::CubicTo {
-                    x1: cx + k,
-                    y1: cy - r,
-                    x2: cx + r,
-                    y2: cy - k,
-                    x: cx + r,
-                    y: cy,
-                },
-                PathOp::Close,
-            ],
-            stroke,
-            fill: Some(fill),
-        }
+        ops.push(PathOp::MoveTo(cx + r, cy));
+        ops.push(PathOp::CubicTo {
+            x1: cx + r,
+            y1: cy + k,
+            x2: cx + k,
+            y2: cy + r,
+            x: cx,
+            y: cy + r,
+        });
+        ops.push(PathOp::CubicTo {
+            x1: cx - k,
+            y1: cy + r,
+            x2: cx - r,
+            y2: cy + k,
+            x: cx - r,
+            y: cy,
+        });
+        ops.push(PathOp::CubicTo {
+            x1: cx - r,
+            y1: cy - k,
+            x2: cx - k,
+            y2: cy - r,
+            x: cx,
+            y: cy - r,
+        });
+        ops.push(PathOp::CubicTo {
+            x1: cx + k,
+            y1: cy - r,
+            x2: cx + r,
+            y2: cy - k,
+            x: cx + r,
+            y: cy,
+        });
+        ops.push(PathOp::Close);
     }
 
     /// Total number of drawing operations, for tests and diagnostics.

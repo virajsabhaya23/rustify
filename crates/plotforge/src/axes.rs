@@ -12,7 +12,7 @@
 
 use mathtext::{FontFace, LayoutOptions};
 
-use crate::canvas::{Anchor, Primitive, Rect, Scene, StrokeStyle};
+use crate::canvas::{Anchor, PathOp, Primitive, Rect, Scene, StrokeStyle};
 use crate::color::Color;
 use crate::fmt;
 use crate::geo::GeoProjection;
@@ -1162,62 +1162,66 @@ fn resolve_color(layer: &Layer, theme: &Theme) -> Color {
     }
 }
 
-fn push_marker(
-    out: &mut Vec<Primitive>,
-    marker: Marker,
-    center: (f64, f64),
-    radius: f64,
-    color: Color,
-) {
+/// How a marker is painted when it becomes geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MarkerPaint {
+    /// Closed subpaths, filled.
+    Fill,
+    /// Open subpaths, stroked at 1.1 pt.
+    Stroke,
+}
+
+fn marker_paint(marker: Marker) -> Option<MarkerPaint> {
+    match marker {
+        Marker::None => None,
+        Marker::Circle | Marker::Square | Marker::Diamond | Marker::Triangle | Marker::Star => {
+            Some(MarkerPaint::Fill)
+        }
+        Marker::Cross | Marker::Plus => Some(MarkerPaint::Stroke),
+    }
+}
+
+/// Append one marker to `ops`. `marker_paint` says how to paint the result.
+fn push_marker_ops(marker: Marker, center: (f64, f64), radius: f64, ops: &mut Vec<PathOp>) {
     let (cx, cy) = center;
     let r = radius.max(0.4);
     match marker {
-        Marker::Circle => out.push(Primitive::circle(center, r, color, None)),
-        Marker::Square => out.push(Primitive::Rect {
-            rect: Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
-            fill: Some(color),
-            stroke: None,
-        }),
-        Marker::Diamond => out.push(Primitive::polygon(
+        Marker::Circle => Primitive::circle_ops(center, r, ops),
+        Marker::Square => {
+            ops.push(PathOp::MoveTo(cx - r, cy - r));
+            ops.push(PathOp::LineTo(cx + r, cy - r));
+            ops.push(PathOp::LineTo(cx + r, cy + r));
+            ops.push(PathOp::LineTo(cx - r, cy + r));
+            ops.push(PathOp::Close);
+        }
+        Marker::Diamond => push_polygon_ops(
             &[
                 (cx, cy - r * 1.3),
                 (cx + r * 1.1, cy),
                 (cx, cy + r * 1.3),
                 (cx - r * 1.1, cy),
             ],
-            color,
-            None,
-        )),
-        Marker::Triangle => out.push(Primitive::polygon(
+            ops,
+        ),
+        Marker::Triangle => push_polygon_ops(
             &[
                 (cx, cy - r * 1.25),
                 (cx + r * 1.2, cy + r * 0.9),
                 (cx - r * 1.2, cy + r * 0.9),
             ],
-            color,
-            None,
-        )),
+            ops,
+        ),
         Marker::Cross => {
-            let stroke = StrokeStyle::new(1.1, color);
-            out.push(Primitive::segment(
-                (cx - r, cy - r),
-                (cx + r, cy + r),
-                stroke.clone(),
-            ));
-            out.push(Primitive::segment(
-                (cx - r, cy + r),
-                (cx + r, cy - r),
-                stroke,
-            ));
+            ops.push(PathOp::MoveTo(cx - r, cy - r));
+            ops.push(PathOp::LineTo(cx + r, cy + r));
+            ops.push(PathOp::MoveTo(cx - r, cy + r));
+            ops.push(PathOp::LineTo(cx + r, cy - r));
         }
         Marker::Plus => {
-            let stroke = StrokeStyle::new(1.1, color);
-            out.push(Primitive::segment(
-                (cx - r, cy),
-                (cx + r, cy),
-                stroke.clone(),
-            ));
-            out.push(Primitive::segment((cx, cy - r), (cx, cy + r), stroke));
+            ops.push(PathOp::MoveTo(cx - r, cy));
+            ops.push(PathOp::LineTo(cx + r, cy));
+            ops.push(PathOp::MoveTo(cx, cy - r));
+            ops.push(PathOp::LineTo(cx, cy + r));
         }
         Marker::Star => {
             let mut points = Vec::with_capacity(10);
@@ -1227,9 +1231,78 @@ fn push_marker(
                 let radius = if k % 2 == 0 { r * 1.3 } else { r * 0.55 };
                 points.push((cx + radius * angle.cos(), cy + radius * angle.sin()));
             }
-            out.push(Primitive::polygon(&points, color, None));
+            push_polygon_ops(&points, ops);
         }
         Marker::None => {}
+    }
+}
+
+fn push_polygon_ops(points: &[(f64, f64)], ops: &mut Vec<PathOp>) {
+    for (index, (x, y)) in points.iter().enumerate() {
+        if index == 0 {
+            ops.push(PathOp::MoveTo(*x, *y));
+        } else {
+            ops.push(PathOp::LineTo(*x, *y));
+        }
+    }
+    ops.push(PathOp::Close);
+}
+
+fn marker_path(ops: Vec<PathOp>, paint: MarkerPaint, color: Color) -> Primitive {
+    match paint {
+        MarkerPaint::Fill => Primitive::Path {
+            ops,
+            stroke: None,
+            fill: Some(color),
+        },
+        MarkerPaint::Stroke => Primitive::Path {
+            ops,
+            stroke: Some(StrokeStyle::new(1.1, color)),
+            fill: None,
+        },
+    }
+}
+
+fn push_marker(
+    out: &mut Vec<Primitive>,
+    marker: Marker,
+    center: (f64, f64),
+    radius: f64,
+    color: Color,
+) {
+    let Some(paint) = marker_paint(marker) else {
+        return;
+    };
+    let mut ops = Vec::with_capacity(6);
+    push_marker_ops(marker, center, radius, &mut ops);
+    out.push(marker_path(ops, paint, color));
+}
+
+/// Draw a point cloud. Fully opaque markers share one path, which keeps the
+/// file small; translucent markers stay one element each so overlapping points
+/// blend the same way they always did.
+fn push_markers(
+    out: &mut Vec<Primitive>,
+    marker: Marker,
+    points: &[(f64, f64)],
+    radius: f64,
+    color: Color,
+) {
+    let Some(paint) = marker_paint(marker) else {
+        return;
+    };
+    if color.a == u8::MAX {
+        let mut ops = Vec::with_capacity(points.len().saturating_mul(6));
+        for &(x, y) in points {
+            push_marker_ops(marker, (x, y), radius, &mut ops);
+        }
+        if !ops.is_empty() {
+            out.push(marker_path(ops, paint, color));
+        }
+    } else {
+        for &(x, y) in points {
+            push_marker(out, marker, (x, y), radius, color);
+        }
     }
 }
 
@@ -1264,11 +1337,12 @@ fn draw_layer(
             }
         }
         LayerKind::Scatter { x, y } => {
-            for (sx, sy) in x.iter().zip(y.iter()) {
-                if let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy)) {
-                    push_marker(out, marker, (px, py), marker_size, color);
-                }
-            }
+            let points: Vec<(f64, f64)> = x
+                .iter()
+                .zip(y.iter())
+                .filter_map(|(sx, sy)| Some((prepared.x.forward(*sx)?, prepared.y.forward(*sy)?)))
+                .collect();
+            push_markers(out, marker, &points, marker_size, color);
         }
         LayerKind::Step { x, y, where_ } => {
             let points = step_points(x, y, *where_, &prepared.x, &prepared.y);
@@ -1626,26 +1700,34 @@ fn draw_layer(
             let Some(geo) = geo else {
                 return;
             };
-            let range = layer.value_range();
+            let mut placed: Vec<(usize, (f64, f64))> = Vec::with_capacity(points.len());
             for (index, point) in points.iter().enumerate() {
                 let Some((gx, gy)) = geo.forward(*point) else {
                     continue;
                 };
-                let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) else {
-                    continue;
-                };
-                let fill = match (range, values.get(index), values.is_empty()) {
-                    (Some((low, high)), Some(value), false) => {
-                        let t = if (high - low).abs() < 1e-15 {
-                            0.5
-                        } else {
-                            (value - low) / (high - low)
-                        };
-                        theme.cmap.sample(t)
-                    }
-                    _ => color,
-                };
-                push_marker(out, marker, (px, py), marker_size, fill);
+                if let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) {
+                    placed.push((index, (px, py)));
+                }
+            }
+            if values.is_empty() {
+                let centers: Vec<(f64, f64)> = placed.iter().map(|&(_, center)| center).collect();
+                push_markers(out, marker, &centers, marker_size, color);
+            } else {
+                let range = layer.value_range();
+                for &(index, center) in &placed {
+                    let fill = match (range, values.get(index)) {
+                        (Some((low, high)), Some(value)) => {
+                            let t = if (high - low).abs() < 1e-15 {
+                                0.5
+                            } else {
+                                (value - low) / (high - low)
+                            };
+                            theme.cmap.sample(t)
+                        }
+                        _ => color,
+                    };
+                    push_marker(out, marker, center, marker_size, fill);
+                }
             }
         }
     }
@@ -1835,5 +1917,67 @@ mod tests {
         let mut scene = Scene::new(320.0, 220.0);
         axes.draw(&prepared, &mut scene, &theme);
         assert!(scene.op_count() > 10);
+    }
+
+    fn individual_marker_ops(marker: Marker, centers: &[(f64, f64)], radius: f64) -> Vec<PathOp> {
+        let mut ops = Vec::new();
+        for &center in centers {
+            push_marker_ops(marker, center, radius, &mut ops);
+        }
+        ops
+    }
+
+    #[test]
+    fn opaque_markers_batch_without_moving_geometry() {
+        let centers = [(10.0, 20.0), (30.0, 40.0), (50.0, 60.0)];
+        for marker in [
+            Marker::Circle,
+            Marker::Square,
+            Marker::Diamond,
+            Marker::Triangle,
+            Marker::Cross,
+            Marker::Plus,
+            Marker::Star,
+        ] {
+            let mut batched = Vec::new();
+            push_markers(&mut batched, marker, &centers, 2.5, Color::BLACK);
+            assert_eq!(batched.len(), 1, "{marker:?} should be one path");
+            let Primitive::Path { ops, stroke, fill } = &batched[0] else {
+                panic!("{marker:?} should emit a path");
+            };
+            assert_eq!(
+                ops,
+                &individual_marker_ops(marker, &centers, 2.5),
+                "{marker:?} geometry moved"
+            );
+            match marker_paint(marker) {
+                Some(MarkerPaint::Fill) => {
+                    assert!(fill.is_some(), "{marker:?} is filled");
+                    assert!(stroke.is_none(), "{marker:?} has no stroke");
+                }
+                Some(MarkerPaint::Stroke) => {
+                    assert!(fill.is_none(), "{marker:?} is not filled");
+                    assert_eq!(stroke.as_ref().map(|s| s.width), Some(1.1));
+                }
+                None => panic!("{marker:?} should have paint"),
+            }
+        }
+    }
+
+    #[test]
+    fn translucent_markers_keep_one_primitive_each() {
+        let centers = [(10.0, 20.0), (30.0, 40.0), (50.0, 60.0)];
+        let faded = Color::BLACK.with_alpha(0.5);
+        let mut out = Vec::new();
+        push_markers(&mut out, Marker::Circle, &centers, 2.5, faded);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0], Primitive::circle(centers[0], 2.5, faded, None));
+    }
+
+    #[test]
+    fn marker_none_draws_nothing() {
+        let mut out = Vec::new();
+        push_markers(&mut out, Marker::None, &[(0.0, 0.0)], 2.0, Color::BLACK);
+        assert_eq!(out.len(), 0);
     }
 }
