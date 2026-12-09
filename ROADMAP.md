@@ -64,6 +64,13 @@ at 2.31×, as recorded below. None is a wish list.
    ticks are one path with a subpath per tick, so the log–log golden gains two
    elements for 72 ticks (32 x, 40 y) and goes 5,758 → 8,682 B SVG; no other
    golden changes.
+5. ~~**`mathtext` root indices**~~ — closed 2026-12-09. `\sqrt[3]{x}` used to
+   discard the `[3]` and warn. The index is now parsed as math and set in
+   scriptscript style (0.49 em). matplotlib 3.11.2's mathtext engine reports
+   the same 4.9 pt index on a 10 pt body; the width ratios of `\sqrt[3]{x}`,
+   `\sqrt[10]{x}` and `\sqrt[n+1]{x}` to `\sqrt{x}` agree within 0.05
+   (`scripts/mathtext_sqrt_reference.py`, checked in CI). A one-digit index
+   keeps the plain radical's width, as matplotlib does.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
@@ -96,7 +103,7 @@ point, not another refactor of the solve.
 * `serde` representation of `Scene` for caching and remote rendering.
 
 ### `mathtext`
-* `\left…\right` auto-sizing delimiters, `\begin{matrix}`, `\sqrt[n]{}`.
+* `\left…\right` auto-sizing delimiters, `\begin{matrix}`.
 * Kerning pairs for the base-14 faces; optional OpenType shaping behind a feature.
 * A `strict` parse mode exposed as a build-time lint for figure labels.
 

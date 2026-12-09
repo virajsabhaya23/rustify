@@ -21,8 +21,11 @@ pub(crate) enum Node {
     },
     /// `\frac{num}{den}`.
     Frac { num: Box<Node>, den: Box<Node> },
-    /// `\sqrt{body}`.
-    Sqrt { body: Box<Node> },
+    /// `\sqrt{body}` or `\sqrt[index]{body}`.
+    Sqrt {
+        body: Box<Node>,
+        index: Option<Box<Node>>,
+    },
     /// An accent over a body.
     Accent { mark: Accent, body: Box<Node> },
     /// A base with optional superscript and subscript.
@@ -245,13 +248,17 @@ impl Parser<'_> {
             }
             "sqrt" => {
                 self.skip_whitespace();
-                if self.peek() == Some('[') {
-                    self.skip_to(']');
-                    self.warnings
-                        .push(MathWarning::Unsupported("\\sqrt[n]{...}".to_string()));
-                }
+                // TeX's optional root index is math, not raw text: nested
+                // braces and commands are allowed inside `[...]`.
+                let index = if self.peek() == Some('[') {
+                    self.pos += 1;
+                    Some(Box::new(Node::Seq(self.parse_seq(Some(']')))))
+                } else {
+                    None
+                };
                 Node::Sqrt {
                     body: Box::new(self.parse_argument()),
+                    index,
                 }
             }
             "text" | "textrm" | "textnormal" | "mbox" => Node::Text(self.parse_raw_group()),
@@ -329,14 +336,6 @@ impl Parser<'_> {
             }
         }
         out
-    }
-
-    fn skip_to(&mut self, end: char) {
-        while let Some(c) = self.bump() {
-            if c == end {
-                break;
-            }
-        }
     }
 }
 

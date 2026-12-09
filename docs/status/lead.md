@@ -44,10 +44,15 @@ Updated 2026-12-09.
   per-marker ops bit-for-bit, and the rasterised golden differs by at most one
   channel step. Translucent layers stay per-marker for blending.
 * `statforge` gained sum, Helmert and orthogonal-polynomial contrasts beside
-treatment coding, with `patsy`-compatible matrices and column names. All four
-codings match statsmodels 0.15.0 coefficients, standard errors and R² on a
-20-row fixture (`1e-11`); `scripts/contrasts_reference.py --check` guards the
-fixture in CI.
+  treatment coding, with `patsy`-compatible matrices and column names. All four
+  codings match statsmodels 0.15.0 coefficients, standard errors and R² on a
+  20-row fixture (`1e-11`); `scripts/contrasts_reference.py --check` guards the
+  fixture in CI.
+* `mathtext` supports `\sqrt[n]{…}`: the optional argument is parsed as math and
+  set in scriptscript style (0.49 em), with the baseline under the radical bar.
+  matplotlib 3.11.2's mathtext engine uses 4.9 pt on a 10 pt body and the same
+  width ratios; `scripts/mathtext_sqrt_reference.py --check` runs in CI. A
+  one-digit index does not move the radicand, matching matplotlib.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is

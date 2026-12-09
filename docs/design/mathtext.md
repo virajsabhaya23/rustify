@@ -44,7 +44,7 @@ assert!(mathtext::render_mixed_strict("$\\frac{a}$", &opts).is_err());
 | Module | Responsibility |
 | --- | --- |
 | `symbols` | command table (Greek, operators, relations, arrows, delimiters, large ops), TeX atom classes, Adobe base-14 AFM widths, per-face ascent/descent |
-| `parser` | recursive descent over chars: groups, `^`/`_` attachment, `\frac`, `\sqrt`, accents, `\text`, style commands, spacing; unknown commands degrade to literal text + warning |
+| `parser` | recursive descent over chars: groups, `^`/`_` attachment, `\frac`, `\sqrt` (with an optional `[n]` index), accents, `\text`, style commands, spacing; unknown commands degrade to literal text + warning |
 | `layout` | box model in **baseline-relative, y-up** space: sequences with TeX-like inter-atom spacing, fractions, radicals, scripts (side, or above/below for limits in display style), accents; assembly converts to the public y-down space |
 | public | `render_math`, `render_mixed`, `render_*_diagnosed`, `render_mixed_strict`, `text_width`, `has_math` |
 
@@ -66,7 +66,7 @@ superscript as a subscript.
 
 ## Non-goals for 0.1
 
-`\left…\right` auto-sizing, environments/matrices, colour, `\sqrt[n]{}` indices,
+`\left…\right` auto-sizing, environments/matrices, colour,
 font packages, OpenType shaping and kerning. Unknown constructs degrade visibly
 rather than pretending to work.
 

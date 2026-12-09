@@ -21,17 +21,17 @@
 //!
 //! * Greek letters (`\alpha` … `\Omega`), common operators and relations,
 //!   arrows, delimiters and large operators (`\sum`, `\prod`, `\int`).
-//! * Superscripts, subscripts, `\frac`, `\sqrt`, `\hat`, `\bar`, `\vec`,
-//!   `\dot`, `\tilde`, and the style commands `\mathrm`, `\mathbf`, `\mathit`,
-//!   `\mathsf`, `\mathtt`, `\text`.
+//! * Superscripts, subscripts, `\frac`, `\sqrt`, `\sqrt[n]{…}`, `\hat`,
+//!   `\bar`, `\vec`, `\dot`, `\tilde`, and the style commands `\mathrm`,
+//!   `\mathbf`, `\mathit`, `\mathsf`, `\mathtt`, `\text`.
 //! * Spacing commands `\,`, `\;`, `\:`, `\!`, `\quad`, `\qquad`, `~`.
 //! * Inline math inside prose, delimited by `$…$`; `\$` is a literal dollar.
 //!
 //! # What is not supported (by design, in 0.1)
 //!
 //! * Environments (`\begin{align}`), matrices, `\left…\right` auto-sizing,
-//!   colour, `\sqrt[n]{}` indices, and font packages. Unknown commands degrade
-//!   to literal text and are reported as [`MathWarning`]s rather than failing.
+//!   colour and font packages. Unknown commands degrade to literal text and
+//!   are reported as [`MathWarning`]s rather than failing.
 //! * Full OpenType shaping: metrics come from the built-in Adobe base-14 width
 //!   tables, accurate to roughly 3% for ASCII. There is no kerning table and no
 //!   ligature substitution, which is invisible at plot-label sizes and wrong for
