@@ -12,15 +12,19 @@ infinite/reversed limits), `ode` (Dormand–Prince 5(4), PI control, FSAL, backw
 integration, cubic-Hermite dense output), `optimize` (Nelder–Mead, BFGS,
 BFGS-with-gradient, Levenberg–Marquardt) + `roots` (Brent, bisection, Newton),
 `interp` (linear/nearest/previous, cubic spline natural/clamped/not-a-knot,
-PCHIP), `linalg` (solve, lstsq, cholesky, QR, cond, inv), `dist` (Normal,
+PCHIP), `linalg` (solve, lstsq, cholesky, a reusable `Cholesky` factor, QR, cond, inv),
+`dist` (Normal,
 StudentT, ChiSquared, FisherF, Gamma, Beta, Poisson, Binomial, Uniform with
 pdf/cdf/sf/ppf and seeded sampling). `sf` evaluates the upper tail directly, so
 p-values stay relatively accurate where `1 - cdf` would cancel.
 
 ## Verification
 
-Unit, fixture (136 mpmath rows at 40 digits), proptest and doc tests, 0
-failures. Pedantic clippy clean, fmt clean. `ln_beta` has a stable asymptotic
+Unit, fixture (136 mpmath rows at 40 digits, plus 5 `NumPy` linear-algebra
+cases), proptest and doc tests, 0 failures. Pedantic clippy clean, fmt clean.
+The `Cholesky` factor, solve and triangular inverse match `NumPy` at `1e-13`
+relative (`1e-10` for a scaled Hilbert matrix), and a refactor into an existing
+buffer produces the same factor bits as a fresh factorisation. `ln_beta` has a stable asymptotic
 branch for one large and one small shape, and `betainc_q` returns a small upper
 beta tail without subtracting from 1. The touched CDFs return `NaN` for `NaN`
 input and their correct 0/1 limits at infinities; `FisherF` also handles a

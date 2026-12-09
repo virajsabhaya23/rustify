@@ -55,7 +55,7 @@ diagnostic (`error_estimate`, `residual`, …) so callers never guess.
 | `ode` | `solve_ivp` | Dormand–Prince 5(4) with PI step control, initial-step heuristic from Hairer |
 | `optimize` | `nelder_mead`, `bfgs`, `least_squares_lm`, `brentq`, `bisect`, `newton` | standard; BFGS with Wolfe-ish backtracking, numerical gradient when none supplied |
 | `interp` | `Interp1d` (linear/nearest/previous), `CubicSpline`, `Pchip` | tridiagonal solves; PCHIP Fritsch–Carlson monotone slopes |
-| `linalg` | `solve`, `lstsq`, `cholesky`, `qr`, `cond`, `inv` | LU/QR from `nalgebra`, condition number from SVD |
+| `linalg` | `solve`, `lstsq`, `cholesky`, `Cholesky` factor, `qr`, `cond`, `inv` | LU/QR from `nalgebra`, condition number from SVD; the Cholesky factor is hand-written so a solver can refactor into one buffer |
 | `dist` | `Normal`, `StudentT`, `ChiSquared`, `FisherF`, `Gamma`, `Beta`, `Poisson`, `Binomial`, `Uniform` | closed forms + the special functions above; direct `sf` upper tails for p-values; `ppf` by safeguarded bisection with bracket expansion |
 
 No `unsafe`. No panics on domain errors (`gamma(-1.0)` returns `Err`, not NaN
