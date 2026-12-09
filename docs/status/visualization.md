@@ -25,8 +25,14 @@ path emission, text matrices or the xref table is a reviewable diff.
 per marker. A 10k-point figure drops from 10,008 `<path>` elements and
 2,398,269 B to 9 elements and 2,128,296 B (−11.3%); its PDF drops 12.7%.
 Translucent layers stay one element per marker so overlapping points keep their
-blend. The shape builder lives in `marker.rs`; `axes.rs` is 1,778 lines, so the
-0.3 split has less to move.
+blend. The shape builder lives in `marker.rs`.
+
+2026-12-09: `axes.rs` is split along its responsibilities. The 1,840-line file
+became `axes.rs` (944 lines: the `Axes` façade, two-pass layout, grid, spines)
+plus `axes/marks.rs` (527: mark geometry and its helpers), `axes/legend.rs`
+(219: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
+labels, major and minor ticks). Only imports and `pub(super)` visibility
+changed; all twelve goldens are byte-identical and the tests are untouched.
 
 2026-12-09: minor log ticks are drawn. `Axes::prepare` used to compute the `2…9`
 positions and discard them, leaving a `3…40` axis with one tick at 10. Both
