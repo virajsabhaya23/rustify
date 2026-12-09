@@ -5,8 +5,9 @@
 //! default) drops the first level (`C(g)[T.b]`), Sum makes the last level the
 //! negative sum of the others (`C(g, Sum)[S.a]`), Helmert compares each level with
 //! the mean of the levels before it (`C(g, Helmert)[H.b]`), and Poly uses
-//! orthonormal polynomial scores (`C(g, Poly).Linear`). The matrices and names
-//! match `patsy` 1.0, the encoder under `statsmodels`. Sorting rather than
+//! orthonormal polynomial scores (`C(g, Poly).Linear`). The reduced-rank
+//! matrices and default names match `patsy` 1.0, the encoder under
+//! `statsmodels`. Sorting rather than
 //! order-of-appearance is what makes the design matrix — and therefore every
 //! coefficient — reproducible.
 //!
