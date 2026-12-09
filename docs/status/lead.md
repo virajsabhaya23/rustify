@@ -53,6 +53,13 @@ Updated 2026-12-09.
   matplotlib 3.11.2's mathtext engine uses 4.9 pt on a 10 pt body and the same
   width ratios; `scripts/mathtext_sqrt_reference.py --check` runs in CI. A
   one-digit index does not move the radicand, matching matplotlib.
+* `mathtext` supports `\left…\right`: any ASCII delimiter, `\{`/`\}`, angle
+  brackets and `.` for an invisible side. The body is parsed up to the matching
+  `\right`; the base glyph is scaled until it covers the body. A one-line body
+  keeps the text size and nested delimiters grow outward. matplotlib 3.11.2's
+  mathtext engine agrees on the glyph sequence and the normalized body and
+  closing positions within 0.01; `scripts/mathtext_delim_reference.py --check`
+  runs in CI.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
