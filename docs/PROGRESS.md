@@ -9,3 +9,4 @@ One line per merged unit: item, PR, merge SHA, key numbers.
 | 2026-12-09 | `mathtext`: `\left…\right` delimiters | #52 | `ee9fdce` | glyph sequence and normalized positions match matplotlib 3.11.2 within 0.01 |
 | 2026-12-09 | `plotforge`: split `axes.rs` into ticks, legend, marks | #53 | `192c26e` | 1,840 → 933 lines plus 527/223/207; 12 goldens byte-identical; 158 tests unchanged |
 | 2026-12-09 | CI: manual-only workflow, checks run locally | #54 | `406bf7a` | push/PR triggers removed; workflow disabled; no Actions minutes per push |
+| 2026-12-09 | `plotforge`: violin marks (SciPy-matched KDE) | #55 | `fe2c6f2` | scipy 1.18.1 at 1e-12 over 75 values; 10,323 B SVG / 10,986 B PDF; 3 filled violins; 610 tests |
