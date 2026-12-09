@@ -1,10 +1,17 @@
 name: ci
 
+# Local-only since 2026-12-09: the account's Actions minutes are nearly
+# used. Run the same checks locally before a merge:
+#   cargo fmt --all --check
+#   cargo clippy --workspace --all-targets -- -D warnings
+#   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+#   cargo test --workspace
+#   python scripts/check_benchmarks.py
+#   python scripts/{logtick,mathtext_sqrt,mathtext_delim,violin}_reference.py --check
+# The workflow is also disabled in the repository settings. Manual dispatch
+# stays available for a deliberate full run.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
