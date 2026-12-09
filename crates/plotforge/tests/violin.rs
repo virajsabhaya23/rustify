@@ -66,18 +66,31 @@ fn kde_rejects_degenerate_input() {
 }
 
 #[test]
-fn kde_grid_spans_the_data() {
-    let kde = gaussian_kde(&[1.0, 4.0, 9.0], 5).expect("kde");
-    assert!((kde.grid[0] - 1.0).abs() < 1e-12);
-    assert!((kde.grid[4] - 9.0).abs() < 1e-12);
-    // A KDE integrates to one; a coarse Riemann sum of this narrow case is a
-    // sanity check that the scale is a density, not an unnormalised sum.
-    let area: f64 = kde.density.iter().copied().sum::<f64>() * (kde.grid[1] - kde.grid[0]);
-    assert!((area - 1.0).abs() < 0.35, "area {area}");
+fn kde_grid_is_linear_and_peaks_at_the_centre() {
+    let samples = [1.0, 2.0, 3.0, 4.0, 5.0];
+    let kde = gaussian_kde(&samples, 9).expect("kde");
+    let step = kde.grid[1] - kde.grid[0];
+    for pair in kde.grid.windows(2) {
+        assert!(((pair[1] - pair[0]) - step).abs() < 1e-12, "grid is linear");
+    }
+    let peak = kde
+        .density
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map(|(index, _)| index);
+    assert_eq!(peak, Some(4), "mode at the centre of a symmetric sample");
 }
 
-fn scene(figure: &Figure) -> Scene {
-    figure.scene()
+#[test]
+fn kde_points_are_clamped() {
+    let samples = [0.0, 1.0, 2.0];
+    assert_eq!(gaussian_kde(&samples, 0).expect("kde").grid.len(), 2);
+    assert_eq!(gaussian_kde(&samples, 1).expect("kde").grid.len(), 2);
+    assert_eq!(
+        gaussian_kde(&samples, 10_000).expect("kde").grid.len(),
+        1024
+    );
 }
 
 fn closed_filled_paths(scene: &Scene) -> Vec<Vec<(f64, f64)>> {
@@ -112,8 +125,16 @@ fn closed_filled_paths(scene: &Scene) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
+fn x_range(points: &[(f64, f64)]) -> (f64, f64) {
+    points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), point| {
+            (low.min(point.0), high.max(point.0))
+        })
+}
+
 #[test]
-fn one_closed_polygon_per_group() {
+fn violin_peak_fills_its_slot_and_mirrors() {
     let groups = [
         ("a".to_string(), vec![-2.0, -1.0, 0.0, 1.0, 2.0, 3.0]),
         (
@@ -124,16 +145,14 @@ fn one_closed_polygon_per_group() {
     ];
     let mut fig = Figure::new(4.0, 3.0);
     fig.axes(0).violin(&groups).color(Color::hex("#0072B2"));
-    let polygons = closed_filled_paths(&scene(&fig));
+    let polygons = closed_filled_paths(&fig.scene());
     assert_eq!(polygons.len(), 3, "one violin per group");
 
-    // Every polygon spans one centre, and centres are one equal slot apart.
     let centres: Vec<f64> = polygons
         .iter()
         .map(|points| {
-            let min = points.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
-            let max = points.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
-            f64::midpoint(min, max)
+            let (low, high) = x_range(points);
+            f64::midpoint(low, high)
         })
         .collect();
     let step = centres[1] - centres[0];
@@ -141,19 +160,62 @@ fn one_closed_polygon_per_group() {
     for pair in centres.windows(2) {
         assert!((pair[1] - pair[0] - step).abs() < 1e-6);
     }
-    for points in &polygons {
-        let max_width = points
-            .iter()
-            .map(|p| {
-                (p.0 - f64::midpoint(
-                    points.iter().map(|q| q.0).fold(f64::INFINITY, f64::min),
-                    points.iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max),
-                ))
-                .abs()
-            })
-            .fold(0.0_f64, f64::max);
-        assert!(max_width <= step * 0.5 + 1e-6, "violin wider than its slot");
+    for (points, &centre) in polygons.iter().zip(&centres) {
+        let half = points.len() / 2;
+        let mut widest = 0.0_f64;
+        for index in 0..half {
+            let (right, top) = points[index];
+            let (left, bottom) = points[half + half - 1 - index];
+            assert!((top - bottom).abs() < 1e-9, "rows line up");
+            assert!(((right - centre) + (left - centre)).abs() < 1e-6, "mirror");
+            widest = widest.max(right - left);
+        }
+        let ratio = widest / step;
+        assert!(
+            (0.79..=0.8001).contains(&ratio),
+            "peak full width {ratio} slots, want 0.8"
+        );
     }
+}
+
+fn first_closed_fill(scene: &Scene) -> Option<Color> {
+    fn walk(primitive: &Primitive, found: &mut Option<Color>) {
+        match primitive {
+            Primitive::Path { ops, fill, .. } => {
+                if found.is_none() && ops.contains(&PathOp::Close) {
+                    *found = *fill;
+                }
+            }
+            Primitive::Group { children, .. } => {
+                for child in children {
+                    walk(child, found);
+                }
+            }
+            Primitive::Rect { .. } | Primitive::Text { .. } => {}
+        }
+    }
+    let mut found = None;
+    for primitive in &scene.primitives {
+        walk(primitive, &mut found);
+    }
+    found
+}
+
+#[test]
+fn fill_alpha_is_honoured() {
+    let groups = [("a".to_string(), vec![1.0, 2.0, 3.0, 4.0])];
+    let mut fig = Figure::new(4.0, 3.0);
+    fig.axes(0).violin(&groups).color(Color::hex("#0072B2"));
+    let default = first_closed_fill(&fig.scene()).expect("default fill");
+    assert_eq!(default.a, 77, "0.30 fill by default");
+
+    let mut fig = Figure::new(4.0, 3.0);
+    fig.axes(0)
+        .violin(&groups)
+        .color(Color::hex("#0072B2"))
+        .fill_alpha(0.5);
+    let overridden = first_closed_fill(&fig.scene()).expect("overridden fill");
+    assert_eq!(overridden.a, 128, "fill_alpha(0.5) reaches the polygon");
 }
 
 #[test]
@@ -164,7 +226,7 @@ fn groups_without_spread_draw_nothing() {
     ];
     let mut fig = Figure::new(4.0, 3.0);
     fig.axes(0).violin(&groups);
-    let polygons = closed_filled_paths(&scene(&fig));
+    let polygons = closed_filled_paths(&fig.scene());
     assert_eq!(polygons.len(), 1, "the flat group has no density");
 }
 

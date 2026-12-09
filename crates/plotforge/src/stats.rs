@@ -1,4 +1,5 @@
-//! Small statistical helpers used by the marks: binning, quartiles and contours.
+//! Small statistical helpers used by the marks: binning, quartiles, contours
+//! and violin densities.
 //!
 //! These are deliberately minimal and dependency-free. They are not a statistics
 //! library (see the `statforge` crate in this workspace for that); they exist so

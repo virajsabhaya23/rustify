@@ -50,5 +50,5 @@ nothing, and labels reach the SVG.
 - SciPy agreement: max relative error below `1e-12` over 75 density values
   (the test asserts the bound; the exact maximum is printed only on failure).
 - Golden: 10,323 B SVG / 10,986 B PDF, 14 paths.
-- New tests: 6 in `tests/violin.rs` plus the violin golden test; workspace total
-  608 tests, 0 failures.
+- New tests: 8 in `tests/violin.rs` plus the violin golden test; workspace total
+  610 tests, 0 failures.

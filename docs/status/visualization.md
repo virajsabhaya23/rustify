@@ -7,7 +7,7 @@ Updated 2026-12-09.
 `crates/plotforge`: color (OKLab interpolation, Okabe-Ito,
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
-stats (histogram binning, quartiles, marching squares), 13 marks, two-pass axes
+stats (histogram binning, quartiles, marching squares, Gaussian KDE), 14 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
 
@@ -28,11 +28,12 @@ Translucent layers stay one element per marker so overlapping points keep their
 blend. The shape builder lives in `marker.rs`.
 
 2026-12-09: `axes.rs` is split along its responsibilities. The 1,840-line file
-became `axes.rs` (944 lines: the `Axes` façade, two-pass layout, grid, spines)
+became `axes.rs` (933 lines: the `Axes` façade, two-pass layout, grid, spines)
 plus `axes/marks.rs` (527: mark geometry and its helpers), `axes/legend.rs`
-(219: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
-labels, major and minor ticks). Only imports and `pub(super)` visibility
-changed; all twelve goldens are byte-identical and the tests are untouched.
+(223: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
+labels, major and minor ticks). The 50 extra lines are module headers and
+re-exports. Only imports and `pub(super)` visibility changed; all twelve goldens
+are byte-identical and the tests are untouched.
 
 2026-12-09: minor log ticks are drawn. `Axes::prepare` used to compute the `2…9`
 positions and discard them, leaving a `3…40` axis with one tick at 10. Both
@@ -41,8 +42,6 @@ subpath per tick. Eight view intervals match matplotlib 3.11.2's own axis to
 `1e-12`; the log–log golden gains two batched paths for 72 ticks and goes
 5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. Explicit ticks, linear axes and geo
 axes still get no minors, and there are no minor grid lines.
-
-## Verification
 
 ## Violin marks
 

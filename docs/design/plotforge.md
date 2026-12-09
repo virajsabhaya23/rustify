@@ -76,7 +76,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Six committed SVG and six committed PDF
+1. **Verified, not just rendered.** Seven committed SVG and seven committed PDF
    goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -101,7 +101,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — six SVG and six PDF byte-compared goldens, PDF structure
+1. **Verification** — seven SVG and seven PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.

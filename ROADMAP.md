@@ -146,7 +146,7 @@ point, not another refactor of the solve.
   coefficients and standard errors agree with `statsmodels`: four fits on one
   20-row frame match to `1e-11`, pinned by
   `tests/golden/contrasts_reference.json` and
-  `scripts/contrasts_reference.py --check` in CI. Coding applies inside
+  `scripts/contrasts_reference.py --check` before each merge. Coding applies inside
   interactions, and `DesignSpec::apply` reuses the same coding on new data.
   An explicit `Treatment` is normalized to the short `C(g)` label; full-rank
   `0 + C(g)` dummy coding is still not supported.
@@ -168,8 +168,8 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
-* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 944
-  lines of layout and the `Axes` façade; marks (527 lines), legend (219) and
+* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 933
+  lines of layout and the `Axes` façade; marks (527 lines), legend (223) and
   ticks (207) live in `axes/{marks,legend,ticks}.rs`. A pure move: all six SVG
   and six PDF goldens are byte-identical and the 158 `plotforge` tests pass
   unchanged. This unblocks the 0.2 mark work (violin, hexbin, polar).
@@ -177,7 +177,7 @@ Not decided in 0.1 because it does not block anything else.
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.
 * Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
-  crate (PyO3 + maturin). The binding surface exists; wheels are not built in CI
+  crate (PyO3 + maturin). The binding surface exists; wheels are not built
   yet.
 * A Quarto/Markdown figure pipeline? Only if a user asks; not a goal.
 * WASM demo page: `plotforge` is `no-fs` in its core and already compiles to

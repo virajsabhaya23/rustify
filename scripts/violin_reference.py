@@ -12,7 +12,7 @@ Regenerate:
 
     .venv-bench/bin/python scripts/violin_reference.py
 
-Check in CI:
+Check before a merge:
 
     python scripts/violin_reference.py --check
 """

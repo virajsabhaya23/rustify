@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **32.2k source lines** (37.3k with
-tests), **581 passing tests**, no `unsafe`, no Python, no
+tests), **610 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -170,7 +170,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   against exact rational arithmetic; `plotforge` checks quartiles and tick
   selection against hand values.
 * **Determinism**: two renders of the same figure produce identical bytes, so a
-  diff in CI means a real change.
+  diff means a real change.
 
 ```bash
 cargo fmt --all --check

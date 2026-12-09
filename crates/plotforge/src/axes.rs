@@ -270,7 +270,8 @@ impl Axes {
     /// Add kernel-density violins, one per `(label, samples)` group.
     ///
     /// Each violin is scaled to its own peak density, so widths are comparable
-    /// within a group but not across groups. The density uses
+    /// within a group but not across groups. The fill is 30 % opaque by default;
+    /// [`Layer::fill_alpha`] overrides it. The density uses
     /// [`crate::stats::gaussian_kde`] (Scott's rule) on 64 points; a group with
     /// fewer than two finite values or no spread draws nothing.
     pub fn violin(&mut self, groups: &[(String, Vec<f64>)]) -> &mut Layer {
