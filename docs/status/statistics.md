@@ -21,7 +21,7 @@ forecasts).
 
 ## Verification
 
-124 tests: 99 unit + 23 integration + 2 doc, all passing. Pedantic clippy, fmt
+125 tests: 100 unit + 23 integration + 2 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
@@ -46,7 +46,9 @@ does not use the filter, to `1e-10` (a unit test, since the kernel is private).
 `scripts/arima_reference.py --check` regenerates the fixture in the local gate.
 The fit rejects nonstationary AR and non-invertible MA coefficients and a state
 covariance that is not positive definite; a central Hessian step that would
-leave the boundary falls back to a one-sided difference. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
+leave the boundary falls back to a one-sided difference, and a mixed corner that
+is still invalid retries with a halved step. A forecast horizon above 1,000,000
+is an error, not an allocation attempt. The 0.2 linear-algebra move left the 200-row logit fit bit-identical
 (coefficients, standard errors, deviance, log-likelihood and fitted means all
 compare equal at the bit level). `the_factor_matches_the_deleted_kernels_bit_for_bit`
 keeps the deleted Cholesky factor, triangular solve and triangular inverse in

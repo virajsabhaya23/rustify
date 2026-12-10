@@ -16,7 +16,8 @@
 //! * No seasonal terms, exogenous regressors, missing values or forecast
 //!   intervals. Forecasts are point forecasts.
 //! * `d` must be 0, 1 or 2, and `p + q` must not exceed 20 (the stationary
-//!   covariance is a dense `(p + q)^2` solve).
+//!   covariance is a dense `(p + q)^2` solve). Forecast horizons above
+//!   1,000,000 are rejected.
 //! * The ARMA likelihood can have local maxima; a deterministic
 //!   Hannan–Rissanen start and a zero start are tried, but no global optimum is
 //!   promised.
@@ -27,6 +28,9 @@ use numforge::optimize::{self, OptOptions};
 
 /// Largest supported `p + q`.
 const MAX_ORDER: usize = 20;
+/// Largest accepted forecast horizon, so a bad call cannot attempt a huge
+/// allocation.
+const MAX_FORECAST: usize = 1_000_000;
 /// The transform stops just inside the unit circle so the covariance is finite.
 const PACF_LIMIT: f64 = 1.0 - 1e-9;
 /// Objective sentinel for a parameter vector that is not a valid model.
@@ -168,10 +172,15 @@ impl Arima {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidValue`] for a zero horizon.
+    /// [`Error::InvalidValue`] for a zero horizon or a horizon above 1,000,000.
     pub fn forecast(&self, horizon: usize) -> Result<Vec<f64>> {
         if horizon == 0 {
             return Err(Error::InvalidValue("horizon must be at least 1".into()));
+        }
+        if horizon > MAX_FORECAST {
+            return Err(Error::InvalidValue(format!(
+                "horizon {horizon} exceeds the supported maximum of {MAX_FORECAST}"
+            )));
         }
         let p = self.ar.len();
         let q = self.ma.len();
@@ -180,8 +189,13 @@ impl Arima {
             .len()
             .checked_add(horizon)
             .ok_or_else(|| Error::InvalidValue("forecast horizon is too large".into()))?;
+        let too_large = || Error::InvalidValue("forecast horizon is too large".into());
         let mut levels = self.differenced.clone();
         let mut innovations = self.residuals.clone();
+        levels.try_reserve(horizon).map_err(|_| too_large())?;
+        innovations
+            .try_reserve(total - innovations.len())
+            .map_err(|_| too_large())?;
         innovations.resize(total, 0.0);
         let original_length = levels.len();
         for step in 0..horizon {
@@ -757,35 +771,54 @@ where
                     second[i] += 2.0 * direction[i] * hi;
                     (at - 2.0 * evaluate(&first)? + evaluate(&second)?) / (hi * hi)
                 }
-            } else if plus[i] && minus[i] && plus[j] && minus[j] {
-                let mut pp = base.to_vec();
-                let mut pm = base.to_vec();
-                let mut mp = base.to_vec();
-                let mut mm = base.to_vec();
-                pp[i] += hi;
-                pp[j] += hj;
-                pm[i] += hi;
-                pm[j] -= hj;
-                mp[i] -= hi;
-                mp[j] += hj;
-                mm[i] -= hi;
-                mm[j] -= hj;
-                let values = [
-                    evaluate(&pp)?,
-                    evaluate(&pm)?,
-                    evaluate(&mp)?,
-                    evaluate(&mm)?,
-                ];
-                (values[0] - values[1] - values[2] + values[3]) / (4.0 * hi * hj)
             } else {
-                let mut both = base.to_vec();
-                let mut only_i = base.to_vec();
-                let mut only_j = base.to_vec();
-                both[i] += direction[i] * hi;
-                both[j] += direction[j] * hj;
-                only_i[i] += direction[i] * hi;
-                only_j[j] += direction[j] * hj;
-                (evaluate(&both)? - evaluate(&only_i)? - evaluate(&only_j)? + at) / (hi * hj)
+                // Prefer the four-corner central difference, but a corner can
+                // be invalid even when every single step is valid (a curved
+                // boundary). Fall back to a one-sided difference and halve
+                // both steps until it is valid, so a near-corner point does
+                // not lose the whole standard-error computation.
+                let mut value = None;
+                if plus[i] && minus[i] && plus[j] && minus[j] {
+                    let mut pp = base.to_vec();
+                    let mut pm = base.to_vec();
+                    let mut mp = base.to_vec();
+                    let mut mm = base.to_vec();
+                    pp[i] += hi;
+                    pp[j] += hj;
+                    pm[i] += hi;
+                    pm[j] -= hj;
+                    mp[i] -= hi;
+                    mp[j] += hj;
+                    mm[i] -= hi;
+                    mm[j] -= hj;
+                    if let (Some(a), Some(b), Some(c), Some(d)) =
+                        (evaluate(&pp), evaluate(&pm), evaluate(&mp), evaluate(&mm))
+                    {
+                        value = Some((a - b - c + d) / (4.0 * hi * hj));
+                    }
+                }
+                if value.is_none() {
+                    let mut step_i = hi;
+                    let mut step_j = hj;
+                    for _ in 0..20 {
+                        let mut both = base.to_vec();
+                        let mut only_i = base.to_vec();
+                        let mut only_j = base.to_vec();
+                        both[i] += direction[i] * step_i;
+                        both[j] += direction[j] * step_j;
+                        only_i[i] += direction[i] * step_i;
+                        only_j[j] += direction[j] * step_j;
+                        if let (Some(both), Some(only_i), Some(only_j)) =
+                            (evaluate(&both), evaluate(&only_i), evaluate(&only_j))
+                        {
+                            value = Some((both - only_i - only_j + at) / (step_i * step_j));
+                            break;
+                        }
+                        step_i *= 0.5;
+                        step_j *= 0.5;
+                    }
+                }
+                value?
             };
             if !value.is_finite() {
                 return None;
@@ -1058,6 +1091,24 @@ mod tests {
     fn huge_horizon_is_an_error() {
         let model = Arima::fit(&ar1(40, 0.5, 0x2545_F491_4F6C_DD1D), 1, 0, 0).unwrap();
         assert!(model.forecast(usize::MAX).is_err());
+        assert!(model.forecast(super::MAX_FORECAST + 1).is_err());
+    }
+
+    #[test]
+    fn mixed_step_halves_when_the_corner_is_invalid() {
+        // A curved boundary: x^2 + y^2 <= 1. The base point is close enough to
+        // it that each one-sided step is valid but the combined corner is not,
+        // which used to abort the whole Hessian.
+        let base = [0.6_f64, 0.799_780_565_5];
+        let evaluate = |p: &[f64]| {
+            if p[0] * p[0] + p[1] * p[1] <= 1.0 {
+                Some(p[0] * p[0] + p[1] * p[1])
+            } else {
+                None
+            }
+        };
+        let hessian = super::numerical_hessian(&base, &evaluate).expect("halving finds a corner");
+        assert!(hessian.iter().all(|v| v.is_finite()));
     }
 
     #[test]

@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **32.2k source lines** (37.3k with
-tests), **581 passing tests**, no `unsafe`, no Python, no
+tests), **606 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -152,7 +152,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **581 tests**: unit, integration, property (`proptest`), doc tests.
+* **606 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: six committed SVG and six committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, heatmap, log–log, geo
   map), both backends compared byte-for-byte; regenerate explicitly with
@@ -171,6 +171,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ```bash
 ./scripts/check.sh   # fmt, clippy, tests, docs, fixtures and optional checks
+./scripts/check.sh --strict   # the same, but a missing tool fails the gate
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace

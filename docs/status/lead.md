@@ -59,7 +59,7 @@ fixture in the local gate.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **581 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **606 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems

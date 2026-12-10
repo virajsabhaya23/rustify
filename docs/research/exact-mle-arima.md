@@ -267,8 +267,10 @@ At the MLE, compute the central-difference Hessian of the negative profile
 log-likelihood in `(intercept, ar..., ma...)`, with
 `h = 1e-4 * (1 + |x|)`. If a central step would leave the stationary or
 invertible region, use a second-order one-sided difference for that coordinate
-and a mixed one-sided difference for its off-diagonal entries. Invert the
-Hessian; the diagonal square roots are the standard errors.
+and a mixed one-sided difference for its off-diagonal entries. If the mixed
+corner is still invalid, halve both steps (up to 20 times) instead of failing
+the whole computation. Invert the Hessian; the diagonal square roots
+are the standard errors.
 `se(sigma2) = sigma2 * sqrt(2 / n_eff)`. The cross terms between `sigma2` and
 the mean/ARMA block do not vanish; the inverse of the profile Hessian is the
 corresponding block of the inverse of the joint information (the Schur

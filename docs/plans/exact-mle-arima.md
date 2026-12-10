@@ -166,7 +166,8 @@ Validation rules:
 * A BFGS `NotConverged` runs Nelder-Mead from the same start; if neither
   returns a finite candidate, the fit is `Error::Convergence`. A score test on
   the reported AR(1) fit keeps the gradient at `1e-4` or below;
-* `horizon == 0` stays `Error::InvalidValue`.
+* `horizon == 0` stays `Error::InvalidValue`; a horizon above 1,000,000 is
+  also `Error::InvalidValue`, so a bad call cannot attempt a huge allocation.
 
 Unit tests:
 
@@ -338,6 +339,10 @@ The final workspace check is the AGENTS.md definition of done:
   coefficients differ at the optimizer tolerance; `sigma2` is checked at
   `1e-5`.
 * Standard errors use central differences with a one-sided fallback at the
-  stationarity boundary. The kernel rejects nonstationary AR, non-invertible MA
-  and non-positive-definite state covariances.
-* GitHub Actions is removed; `scripts/check.sh` is the local gate.
+  stationarity boundary; a mixed corner that is still invalid retries with a
+  halved step. The kernel rejects nonstationary AR, non-invertible MA and
+  non-positive-definite state covariances.
+* Forecasts reject a horizon above 1,000,000 and use `try_reserve`, so a large
+  request is an error, not an allocation abort.
+* GitHub Actions is removed; `scripts/check.sh` is the local gate, and
+  `--strict` turns a missing optional tool into a failure.

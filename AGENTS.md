@@ -59,7 +59,9 @@ suppressed.
 
 GitHub Actions is disabled. `scripts/check.sh` is the gate: it runs fmt,
 clippy, tests, rustdoc, the benchmark table and the statsmodels fixtures, and
-the optional cargo-deny, WASM and bindings builds when their tools exist.
+the optional cargo-deny, WASM and bindings builds when their tools exist. Run
+`scripts/check.sh --strict` before a PR: it fails if one of those tools is
+missing instead of skipping the check.
 
 ## Tests
 

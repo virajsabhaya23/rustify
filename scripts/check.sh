@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
 # Local quality gate. GitHub Actions is disabled; run this before a commit.
+# With --strict, a missing optional tool is an error instead of a warning.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+strict=0
+if [ "${1:-}" = "--strict" ]; then
+    strict=1
+elif [ -n "${1:-}" ]; then
+    echo "usage: $0 [--strict]" >&2
+    exit 2
+fi
+
+skip() {
+    echo "warning: $2; $1 skipped" >&2
+    if [ "$strict" -eq 1 ]; then
+        echo "error: --strict requires $1" >&2
+        exit 1
+    fi
+}
 
 echo "==> cargo fmt"
 cargo fmt --all --check
@@ -20,28 +37,28 @@ if [ -x .venv-bench/bin/python ]; then
     .venv-bench/bin/python scripts/contrasts_reference.py --check
     .venv-bench/bin/python scripts/arima_reference.py --check
 else
-    echo "warning: .venv-bench is missing; statsmodels fixture checks were skipped" >&2
+    skip "the statsmodels fixture checks" ".venv-bench is missing"
 fi
 
 if command -v cargo-deny >/dev/null 2>&1; then
     echo "==> cargo deny"
     cargo deny check
 else
-    echo "warning: cargo-deny is not installed; licence and advisory check skipped" >&2
+    skip "the licence and advisory check" "cargo-deny is not installed"
 fi
 
 if rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; then
     echo "==> wasm32 build"
     cargo build -p mathtext -p geoproj --target wasm32-unknown-unknown
 else
-    echo "warning: wasm32-unknown-unknown is not installed; WASM build skipped" >&2
+    skip "the WASM build" "wasm32-unknown-unknown is not installed"
 fi
 
 if command -v maturin >/dev/null 2>&1; then
     echo "==> Python bindings"
     (cd bindings/python && maturin build --out ../../dist)
 else
-    echo "warning: maturin is not installed; Python bindings build skipped" >&2
+    skip "the Python bindings build" "maturin is not installed"
 fi
 
 echo "==> local gate passed"
