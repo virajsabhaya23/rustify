@@ -157,6 +157,33 @@ fn violin() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn density_panels() -> Figure {
+    // A deterministic two-cluster spiral: no RNG, so the golden is stable.
+    let mut x = Vec::new();
+    let mut y = Vec::new();
+    for index in 0..180 {
+        let t = f64::from(index);
+        let angle = t * 0.33;
+        let radius = 0.35 + 0.35 * (t * 0.19).sin().abs();
+        x.push(1.0 + radius * angle.cos() + 0.12 * (t * 0.61).sin());
+        y.push(0.5 + radius * angle.sin() + 0.15 * (t * 0.43).cos());
+    }
+    let mut fig = Figure::new(6.4, 2.9).subplots(1, 2);
+    fig.axes(0).hist2d(&x, &y, 8, 6);
+    fig.axes(0)
+        .set_title("2D histogram")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$")
+        .legend(false);
+    fig.axes(1).hexbin(&x, &y, 12);
+    fig.axes(1)
+        .set_title("Hexbin")
+        .set_xlabel("$x$")
+        .legend(false);
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
 fn boxplot() -> Figure {
     let groups: Vec<(String, Vec<f64>)> = (0..4)
         .map(|g| {
@@ -273,6 +300,12 @@ fn golden_boxplot() {
 }
 
 #[test]
+fn golden_density() {
+    let fig = density_panels();
+    check_golden("density", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_violin() {
     let fig = violin();
     check_golden("violin", &fig.svg(), &fig.pdf());
@@ -303,6 +336,7 @@ fn rendering_is_byte_deterministic() {
         grouped_bar(),
         boxplot(),
         violin(),
+        density_panels(),
         heatmap(),
         loglog(),
         geo_map(),
@@ -364,6 +398,8 @@ fn empty_layers_do_not_panic() {
     fig.axes(0).scatter(&[], &[]);
     fig.axes(0).bar(&[], &[]);
     fig.axes(0).hist(&[], 0);
+    fig.axes(0).hist2d(&[], &[], 4, 4);
+    fig.axes(0).hexbin(&[], &[], 8);
     fig.axes(0).boxplot(&[]);
     fig.axes(0).heatmap(&[], &[], &[]);
     fig.axes(0).errorbar(&[], &[], &[]);
@@ -508,6 +544,8 @@ proptest::proptest! {
         fig.axes(0).line(&xs, &ys);
         fig.axes(0).scatter(&xs, &ys);
         fig.axes(0).hist(&ys, 0);
+        fig.axes(0).hist2d(&xs, &ys, 4, 3);
+        fig.axes(0).hexbin(&xs, &ys, 6);
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();

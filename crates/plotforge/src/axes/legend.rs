@@ -56,6 +56,8 @@ impl Axes {
                 layer.kind,
                 LayerKind::Bar { .. }
                     | LayerKind::Hist { .. }
+                    | LayerKind::Hist2d { .. }
+                    | LayerKind::HexBin { .. }
                     | LayerKind::Box { .. }
                     | LayerKind::Violin { .. }
                     | LayerKind::Ribbon { .. }

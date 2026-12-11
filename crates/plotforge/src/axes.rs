@@ -260,6 +260,48 @@ impl Axes {
         })
     }
 
+    /// Add a 2D histogram; `0` on either axis selects Freedman–Diaconis.
+    ///
+    /// Cells are coloured by count through the theme's colour map, empty cells
+    /// included, as matplotlib's `hist2d` does.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).hist2d(&[0.0, 0.5, 1.0], &[0.0, 0.5, 1.0], 4, 4);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn hist2d(&mut self, x: &[f64], y: &[f64], bins_x: usize, bins_y: usize) -> &mut Layer {
+        let n = x.len().min(y.len());
+        self.push(LayerKind::Hist2d {
+            x: x[..n].to_vec(),
+            y: y[..n].to_vec(),
+            bins_x,
+            bins_y,
+        })
+    }
+
+    /// Add a hexagonal binning plot; `gridsize == 0` selects 100 columns.
+    ///
+    /// The row count is `floor(gridsize / sqrt(3))`, so the hexagons are
+    /// approximately regular, and empty cells are coloured like the lowest
+    /// count, matching matplotlib's `hexbin`.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).hexbin(&[0.0, 0.5, 1.0], &[0.0, 0.5, 1.0], 6);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn hexbin(&mut self, x: &[f64], y: &[f64], gridsize: usize) -> &mut Layer {
+        let n = x.len().min(y.len());
+        self.push(LayerKind::HexBin {
+            x: x[..n].to_vec(),
+            y: y[..n].to_vec(),
+            gridsize,
+        })
+    }
+
     /// Add box-and-whisker plots, one per `(label, samples)` group.
     pub fn boxplot(&mut self, groups: &[(String, Vec<f64>)]) -> &mut Layer {
         self.push(LayerKind::Box {

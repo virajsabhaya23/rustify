@@ -1,7 +1,7 @@
 //! Mark geometry: turns a layer's data into device-space primitives.
 
 use crate::canvas::{Anchor, Primitive, Rect, StrokeStyle};
-use crate::color::Color;
+use crate::color::{Color, ColorMap};
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, Marker, StepWhere};
 use crate::marker::{push_marker, push_markers};
@@ -207,6 +207,19 @@ pub(super) fn draw_layer(
                     stroke: Some(StrokeStyle::new(0.4, stroke_color)),
                 });
             }
+        }
+        LayerKind::Hist2d {
+            x,
+            y,
+            bins_x,
+            bins_y,
+        } => {
+            let hist = stats::histogram2d(x, y, *bins_x, *bins_y);
+            draw_hist2d(out, prepared, layer, &hist, theme.cmap);
+        }
+        LayerKind::HexBin { x, y, gridsize } => {
+            let bins = stats::hexbin(x, y, *gridsize);
+            draw_hexbin(out, prepared, layer, &bins, theme.cmap);
         }
         LayerKind::Box { groups } => {
             for (index, (_, samples)) in groups.iter().enumerate() {
@@ -455,6 +468,83 @@ pub(super) fn draw_layer(
                     push_marker(out, marker, center, marker_size, fill);
                 }
             }
+        }
+    }
+}
+
+/// Colour for a count cell, normalized over the count range like matplotlib.
+fn count_color(map: ColorMap, value: f64, low: f64, high: f64) -> Color {
+    let t = if high > low {
+        (value - low) / (high - low)
+    } else {
+        0.5
+    };
+    map.sample(t)
+}
+
+fn draw_hist2d(
+    out: &mut Vec<Primitive>,
+    prepared: &Prepared,
+    layer: &Layer,
+    hist: &stats::Histogram2d,
+    map: ColorMap,
+) {
+    let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
+    for (col, counts) in hist.counts.iter().enumerate() {
+        let (Some(x0), Some(x1)) = (
+            prepared.x.forward(hist.x_edges[col]),
+            prepared.x.forward(hist.x_edges[col + 1]),
+        ) else {
+            continue;
+        };
+        for (row, value) in counts.iter().enumerate() {
+            let (Some(y0), Some(y1)) = (
+                prepared.y.forward(hist.y_edges[row]),
+                prepared.y.forward(hist.y_edges[row + 1]),
+            ) else {
+                continue;
+            };
+            out.push(Primitive::Rect {
+                rect: Rect::new(
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs() + 0.05,
+                    (y1 - y0).abs() + 0.05,
+                ),
+                fill: Some(count_color(map, *value, low, high)),
+                stroke: None,
+            });
+        }
+    }
+}
+
+fn draw_hexbin(
+    out: &mut Vec<Primitive>,
+    prepared: &Prepared,
+    layer: &Layer,
+    bins: &stats::HexBin,
+    map: ColorMap,
+) {
+    let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
+    let corners = bins.corners();
+    for (center, count) in bins.centers.iter().zip(&bins.counts) {
+        let fill = count_color(map, *count, low, high);
+        let points: Vec<(f64, f64)> = corners
+            .iter()
+            .filter_map(|(dx, dy)| {
+                Some((
+                    prepared.x.forward(center.0 + dx)?,
+                    prepared.y.forward(center.1 + dy)?,
+                ))
+            })
+            .collect();
+        if points.len() == 6 {
+            // A same-colour edge closes the antialiasing seams between cells.
+            out.push(Primitive::polygon(
+                &points,
+                fill,
+                Some(StrokeStyle::new(0.35, fill)),
+            ));
         }
     }
 }

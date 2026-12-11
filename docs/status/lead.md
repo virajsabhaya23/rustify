@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-09.
+Updated 2026-12-10.
 
 ## Landed
 
@@ -37,7 +37,13 @@ Updated 2026-12-09.
   distributions, 3 end-to-end statsmodels tests), worst 5.4e-11 relative at one
   million degrees of freedom. `numforge` gained `sf`, `FisherF`, a stable
   `ln_beta` branch and `betainc_q`, with NaN/infinity edge tests.
-* `plotforge` PDF output is pinned by seven committed byte goldens, beside SVG.
+* `plotforge` 2D histograms and hexbins: `hist2d` counts match
+  `numpy.histogram2d` exactly and edges within `1e-12` over five cases (216
+  cells, Freedman–Diaconis included); `hexbin` matches matplotlib 3.11.2's
+  centres, counts, extent, polygon and colour range within `1e-12` over 481
+  cells, empty cells included. The new 44,384 B SVG / 36,472 B PDF golden was
+  rasterised and inspected.
+* `plotforge` PDF output is pinned by eight committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -75,8 +81,8 @@ Updated 2026-12-09.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **610 passed, 0 failed** · golden files
-committed for mathtext and seven plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **629 passed, 0 failed** · golden files
+committed for mathtext and eight plotforge figures in SVG and PDF.
 
 ## Known problems
 

@@ -1,13 +1,14 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-09.
+Updated 2026-12-10.
 
 ## Landed
 
 `crates/plotforge`: color (OKLab interpolation, Okabe-Ito,
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
-stats (histogram binning, quartiles, marching squares, Gaussian KDE), 14 marks, two-pass axes
+stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
+KDE), 16 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
 
@@ -56,11 +57,27 @@ nothing, and a group label comes from the usual categorical-label path. The new
 golden is 10,323 B SVG / 10,986 B PDF with 14 paths; a scene test asserts three
 closed filled polygons for three groups and one for a mixed valid/flat input.
 
+## 2D histograms and hexbins
+
+`Axes::hist2d(x, y, bins_x, bins_y)` uses `numpy.histogram2d` semantics: each
+axis spans the data minimum to its maximum, the last bin includes the maximum,
+a constant axis widens by `0.5` on each side, non-finite pairs are dropped, and
+`0` selects Freedman–Diaconis. `Axes::hexbin(x, y, gridsize)` reproduces
+matplotlib's two interleaved hexagon grids, with `ny = floor(nx/√3)`, ties-to-
+even point assignment, the x-only `1e-9` padding and every cell kept, empty
+ones included. Counts match NumPy 2.5.5 exactly and edges within `1e-12` over
+five histograms (216 cells, including one 10 × 12 Freedman–Diaconis grid). The
+481 hexagon centres, counts, extents, polygons and colour ranges match
+matplotlib 3.11.2 within `1e-12` (`scripts/hist2d_reference.py`). Colours are
+normalized over the true count range, so a fully occupied grid is not forced to
+zero. The new golden is 44,384 B SVG / 36,472 B PDF with 48 rectangles and 163
+hexagons; it was rasterised once with Quick Look and inspected.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Seven SVG and seven PDF goldens
+Unit, integration and doc tests, 0 failures. Eight SVG and eight PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-violin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, 2D histogram and hexbin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -101,7 +118,9 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 
 No raster output; base-14 fonts only; legend placement is a heuristic; minor
 ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
-bar category labels come from the first bar layer only.
+bar category labels come from the first bar layer only. Histograms and hexbins
+use the theme colour map only: there is no per-layer map, `mincnt`, `C`
+reduction or log colour norm.
 
 ## Deviation from the contract
 
