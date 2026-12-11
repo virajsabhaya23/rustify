@@ -55,29 +55,37 @@ at 2.31×, as recorded below. None is a wish list.
    rasterised line+scatter golden differs from the previous render by 24 pixels
    of at most one channel step. Translucent markers stay one element each,
    because merging them would change how overlapping points blend.
-4. ~~**`plotforge` minor log ticks**~~ — closed 2026-12-09. `Axes` used to
+4. ~~**`statforge` GLM dispersion**~~ — closed 2026-12-10. Gaussian and Gamma
+   standard errors now include the estimated Pearson dispersion
+   (`χ²_P / df_resid`), exposed as `Glm::scale`; binomial and Poisson keep the
+   fixed scale of 1. On the Gamma fixture the standard errors fall 4.87× to
+   statsmodels' `bse` values (0.2550 → 0.05237), and the Gaussian GLM now
+   reproduces the OLS standard errors to `1e-10`. `scripts/glm_reference.py` pins
+   the scaled errors, the scale and the p-values; an independent test rebuilds
+   the Pearson sum and `(X'X)⁻¹` from the data.
+5. ~~**`plotforge` minor log ticks**~~ — closed 2026-12-09. `Axes` used to
    compute the `2…9` minor positions and discard them, so a log axis with one
    or two decades had a single labelled tick. It now draws them on both spines
    at `Theme::minor_tick_len`. Eight view intervals match matplotlib 3.11.2's
-   own axis to `1e-12` (`scripts/logtick_reference.py`, run with `--check` before a merge), and a
+   own axis to `1e-12` (`scripts/logtick_reference.py`, run with `--check` in the local gate), and a
    scene-level test counts exactly 24 minors per axis for `1…1000`. Each axis's
    ticks are one path with a subpath per tick, so the log–log golden gains two
    elements for 72 ticks (32 x, 40 y) and goes 5,758 → 8,682 B SVG; no other
    golden changes.
-5. ~~**`mathtext` root indices**~~ — closed 2026-12-09. `\sqrt[3]{x}` used to
+6. ~~**`mathtext` root indices**~~ — closed 2026-12-09. `\sqrt[3]{x}` used to
    discard the `[3]` and warn. The index is now parsed as math and set in
    scriptscript style (0.49 em). matplotlib 3.11.2's mathtext engine reports
    the same 4.9 pt index on a 10 pt body; the width ratios of `\sqrt[3]{x}`,
    `\sqrt[10]{x}` and `\sqrt[n+1]{x}` to `\sqrt{x}` agree within 0.05
-   (`scripts/mathtext_sqrt_reference.py`, run with `--check` before a merge). A one-digit index
+   (`scripts/mathtext_sqrt_reference.py`, run with `--check` in the local gate). A one-digit index
    keeps the plain radical's width, as matplotlib does.
-6. ~~**`mathtext` auto-sizing delimiters**~~ — closed 2026-12-09. `\left…\right`
+7. ~~**`mathtext` auto-sizing delimiters**~~ — closed 2026-12-09. `\left…\right`
    parses any delimiter (`(`, `[`, `\{`, `|`, angle brackets, and `.` for an
    invisible side), lays out the body, and scales the base glyph to cover it.
    A one-line body stays at text size; a fraction grows the glyph; nested
    delimiters grow outward. matplotlib 3.11.2's mathtext engine agrees on the
    glyph sequence and the normalized body/closing positions within 0.01
-   (`scripts/mathtext_delim_reference.py`, run with `--check` before a merge). Scaled base glyphs
+   (`scripts/mathtext_delim_reference.py`, run with `--check` in the local gate). Scaled base glyphs
    are not TeX's stacked extension construction; this is documented.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
@@ -164,11 +172,20 @@ point, not another refactor of the solve.
   coefficients and standard errors agree with `statsmodels`: four fits on one
   20-row frame match to `1e-11`, pinned by
   `tests/golden/contrasts_reference.json` and
-  `scripts/contrasts_reference.py --check` before each merge. Coding applies inside
+  `scripts/contrasts_reference.py --check` in the local gate. Coding applies inside
   interactions, and `DesignSpec::apply` reuses the same coding on new data.
   An explicit `Treatment` is normalized to the short `C(g)` label; full-rank
   `0 + C(g)` dummy coding is still not supported.
-* Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares.
+* ~~Exact MLE ARIMA (Kalman filter) instead of conditional sum of squares~~ —
+  closed 2026-12-09. The Gaussian likelihood of the `d`-th differences now comes
+  from an innovations-form Kalman filter initialised at the stationary ARMA
+  covariance, with the variance concentrated out, a PACF transform that enforces
+  stationarity and invertibility, and BFGS with a Nelder–Mead fallback. Fits
+  report observed-information SEs and integrate forecasts back over the
+  differences. Five statsmodels 0.15.0 fits and four fixed-parameter Toeplitz
+  likelihoods pin it; `scripts/arima_reference.py --check` runs in the local
+  gate. Invalid AR/MA coefficients are rejected, and boundary standard errors
+  use a one-sided step. A 1000-point ARMA(1,1) fit takes 48.5 ms (criterion).
 * Mixed-effects and survival models: out of scope until the core is stable.
 
 ### `learnforge` — scope decision required
@@ -195,8 +212,8 @@ Not decided in 0.1 because it does not block anything else.
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.
 * Python wheels for `plotforge`, `numforge`, `statforge` via the `bindings/python`
-  crate (PyO3 + maturin). The binding surface exists; wheels are not built
-  yet.
+  crate (PyO3 + maturin). The binding surface exists; wheels are not built by
+  the local gate yet.
 * A Quarto/Markdown figure pipeline? Only if a user asks; not a goal.
 * WASM demo page: `plotforge` is `no-fs` in its core and already compiles to
   `wasm32-unknown-unknown`.

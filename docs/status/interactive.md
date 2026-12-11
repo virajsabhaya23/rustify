@@ -41,8 +41,8 @@ is 10,474 bytes with no external URLs.
 3. HEAD was rejected with 405, so `curl -I` and uptime monitors failed. Fixed by
    routing GET and HEAD through the same arm and suppressing only the body,
    including on the 413/431 paths.
-4. Intermittent `ConnectionReset` on a second request, reproduced by CI and by
-   full-workspace runs under load. Root cause: macOS makes an accepted socket
+4. Intermittent `ConnectionReset` on a second request, reproduced by the
+   local full-workspace gate and by runs under load. Root cause: macOS makes an accepted socket
    inherit the listener's non-blocking flag (POSIX says inheritance is
    unspecified), so a handler that read before the client's request arrived got
    `WouldBlock` and dropped the connection. The handler now sets the socket

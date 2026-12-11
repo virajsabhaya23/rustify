@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **32.2k source lines** (37.3k with
-tests), **610 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **34,551 source lines** (40,185 with
+tests), **676 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 32,211 lines of library source (37,324 including tests);
+commit. The tree is 34,551 lines of library source (40,185 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -152,15 +152,15 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **646 tests**: unit, integration, property (`proptest`), doc tests.
+* **676 tests**: unit, integration, property (`proptest`), doc tests.
 * **Golden images**: nine committed SVG and nine committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
   histogram and hexbin, heatmap, log–log, geo map), both backends compared
-  byte-for-byte;
-  regenerate explicitly with `UPDATE_GOLDEN=1`.
-* **Local checks**: the GitHub Actions workflow is manual-only since
-  2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the
-  reference-script `--check` runs) are run locally before each merge.
+  byte-for-byte; regenerate explicitly with `UPDATE_GOLDEN=1`.
+* **Local checks**: GitHub Actions is gone; `scripts/check.sh` is the gate
+  since 2026-12-09. It runs `fmt`, `clippy`, `rustdoc`, the workspace tests, the
+  benchmark table and every reference-script `--check` on this machine, and
+  `--strict` makes a missing tool a failure.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics
@@ -171,9 +171,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   against exact rational arithmetic; `plotforge` checks quartiles and tick
   selection against hand values.
 * **Determinism**: two renders of the same figure produce identical bytes, so a
-  diff means a real change.
+  diff after a local rerun means a real change.
 
 ```bash
+./scripts/check.sh   # fmt, clippy, tests, docs, fixtures and optional checks
+./scripts/check.sh --strict   # the same, but a missing tool fails the gate
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -187,8 +189,8 @@ Honest list, also in each crate's docs:
 * **No PNG/raster export.** Needs a text rasteriser; use `resvg` on the SVG.
 * **PDF uses base-14 fonts only** — no font embedding, so PDF text metrics can
   differ slightly from SVG.
-* **Mathtext is a subset**: no `\begin{align}`, no `\left…\right` sizing, no
-  colour.
+* **Mathtext is a subset**: no `\begin{align}`, no colour, and scaled
+  delimiters are base glyphs, not TeX's stacked extensions.
 * **Projections are spherical**, not PROJ/EPSG-exact.
 * **Dashboards are request/response**, not websockets; one document per process.
   The server caps request heads at 16 KiB, bodies at 1 MiB, 64 concurrent
@@ -209,8 +211,8 @@ Honest list, also in each crate's docs:
 
 So a Python codebase can move one figure pipeline or one hot path at a time.
 It is a separate workspace and not a member of the main one; the abi3 wheel was
-verified manually by importing it and rendering SVG/PDF, and CI builds it on
-every push (it does not import it). See
+verified manually by importing it and rendering SVG/PDF, and the local gate
+builds it when `maturin` is installed (it does not import it). See
 [`bindings/python/README.md`](bindings/python/README.md).
 
 ## Repository map

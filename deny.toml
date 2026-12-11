@@ -1,5 +1,5 @@
 # cargo-deny configuration.
-# Run locally with `cargo deny check`; CI runs the same command.
+# Run locally with `cargo deny check`; `scripts/check.sh` runs it when installed.
 
 [advisories]
 version = 2

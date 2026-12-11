@@ -12,7 +12,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use statforge::{Column, CovKind, DataFrame, DesignSpec, Family, Formula, glm, ols};
+use statforge::{Arima, Column, CovKind, DataFrame, DesignSpec, Family, Formula, glm, ols};
 
 /// Small deterministic xorshift generator: benchmarks must be reproducible.
 struct Rng(u64);
@@ -135,6 +135,19 @@ fn benchmarks(c: &mut Criterion) {
             )
             .expect("logit")
         });
+    });
+
+    // Exact MLE: one 1000-point ARMA(1,1) fit, including the numerical
+    // observed-information standard errors.
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let mut series = Vec::with_capacity(1_000);
+    let mut previous = 0.0;
+    for _ in 0..1_000 {
+        previous = 0.7 * previous + rng.next();
+        series.push(previous);
+    }
+    c.bench_function("arima_1e3", |b| {
+        b.iter(|| Arima::fit(black_box(&series), 1, 0, 1).expect("fit"));
     });
 }
 

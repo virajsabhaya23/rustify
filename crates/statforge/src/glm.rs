@@ -3,10 +3,10 @@
 //! Supported families and links: Gaussian/identity, Binomial/logit,
 //! Poisson/log and Gamma/log. Inference is the model-based covariance
 //! `(X'WX)⁻¹` with a normal (Wald) approximation, matching `statsmodels.GLM`
-//! with its default non-robust covariance for Gaussian, binomial and Poisson.
-//! `se` is scale-free for every family: statsmodels additionally multiplies a
-//! Gamma model's covariance by its estimated dispersion, so divide its `bse` by
-//! that scale to compare.
+//! with its default non-robust covariance. The covariance carries the estimated
+//! dispersion: Pearson's χ² over the residual degrees of freedom for Gaussian
+//! and Gamma, fixed at 1 for binomial and Poisson. [`Glm::scale`] exposes that
+//! factor.
 
 use std::fmt;
 
@@ -133,6 +133,13 @@ pub struct Glm {
     pub df_model: usize,
     /// Residual deviance.
     pub deviance: f64,
+    /// Estimated dispersion: Pearson's χ² over the residual degrees of freedom
+    /// for Gaussian and Gamma, fixed at 1 for binomial and Poisson.
+    ///
+    /// [`Glm::se`] is the scale-free standard error times the square root of
+    /// this value, giving the covariance `scale · (X'WX)⁻¹`; this matches
+    /// `statsmodels.GLM`'s default covariance.
+    pub scale: f64,
     /// Deviance of the intercept-only model.
     pub null_deviance: f64,
     /// `McFadden` pseudo-R².
@@ -212,11 +219,14 @@ impl Glm {
         } else {
             f64::NAN
         };
-        let loglik = log_likelihood(family, &y, &fitted, n, p);
+        let scale = scale_of(family, &y, &fitted, n - p);
+        let loglik = log_likelihood(family, &y, &fitted, n, scale);
         let aic = -2.0 * loglik + 2.0 * p as f64;
 
         let covariance = &r_inv * r_inv.transpose();
-        let se: Vec<f64> = (0..p).map(|j| covariance[(j, j)].max(0.0).sqrt()).collect();
+        let se: Vec<f64> = (0..p)
+            .map(|j| (scale * covariance[(j, j)]).max(0.0).sqrt())
+            .collect();
         let zvalues: Vec<f64> = (0..p).map(|j| beta[j] / se[j]).collect();
         let pvalues: Vec<f64> = zvalues.iter().map(|z| norm_two_sided(z.abs())).collect();
 
@@ -230,6 +240,7 @@ impl Glm {
             df_resid: n - p,
             df_model: if spec.intercept { p - 1 } else { p },
             deviance: deviance_value,
+            scale,
             null_deviance,
             pseudo_r2,
             aic,
@@ -648,7 +659,42 @@ fn deviance(family: Family, y: &[f64], mu: &[f64]) -> f64 {
     total.max(0.0)
 }
 
-fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> f64 {
+/// Dispersion used by the covariance and by the Gamma likelihood.
+///
+/// Gaussian and Gamma estimate it as Pearson's χ² over the residual degrees of
+/// freedom, matching `statsmodels.GLM`; binomial and Poisson fix it at 1. The
+/// variance function is 1 for a Gaussian mean and `μ²` for a Gamma mean. The
+/// floor keeps a perfectly fitted Gamma finite, because `ν = 1 / scale` cannot
+/// be infinite.
+fn scale_of(family: Family, y: &[f64], mu: &[f64], df_resid: usize) -> f64 {
+    let residual = df_resid.max(1) as f64;
+    match family {
+        Family::Gaussian => {
+            let ssr: f64 = y
+                .iter()
+                .zip(mu)
+                .map(|(observed, fitted)| (observed - fitted).powi(2))
+                .sum();
+            (ssr / residual).max(1e-12)
+        }
+        Family::Gamma => {
+            let pearson: f64 = y
+                .iter()
+                .zip(mu)
+                .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
+                .sum();
+            (pearson / residual).max(1e-12)
+        }
+        Family::Binomial | Family::Poisson => 1.0,
+    }
+}
+
+/// Log-likelihood at the fitted means.
+///
+/// `scale` is read by the Gamma branch, where the shape is `1 / scale`. The
+/// Gaussian branch uses the maximum-likelihood variance `SSE / n` instead, and
+/// binomial and Poisson have no free scale.
+fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, scale: f64) -> f64 {
     match family {
         Family::Gaussian => {
             let sse: f64 = y.iter().zip(mu).map(|(a, b)| (a - b).powi(2)).sum();
@@ -681,14 +727,10 @@ fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, p: usize) -> 
             })
             .sum(),
         Family::Gamma => {
-            let pearson: f64 = y
-                .iter()
-                .zip(mu)
-                .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
-                .sum();
-            let df_resid = (n - p).max(1) as f64;
-            let dispersion = (pearson / df_resid).max(1e-12);
-            let nu = 1.0 / dispersion;
+            // `scale` is the Pearson estimate over the residual degrees of
+            // freedom, computed once in `scale_of` and shared with the
+            // covariance.
+            let nu = 1.0 / scale;
             y.iter()
                 .zip(mu)
                 .map(|(observed, fitted)| {
@@ -792,6 +834,79 @@ mod tests {
         .unwrap();
         let err = glm(&df, "y ~ x", Family::Gamma).unwrap_err();
         assert!(err.to_string().contains("positive"));
+    }
+
+    #[test]
+    fn scale_uses_each_family_variance_function() {
+        let y = [2.0, 4.0, 5.0];
+        let mu = [2.5, 3.5, 5.5];
+        // SSR 0.75 over three residual degrees of freedom.
+        assert!((super::scale_of(Family::Gaussian, &y, &mu, 3) - 0.25).abs() < 1e-12);
+        let pearson = 0.04 + (0.5_f64 / 3.5).powi(2) + (0.5_f64 / 5.5).powi(2);
+        assert!((super::scale_of(Family::Gamma, &y, &mu, 3) - pearson / 3.0).abs() < 1e-12);
+        assert_eq!(super::scale_of(Family::Binomial, &y, &mu, 3), 1.0);
+        assert_eq!(super::scale_of(Family::Poisson, &y, &mu, 3), 1.0);
+    }
+
+    #[test]
+    fn gamma_scale_is_pearson_over_the_residual_df() {
+        let df = frame();
+        let g = glm(&df, "y ~ x", Family::Gamma).unwrap();
+        let y = df.numeric("y").unwrap();
+        let pearson: f64 = y
+            .iter()
+            .zip(&g.fitted)
+            .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
+            .sum();
+        let expected = pearson / g.df_resid as f64;
+        assert!(
+            (g.scale - expected).abs() < 1e-12,
+            "{} vs {expected}",
+            g.scale
+        );
+        assert!(g.se.iter().all(|se| se.is_finite() && *se > 0.0));
+        assert!(g.summary().to_string().contains("Scale:"));
+    }
+
+    #[test]
+    fn fixed_scale_families_report_unit_scale() {
+        let poisson = DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0, 10.0])),
+            ("x", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0, 5.0])),
+        ])
+        .unwrap();
+        assert_eq!(glm(&poisson, "y ~ 1", Family::Poisson).unwrap().scale, 1.0);
+        let binomial = DataFrame::from_columns(vec![
+            ("y", Column::Numeric(vec![0.0, 0.0, 1.0, 0.0, 1.0])),
+            ("x", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0, 5.0])),
+        ])
+        .unwrap();
+        assert_eq!(
+            glm(&binomial, "y ~ x", Family::Binomial).unwrap().scale,
+            1.0
+        );
+    }
+
+    #[test]
+    fn gaussian_glm_reproduces_ols_standard_errors() {
+        let df = frame();
+        let linear = crate::ols::ols(&df, "y ~ x").unwrap();
+        let g = glm(&df, "y ~ x", Family::Gaussian).unwrap();
+        assert!(
+            (g.scale - linear.sigma2).abs() < 1e-12,
+            "{} vs {}",
+            g.scale,
+            linear.sigma2
+        );
+        for j in 0..2 {
+            assert!(
+                (g.se[j] - linear.se[j]).abs() < 1e-10,
+                "se({j}) {} vs {}",
+                g.se[j],
+                linear.se[j]
+            );
+        }
+        assert!((g.loglik - linear.loglik).abs() < 1e-9);
     }
 
     #[test]

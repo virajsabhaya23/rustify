@@ -49,12 +49,19 @@ Plus, for a new public capability:
 
 ## Lint policy
 
-`clippy::all` and `clippy::pedantic` are warnings; CI denies warnings. Four
+`clippy::all` and `clippy::pedantic` are warnings; the local gate denies
+warnings. Four
 crates carry a crate-level allow list for numeric/graphics code (casts,
 `match_same_arms` in dispatch tables, `struct_excessive_bools` in layout
 contexts, `write_with_newline` in line-oriented backends). The allow block is
 commented where it appears. Anything not in that list must be fixed, not
 suppressed.
+
+GitHub Actions is removed. `scripts/check.sh` is the gate: it runs fmt,
+clippy, tests, rustdoc, the benchmark table and the reference fixtures, and
+the optional cargo-deny, WASM and bindings builds when their tools exist. Run
+`scripts/check.sh --strict` before a PR: it fails if one of those tools is
+missing instead of skipping the check.
 
 ## Tests
 
@@ -85,8 +92,8 @@ docs(gap-analysis): record the dataviz 1.0 competitor
 ```
 
 Work on `feat/<crate>-<topic>` and open a PR into `main`. A PR needs: the
-description of *why*, the measured effect if it changes performance, and CI
-green. Squash-merge; the PR title is the commit subject.
+description of *why*, the measured effect if it changes performance, and
+`scripts/check.sh` green. Squash-merge; the PR title is the commit subject.
 
 ## Layout
 

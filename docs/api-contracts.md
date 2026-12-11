@@ -20,7 +20,7 @@ Status: **v1, frozen for the 0.1 milestone.**
 | Panics | public APIs never panic on user data; they return `Err`. `unwrap` is allowed only on invariants proven one line above (with a comment) |
 | Determinism | every renderer output is byte-stable for identical input; floats are formatted through `plotforge::fmt::num` so goldens are stable |
 | Feature flags | additive only, default features must build with `--no-default-features` |
-| Docs | `missing_docs` is denied by `cargo clippy -- -D warnings`: every public item has a doc comment, every crate has a runnable example in its crate docs |
+| Docs | `missing_docs` is a workspace warning promoted to an error by the local gate's `-D warnings`: every public item has a doc comment, every crate has a runnable example in its crate docs |
 | Tests | `cargo test -p <crate>`; golden data lives in `crates/<crate>/tests/golden/` |
 | Benches | `crates/<crate>/benches/*.rs`, `harness = false`, criterion |
 | Commits | Conventional Commits, one logical unit each |
@@ -305,7 +305,14 @@ impl Ols {
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>>;   // HC0..HC3, Cluster(Vec<usize>)
     pub fn diagnostics(&self) -> Diagnostics;
 }
+
+pub struct Glm { /* params, se, scale, zvalues, pvalues, ... */ }
 ```
+
+`Glm::se` applies the estimated dispersion: Pearson's χ² over `df_resid` for
+Gaussian and Gamma, fixed at 1 for binomial and Poisson. `Glm::scale` exposes
+the factor. Wald statistics use the normal approximation, matching
+`statsmodels.GLM`'s default covariance; quasi-families are not implemented.
 
 Formula grammar (Wilkinson): `~`, `+`, `-`, `*`, `:`, `C(x[, coding])`, `poly(x, n)`,
 `log(x)`, `sqrt(x)`, `x**2`, `1` (intercept), `0`/`-1` (no intercept).

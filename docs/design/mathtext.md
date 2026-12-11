@@ -59,7 +59,7 @@ superscript as a subscript.
 1. **Reusable core, not a plotting side-feature.** Any renderer (SVG, PDF, egui,
    terminal) can consume `PlacedText`; `plotforge` is the first consumer.
 2. **Warnings, not failures.** A typo in a figure label must not cost the figure;
-   strict mode exists for validation.
+   strict mode exists for local validation.
 3. **Honest metrics.** Widths come from AFM tables (±3% ASCII), not a guessed
    average, so labels do not overlap.
 4. **No dependencies at all** — trivially auditable, compiles to WASM.
@@ -90,7 +90,7 @@ a full display-style sum lays out in single-digit microseconds.
 
 ## Test plan (as built)
 
-31 unit + 12 integration + doc tests, including: fraction bar between numerator
+31 unit + 27 integration + 6 doc tests, including: fraction bar between numerator
 and denominator; radical is a four-point polyline; scripts raise/lower; display
 limits centred; accents add ink; `\text` upright; empty input zero-sized; font
 size scales linearly; AFM width for "Hello" = 22.22 pt at 10 pt; strict mode

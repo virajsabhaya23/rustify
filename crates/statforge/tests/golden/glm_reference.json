@@ -17,8 +17,11 @@
   "poisson_loglik": -69.77684838871636,
   "gamma_intercept": 0.6223788289080523,
   "gamma_x": 0.10190635469775432,
-  "gamma_se_intercept": 0.255004553693402858,
-  "gamma_se_x": 0.0298183814295024871,
-  "gamma_deviance": 2.53456527496635919,
-  "gamma_loglik": -71.5865768190938354
+  "gamma_se_intercept": 0.052373500474708456,
+  "gamma_se_x": 0.006124176965995442,
+  "gamma_scale": 0.04218201596733568,
+  "gamma_p_intercept": 1.4425533829053963e-32,
+  "gamma_p_x": 3.575693610282646e-62,
+  "gamma_deviance": 2.534565274966359,
+  "gamma_loglik": -71.58657681909384
 }

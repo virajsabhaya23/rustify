@@ -88,14 +88,16 @@ def direct_se(x: np.ndarray, weight: np.ndarray) -> np.ndarray:
 def se_report(
     name: str, x: np.ndarray, y: np.ndarray, family, weight_of
 ) -> tuple[Any, np.ndarray]:
-    """Fit one family and return its result with the direct standard errors."""
+    """Fit one family and return its result with the scale-free standard errors."""
     result = sm.GLM(y, x, family=family).fit()
     weight = weight_of(result.fittedvalues)
     direct = direct_se(x, weight)
+    scaled = direct * math.sqrt(result.scale)
     note(f"# {name}: cond(X'WX) = {np.linalg.cond((x * weight[:, None]).T @ x):.4g}")
-    note(f"# {name}: statsmodels bse vs direct inv(X'WX) at its own mu:")
+    note(f"# {name}: scale {float(result.scale):.17e}")
+    note(f"# {name}: statsmodels bse vs sqrt(scale) * inv(X'WX) at its own mu:")
     for j, value in enumerate(result.bse):
-        note(f"#   [{j}] {abs(value - direct[j]) / direct[j]:.3e}")
+        note(f"#   [{j}] {abs(value - scaled[j]) / scaled[j]:.3e}")
     note(f"# {name}: params = {[repr(float(v)) for v in result.params]}")
     return result, direct
 
@@ -114,17 +116,16 @@ def build() -> tuple[dict[str, float], list[int]]:
     gx, gy = gamma_data()
     gexog = sm.add_constant(gx)
     # Every Gamma IRLS weight is `1 / (V(mu) (deta/dmu)^2) = 1`, so the
-    # scale-free covariance is exactly `inv(X'X)`. statsmodels multiplies its
-    # own by the estimated dispersion, which `statforge` does not, so the
-    # fixture records the direct inverse.
-    gamma, gamma_se = se_report(
+    # scale-free covariance is exactly `inv(X'X)` and the reported `bse` is that
+    # inverse times the square root of the Pearson dispersion. `statforge`
+    # applies the same factor, so the fixture records `bse` and `scale`.
+    gamma, _ = se_report(
         "gamma",
         gexog,
         gy,
         sm.families.Gamma(sm.families.links.Log()),
         lambda mu: np.ones_like(mu),
     )
-    note(f"# gamma: statsmodels scale {gamma.scale:.17e} (ours is scale-free)")
 
     fixture = {
         "binomial_intercept": float(binomial.params[0]),
@@ -145,8 +146,11 @@ def build() -> tuple[dict[str, float], list[int]]:
         "poisson_loglik": float(poisson.llf),
         "gamma_intercept": float(gamma.params[0]),
         "gamma_x": float(gamma.params[1]),
-        "gamma_se_intercept": float(gamma_se[0]),
-        "gamma_se_x": float(gamma_se[1]),
+        "gamma_se_intercept": float(gamma.bse[0]),
+        "gamma_se_x": float(gamma.bse[1]),
+        "gamma_scale": float(gamma.scale),
+        "gamma_p_intercept": float(gamma.pvalues[0]),
+        "gamma_p_x": float(gamma.pvalues[1]),
         "gamma_deviance": float(gamma.deviance),
         "gamma_loglik": float(gamma.llf),
     }
@@ -174,7 +178,13 @@ def main() -> int:
             if not (math.isfinite(committed[key]) and math.isfinite(fixture[key])):
                 stale.append((key, committed[key], fixture[key], math.inf))
                 continue
-            difference = abs(committed[key] - fixture[key]) / max(abs(committed[key]), 1e-12)
+            # True relative error, so a tiny tail probability cannot hide
+            # behind an absolute floor.
+            denominator = abs(committed[key])
+            if denominator == 0.0:
+                difference = 0.0 if fixture[key] == 0.0 else math.inf
+            else:
+                difference = abs(committed[key] - fixture[key]) / denominator
             worst = max(worst, difference)
             if difference > 1e-10:
                 stale.append((key, committed[key], fixture[key], difference))
