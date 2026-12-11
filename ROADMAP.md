@@ -60,7 +60,7 @@ at 2.31×, as recorded below. None is a wish list.
    (`χ²_P / df_resid`), exposed as `Glm::scale`; binomial and Poisson keep the
    fixed scale of 1. On the Gamma fixture the standard errors fall 4.87× to
    statsmodels' `bse` values (0.2550 → 0.05237), and the Gaussian GLM now
-   reproduces the OLS standard errors exactly. `scripts/glm_reference.py` pins
+   reproduces the OLS standard errors to `1e-10`. `scripts/glm_reference.py` pins
    the scaled errors, the scale and the p-values; an independent test rebuilds
    the Pearson sum and `(X'X)⁻¹` from the data.
 

@@ -136,8 +136,9 @@ pub struct Glm {
     /// Estimated dispersion: Pearson's χ² over the residual degrees of freedom
     /// for Gaussian and Gamma, fixed at 1 for binomial and Poisson.
     ///
-    /// [`Glm::se`] is the scale-free covariance times the square root of this
-    /// value, matching `statsmodels.GLM`'s default covariance.
+    /// [`Glm::se`] is the scale-free standard error times the square root of
+    /// this value, giving the covariance `scale · (X'WX)⁻¹`; this matches
+    /// `statsmodels.GLM`'s default covariance.
     pub scale: f64,
     /// Deviance of the intercept-only model.
     pub null_deviance: f64,
@@ -658,43 +659,41 @@ fn deviance(family: Family, y: &[f64], mu: &[f64]) -> f64 {
     total.max(0.0)
 }
 
-/// Pearson's χ² of the fitted means: the numerator of the dispersion estimate.
-///
-/// The variance function is 1 for a Gaussian mean and `μ²` for a Gamma mean.
-/// Binomial and Poisson have no free dispersion, so their sum is unused and
-/// stays zero.
-fn pearson_chi2(family: Family, y: &[f64], mu: &[f64]) -> f64 {
-    match family {
-        Family::Gaussian => y
-            .iter()
-            .zip(mu)
-            .map(|(observed, fitted)| (observed - fitted).powi(2))
-            .sum(),
-        Family::Gamma => y
-            .iter()
-            .zip(mu)
-            .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
-            .sum(),
-        Family::Binomial | Family::Poisson => 0.0,
-    }
-}
-
 /// Dispersion used by the covariance and by the Gamma likelihood.
 ///
 /// Gaussian and Gamma estimate it as Pearson's χ² over the residual degrees of
 /// freedom, matching `statsmodels.GLM`; binomial and Poisson fix it at 1. The
+/// variance function is 1 for a Gaussian mean and `μ²` for a Gamma mean. The
 /// floor keeps a perfectly fitted Gamma finite, because `ν = 1 / scale` cannot
 /// be infinite.
 fn scale_of(family: Family, y: &[f64], mu: &[f64], df_resid: usize) -> f64 {
+    let residual = df_resid.max(1) as f64;
     match family {
-        Family::Gaussian | Family::Gamma => {
-            let pearson = pearson_chi2(family, y, mu);
-            (pearson / df_resid.max(1) as f64).max(1e-12)
+        Family::Gaussian => {
+            let ssr: f64 = y
+                .iter()
+                .zip(mu)
+                .map(|(observed, fitted)| (observed - fitted).powi(2))
+                .sum();
+            (ssr / residual).max(1e-12)
+        }
+        Family::Gamma => {
+            let pearson: f64 = y
+                .iter()
+                .zip(mu)
+                .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
+                .sum();
+            (pearson / residual).max(1e-12)
         }
         Family::Binomial | Family::Poisson => 1.0,
     }
 }
 
+/// Log-likelihood at the fitted means.
+///
+/// `scale` is read by the Gamma branch, where the shape is `1 / scale`. The
+/// Gaussian branch uses the maximum-likelihood variance `SSE / n` instead, and
+/// binomial and Poisson have no free scale.
 fn log_likelihood(family: Family, y: &[f64], mu: &[f64], n: usize, scale: f64) -> f64 {
     match family {
         Family::Gaussian => {
@@ -838,14 +837,15 @@ mod tests {
     }
 
     #[test]
-    fn pearson_chi2_uses_each_family_variance_function() {
+    fn scale_uses_each_family_variance_function() {
         let y = [2.0, 4.0, 5.0];
         let mu = [2.5, 3.5, 5.5];
-        assert!((super::pearson_chi2(Family::Gaussian, &y, &mu) - 0.75).abs() < 1e-12);
-        let expected = 0.04 + (0.5_f64 / 3.5).powi(2) + (0.5_f64 / 5.5).powi(2);
-        assert!((super::pearson_chi2(Family::Gamma, &y, &mu) - expected).abs() < 1e-12);
-        assert_eq!(super::pearson_chi2(Family::Binomial, &y, &mu), 0.0);
-        assert_eq!(super::pearson_chi2(Family::Poisson, &y, &mu), 0.0);
+        // SSR 0.75 over three residual degrees of freedom.
+        assert!((super::scale_of(Family::Gaussian, &y, &mu, 3) - 0.25).abs() < 1e-12);
+        let pearson = 0.04 + (0.5_f64 / 3.5).powi(2) + (0.5_f64 / 5.5).powi(2);
+        assert!((super::scale_of(Family::Gamma, &y, &mu, 3) - pearson / 3.0).abs() < 1e-12);
+        assert_eq!(super::scale_of(Family::Binomial, &y, &mu, 3), 1.0);
+        assert_eq!(super::scale_of(Family::Poisson, &y, &mu, 3), 1.0);
     }
 
     #[test]

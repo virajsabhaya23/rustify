@@ -27,8 +27,8 @@ Files:
 * `crates/statforge/src/glm.rs`
   * add `pub scale: f64` to `Glm`, documented as Pearson χ²/df_resid for
     Gaussian and Gamma and 1 for binomial/Poisson;
-  * add `fn pearson_chi2(family, y, mu) -> f64` and
-    `fn scale_of(family, y, mu, df_resid) -> f64`;
+  * add `fn scale_of(family, y, mu, df_resid) -> f64` with one match per
+    family;
   * in `Glm::fit`: compute `scale` from the fitted means before the
     covariance, multiply the diagonal of `R⁻¹R⁻ᵀ` by it, and pass `scale` to
     `log_likelihood`;
@@ -44,7 +44,8 @@ Files:
 
 Unit tests in `glm.rs`:
 
-* `pearson_chi2_is_the_ssr_for_gaussian_and_the_relative_residual_for_gamma`;
+* `scale_uses_each_family_variance_function` (SSR for Gaussian, the relative
+  residual for Gamma, 1 for the fixed-scale families);
 * `fixed_scale_families_report_unit_scale`;
 * `gamma_scale_is_the_pearson_estimate_over_the_residual_df` on the five-row
   frame (positive response), comparing the reported `scale` with a by-hand
@@ -140,8 +141,8 @@ The final check is the AGENTS.md definition of done:
 
 ## As built (2026-12-10)
 
-* `scale_of` covers all four families; `log_likelihood` takes the shared scale
-  instead of recomputing the Gamma dispersion.
+* `scale_of` has one match for all four families; `log_likelihood` takes the
+  shared scale instead of recomputing the Gamma dispersion.
 * `statforge` now has 130 tests: 104 unit (4 new), 24 integration (1 new),
   2 doc; the workspace has 611.
 * The fixture gained `gamma_scale`, `gamma_p_intercept` and `gamma_p_x`;

@@ -178,7 +178,13 @@ def main() -> int:
             if not (math.isfinite(committed[key]) and math.isfinite(fixture[key])):
                 stale.append((key, committed[key], fixture[key], math.inf))
                 continue
-            difference = abs(committed[key] - fixture[key]) / max(abs(committed[key]), 1e-12)
+            # True relative error, so a tiny tail probability cannot hide
+            # behind an absolute floor.
+            denominator = abs(committed[key])
+            if denominator == 0.0:
+                difference = 0.0 if fixture[key] == 0.0 else math.inf
+            else:
+                difference = abs(committed[key] - fixture[key]) / denominator
             worst = max(worst, difference)
             if difference > 1e-10:
                 stale.append((key, committed[key], fixture[key], difference))

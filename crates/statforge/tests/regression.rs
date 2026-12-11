@@ -746,6 +746,8 @@ fn gamma_standard_errors_are_pearson_scaled() {
     ])
     .unwrap();
     let model = glm(&df, "y ~ x", Family::Gamma).unwrap();
+    assert!(model.scale.is_finite() && model.scale > 0.0);
+    assert!(model.se.iter().all(|se| se.is_finite() && *se > 0.0));
     let pearson: f64 = y
         .iter()
         .zip(model.fitted())

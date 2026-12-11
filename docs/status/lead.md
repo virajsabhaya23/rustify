@@ -94,4 +94,4 @@ committed for mathtext and six plotforge figures in SVG and PDF.
 
 The `learnforge` keep/drop decision, and approval to rewrite the 69 MB of
 committed build artifacts out of history. The 0.2 duplication debts, the
-scatter file-size item and `statforge` contrasts are closed.
+scatter file-size item, `statforge` contrasts and GLM dispersion are closed.

@@ -28,7 +28,7 @@ Measured on the fixtures in `crates/statforge/tests/golden/glm_reference.json`
 | Gamma `bse` intercept | 0.052373500474708456 | 0.25500455369340286 |
 | Gamma `bse` slope | 0.006124176965995442 | 0.029818381429502487 |
 | Gamma p intercept | 1.4425533829053963e-32 | ≈ 0.0147 |
-| Gamma p slope | 3.575693610282646e-62 | ≈ 1.2e-4 |
+| Gamma p slope | 3.575693610282646e-62 | ≈ 6.3e-4 |
 | Gaussian `bse` intercept | 0.9380831519646856 | 1.0488088481701519 |
 | Gaussian `bse` slope | 0.28284271247461895 | 0.316227766016838 |
 
@@ -89,7 +89,8 @@ statsmodels GLM bse  [0.9380831519646856, 0.28284271247461895]
 statsmodels OLS bse  [0.9380831519646858, 0.282842712474619]
 ```
 
-The difference is `2e-16`, i.e. one ulp from a different factorisation. This
+The difference is `2.2e-16` at 0.938, about two ulps from a different
+factorisation. This
 gives a second, independent oracle for the Gaussian family: `statforge`'s OLS
 standard errors are already pinned to an exact-rational fixture.
 
@@ -168,14 +169,15 @@ pub struct Glm {
 In `fit`:
 
 1. compute `fitted`;
-2. `scale = pearson_chi2(family, &y, &fitted) / (n - p)`, floored at `1e-12`,
-   or `1.0` for binomial/Poisson;
+2. `scale = scale_of(family, &y, &fitted, n - p)`: Pearson's χ² over the
+   residual degrees of freedom for Gaussian and Gamma, floored at `1e-12`, or
+   `1.0` for binomial/Poisson;
 3. `se_j = sqrt(scale * diag(R⁻¹R⁻ᵀ))`;
 4. pass `scale` to `log_likelihood` so Gamma uses `ν = 1/scale`.
 
-`pearson_chi2` is a small private helper (`SSR` for Gaussian, the squared
-relative residual for Gamma, 0 for the fixed-scale families). No new dependency,
-no change to IRLS, no change to coefficients.
+`scale_of` is a small private helper with one match per family (`SSR` for
+Gaussian, the squared relative residual for Gamma, `1.0` otherwise). No new
+dependency, no change to IRLS, no change to coefficients.
 
 The summary gains statsmodels' `Scale:` line and loses the "dispersion is not
 estimated" note. The seed for "quasi-families are not implemented" stays.
@@ -192,9 +194,10 @@ Three independent checks:
    to `1e-10`, `scale` must equal `Ols::sigma2`, and `loglik` must equal the OLS
    value. OLS is already pinned by exact-rational arithmetic and quadrature.
 3. **Direct Pearson + inverse**: in an integration test, rebuild the Gamma
-   Pearson statistic and `(X'X)⁻¹` by hand from the reported fitted means,
-   multiply by the reported scale, and compare `se` at `1e-12`. This does not
-   use the code under test for either factor.
+   Pearson statistic from the reported fitted means and `(X'X)⁻¹` by hand from
+   the data, apply the reported scale, and compare `se` at `1e-12`. The factors
+   come from the data, not from the covariance code; the statsmodels fixture is
+   the external check of the scale itself.
 
 Plus a check that binomial and Poisson `scale` is exactly 1, and a unit test of
 the Pearson helper on all four families.
