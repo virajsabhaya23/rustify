@@ -45,7 +45,7 @@ Updated 2026-12-11.
   rasterised and inspected.
 * `plotforge` stream graphs: `Axes::stream` fills one band per series with
   matplotlib's `stackplot` `baseline="wiggle"`. Band edges and polygons match
-  matplotlib 3.11.2 at `1e-12` over five cases (201 edges); one series is
+  matplotlib 3.11.2 at `1e-12` over seven cases (256 edges); one series is
   centred on zero, and a non-finite sample splits every band. The new golden is
   9,490 B SVG / 10,937 B PDF.
 * `plotforge` PDF output is pinned by nine committed byte goldens, beside SVG.
@@ -86,7 +86,7 @@ Updated 2026-12-11.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **644 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **646 passed, 0 failed** · golden files
 committed for mathtext and eight plotforge figures in SVG and PDF.
 
 ## Known problems

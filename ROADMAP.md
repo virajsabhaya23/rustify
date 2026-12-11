@@ -127,7 +127,7 @@ point, not another refactor of the solve.
   one band per `(label, values)` series with matplotlib's `stackplot`
   `baseline="wiggle"`: `b = -(1/m) * sum_i y_i * (m - 0.5 - i)`, then a
   cumulative stack. Band edges and the drawn polygon match matplotlib 3.11.2
-  within `1e-12` over five cases and 201 edges (`scripts/stream_reference.py`);
+  within `1e-12` over seven cases and 256 edges (`scripts/stream_reference.py`);
   a single series is centred on zero. One layer per series keeps the theme
   colours and legend keys separate, and a non-finite sample splits every band.
   The new golden is 9,490 B SVG / 10,937 B PDF.

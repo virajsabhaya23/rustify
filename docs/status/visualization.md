@@ -80,7 +80,7 @@ matplotlib's `stackplot` `baseline="wiggle"`. With `m` series the baseline at a
 sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`; each series is then filled
 between its cumulative lower and upper edge. A single series is a band centred
 on zero. Band edges and the actual filled polygons match matplotlib 3.11.2 at
-`1e-12` over five cases (201 edges; `scripts/stream_reference.py`, run with
+`1e-12` over seven cases (256 edges; `scripts/stream_reference.py`, run with
 `--check` before a merge). Each series is its own layer, so the theme palette
 and the legend treat them separately. A non-finite sample splits every band
 there. The new golden is 9,490 B SVG / 10,937 B PDF; it was rasterised once

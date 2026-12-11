@@ -35,14 +35,20 @@ fn close(got: f64, want: f64, at: &str) {
 
 /// The polygon matplotlib's `fill_between` draws: top-left, lower edge forward,
 /// upper edge back to the start.
+fn push_unique(polygon: &mut Vec<(f64, f64)>, point: (f64, f64)) {
+    if polygon.last() != Some(&point) {
+        polygon.push(point);
+    }
+}
+
 fn band_polygon(x: &[f64], lo: &[f64], hi: &[f64]) -> Vec<(f64, f64)> {
     let mut polygon = Vec::with_capacity(2 * x.len() + 1);
-    polygon.push((x[0], hi[0]));
+    push_unique(&mut polygon, (x[0], hi[0]));
     for (px, plo) in x.iter().zip(lo) {
-        polygon.push((*px, *plo));
+        push_unique(&mut polygon, (*px, *plo));
     }
     for (px, phi) in x.iter().zip(hi).rev() {
-        polygon.push((*px, *phi));
+        push_unique(&mut polygon, (*px, *phi));
     }
     polygon
 }
@@ -51,7 +57,7 @@ fn band_polygon(x: &[f64], lo: &[f64], hi: &[f64]) -> Vec<(f64, f64)> {
 fn bands_match_matplotlib() {
     let reference = fixture();
     let cases = reference["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 5);
+    assert_eq!(cases.len(), 7);
     let mut checked = 0usize;
     for case in cases {
         let name = case["name"].as_str().expect("name");
@@ -113,7 +119,7 @@ fn bands_match_matplotlib() {
             }
         }
     }
-    assert!(checked >= 200, "only {checked} band edges checked");
+    assert!(checked >= 250, "only {checked} band edges checked");
 }
 
 #[test]
@@ -244,6 +250,52 @@ fn stream_gaps_split_the_bands() {
         );
     }
     assert!(!figure.svg().contains("NaN"));
+}
+
+#[test]
+fn mixed_sign_bands_draw_with_sorted_bounds() {
+    let x = [0.0, 1.0, 2.0];
+    let series = vec![
+        ("a".to_string(), vec![-1.0, 1.0, -1.0]),
+        ("b".to_string(), vec![2.0, -1.0, 2.0]),
+    ];
+    let mut figure = Figure::new(4.0, 3.0);
+    figure.axes(0).stream(&x, &series).legend(false);
+    let paths = filled_paths(&figure.scene());
+    assert_eq!(paths.len(), 2);
+    for (_, points) in &paths {
+        assert!(
+            points
+                .iter()
+                .all(|(px, py)| px.is_finite() && py.is_finite())
+        );
+    }
+    for layer in figure.axes(0).layers() {
+        let (_, _, low, high) = layer.bounds().expect("band bounds");
+        assert!(low <= high, "bounds must be sorted");
+    }
+}
+
+#[test]
+fn layers_mut_styles_individual_bands() {
+    let series = vec![
+        ("a".to_string(), vec![1.0, 2.0, 1.0]),
+        ("b".to_string(), vec![2.0, 1.0, 2.0]),
+    ];
+    let mut figure = Figure::new(4.0, 3.0);
+    figure
+        .axes(0)
+        .stream(&[0.0, 1.0, 2.0], &series)
+        .legend(false);
+    figure.axes(0).layers_mut()[0]
+        .color(Color::hex("#009E73"))
+        .fill_alpha(0.5);
+    let fills: Vec<Color> = filled_paths(&figure.scene())
+        .into_iter()
+        .map(|(fill, _)| fill)
+        .collect();
+    assert_eq!(fills[0], Color::hex("#009E73").with_alpha(0.5));
+    assert_eq!(fills[1], Theme::paper().series_color(1));
 }
 
 #[test]

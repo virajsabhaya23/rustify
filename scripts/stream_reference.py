@@ -4,8 +4,8 @@
 `plotforge::stats::stream_bands` must reproduce matplotlib's `stackplot`
 baseline="wiggle": with `m` series the baseline is
 `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled between its
-cumulative lower and upper edge. The script records, for five sample sets, every
-band edge and the filled polygon matplotlib actually drew. The Rust test
+cumulative lower and upper edge. The script records, for seven sample sets,
+every band edge and the filled polygon matplotlib actually drew. The Rust test
 `crates/plotforge/tests/stream.rs` recomputes both from the values.
 
 Regenerate:
@@ -36,8 +36,8 @@ OUT = (
 )
 
 
-def datasets() -> dict[str, tuple[np.ndarray, list[np.ndarray], list[str]]]:
-    """Five deterministic, positive series sets; no RNG, so the fixture is stable."""
+def datasets() -> dict[str, tuple[np.ndarray, list[np.ndarray]]]:
+    """Seven deterministic series sets, including mixed signs and zero ends."""
     t3 = np.linspace(0.0, 8.0, 25)
     three = [
         2.2 + np.sin(t3),
@@ -64,26 +64,37 @@ def datasets() -> dict[str, tuple[np.ndarray, list[np.ndarray], list[str]]]:
         2.0 + 0.4 * np.cos(uneven_x + 0.3),
         0.7 + 0.1 * uneven_x,
     ]
+    # Mixed signs make some bands run downward: upper < lower is legal.
+    tm = np.linspace(0.0, 6.0, 15)
+    mixed = [
+        np.sin(tm),
+        np.cos(1.3 * tm),
+        0.5 * np.sin(2.0 * tm + 1.0),
+    ]
+    # A zero first and last sample collapses the polygon's end vertices.
+    tz = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    zero_ends = [
+        np.array([0.0, 1.0, 2.0, 1.0, 0.0]),
+        np.full(5, 2.0),
+    ]
     return {
-        "three": (t3, three, ["search", "social", "direct"]),
-        "four-skew": (
-            t4,
-            four,
-            ["alpha", "beta", "gamma", "delta"],
-        ),
-        "two": (t2, two, ["north", "south"]),
-        "single": (t1, one, ["only"]),
-        "uneven": (uneven_x, uneven, ["a", "b", "c"]),
+        "three": (t3, three),
+        "four-skew": (t4, four),
+        "two": (t2, two),
+        "single": (t1, one),
+        "uneven": (uneven_x, uneven),
+        "mixed": (tm, mixed),
+        "zero-ends": (tz, zero_ends),
     }
 
 
 def band_polygon(collection) -> np.ndarray:
     """The drawn polygon with consecutive duplicate vertices removed.
 
-    matplotlib's path starts at the top-left corner, walks the lower edge,
-    crosses at the right, walks the upper edge back, and closes on its first
-    vertex. `fill_between` repeats the last upper point and the closing point,
-    so drop exact consecutive duplicates before checking the shape.
+    matplotlib's path starts at the second edge, walks the first edge forward,
+    crosses at the right, walks the second edge back, and closes on its first
+    vertex. A zero-thickness sample repeats a vertex, so drop exact consecutive
+    duplicates before checking the shape.
     """
     vertices = np.asarray(collection.get_paths()[0].vertices, dtype=float)
     unique = [vertices[0]]
@@ -93,9 +104,7 @@ def band_polygon(collection) -> np.ndarray:
     return np.asarray(unique)
 
 
-def case(
-    name: str, x: np.ndarray, series: list[np.ndarray], labels: list[str]
-) -> dict:
+def case(name: str, x: np.ndarray, series: list[np.ndarray]) -> dict:
     figure, axes = plt.subplots(figsize=(3.0, 3.0), dpi=100)
     collections = axes.stackplot(x, *series, baseline="wiggle")
     plt.close(figure)
@@ -103,20 +112,29 @@ def case(
 
     n = len(x)
     records = []
-    for index, (collection, label) in enumerate(zip(collections, labels)):
-        polygon = band_polygon(collection)
-        assert polygon.shape == (2 * n + 1, 2), (name, index, polygon.shape)
-        assert np.array_equal(polygon[0], polygon[-1]), (name, index, "not closed")
-        assert np.allclose(polygon[1 : 1 + n, 0], x, rtol=0.0, atol=1e-12)
+    for index, collection in enumerate(collections):
+        raw = np.asarray(collection.get_paths()[0].vertices, dtype=float)
+        # The path is fixed: second edge at x0, the first edge forward, the
+        # second edge at xN, a repeated last point, the second edge backward,
+        # and a repeated first point.
+        assert raw.shape == (2 * n + 3, 2), (name, index, raw.shape)
+        lower = raw[1 : 1 + n, 1]
+        upper_back = [raw[1 + n, 1]]
+        for value in raw[2 + n : 1 + 2 * n + 1, 1]:
+            if value != upper_back[-1]:
+                upper_back.append(value)
+        upper = np.asarray(upper_back[::-1])
+        assert len(upper) == n, (name, index, len(upper))
+        scale = max(1.0, float(np.max(np.abs(series[index]))))
         assert np.allclose(
-            polygon[1 + n : 1 + 2 * n, 0][::-1], x, rtol=0.0, atol=1e-12
-        )
-        lower = polygon[1 : 1 + n, 1]
-        upper = polygon[1 + n : 1 + 2 * n, 1][::-1]
-        assert np.all(lower <= upper), (name, index, "lower above upper")
+            upper - lower, series[index], rtol=0.0, atol=1e-12 * scale
+        ), (name, index, "band thickness")
+
+        polygon = band_polygon(collection)
+        assert np.array_equal(polygon[0], polygon[-1]), (name, index, "not closed")
+        assert 2 * n - 1 <= len(polygon) <= 2 * n + 1, (name, index, len(polygon))
         records.append(
             {
-                "label": label,
                 "values": [float(value) for value in series[index]],
                 "lower": [float(value) for value in lower],
                 "upper": [float(value) for value in upper],
@@ -132,6 +150,19 @@ def case(
             assert abs(
                 float(records[index]["lower"][sample] - records[index - 1]["upper"][sample])
             ) <= 1e-12 * max(1.0, abs(total)), (name, sample, index)
+
+    if name == "mixed":
+        assert any(
+            float(record["upper"][sample]) < float(record["lower"][sample])
+            for record in records
+            for sample in range(n)
+        ), "the mixed case must contain a negative band"
+    if name == "zero-ends":
+        assert any(
+            abs(float(record["upper"][sample]) - float(record["lower"][sample])) <= 1e-15
+            for record in records
+            for sample in range(n)
+        ), "the zero case must contain a zero-thickness sample"
 
     return {
         "name": name,

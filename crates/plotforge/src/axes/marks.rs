@@ -68,19 +68,18 @@ pub(super) fn draw_layer(
             }
         }
         LayerKind::Ribbon { x, lo, hi } => {
-            draw_band(
-                out,
-                prepared,
-                x,
-                lo,
-                hi,
-                color,
-                layer.style.fill_alpha,
-                0.28,
-            );
+            let fill = layer
+                .style
+                .fill_alpha
+                .map_or(color.with_alpha(0.28), |alpha| color.with_alpha(alpha));
+            draw_band(out, prepared, x, lo, hi, fill);
         }
         LayerKind::Stream { x, lo, hi } => {
-            draw_band(out, prepared, x, lo, hi, color, layer.style.fill_alpha, 1.0);
+            let fill = match layer.style.fill_alpha {
+                Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
+                None => color,
+            };
+            draw_band(out, prepared, x, lo, hi, fill);
         }
         LayerKind::ErrorBar {
             x,
@@ -550,14 +549,8 @@ fn draw_band(
     x: &[f64],
     lo: &[f64],
     hi: &[f64],
-    color: Color,
-    fill_alpha: Option<f64>,
-    default_alpha: f64,
+    fill: Color,
 ) {
-    let fill = match fill_alpha {
-        Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
-        None => color.with_alpha(default_alpha * f64::from(color.a) / 255.0),
-    };
     let mut run: Vec<(f64, f64, f64)> = Vec::new();
     let flush = |run: &mut Vec<(f64, f64, f64)>, out: &mut Vec<Primitive>| {
         if run.len() >= 2 {

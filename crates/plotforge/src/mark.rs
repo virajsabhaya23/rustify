@@ -75,7 +75,7 @@ pub struct Style {
     pub dash: Option<Dash>,
     /// Legend label; layers without one are not listed.
     pub label: Option<String>,
-    /// Fill opacity for ribbons, bars and boxes.
+    /// Fill opacity for ribbons, bars, boxes, violins and streams.
     pub fill_alpha: Option<f64>,
 }
 

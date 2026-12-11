@@ -111,6 +111,15 @@ impl Axes {
         &self.layers
     }
 
+    /// The layers in paint order, mutable for per-layer styling.
+    ///
+    /// Use this for a mark that adds several layers at once, such as
+    /// [`Axes::stream`], when each band needs its own colour or fill opacity.
+    #[must_use]
+    pub fn layers_mut(&mut self) -> &mut [Layer] {
+        &mut self.layers
+    }
+
     fn push(&mut self, kind: LayerKind) -> &mut Layer {
         let index = self.next_index;
         self.next_index += 1;
@@ -180,8 +189,9 @@ impl Axes {
     /// baseline="wiggle")`: the baseline is
     /// `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled between
     /// its cumulative lower and upper edge. One layer per series keeps the
-    /// theme colours and legend keys separate. A single series is a band
-    /// centred on zero. Series are truncated to the shortest length.
+    /// theme colours and legend keys separate; [`Axes::layers_mut`] styles
+    /// individual bands. A single series is a band centred on zero. Series are
+    /// truncated to the shortest length.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -193,6 +203,7 @@ impl Axes {
     ///         ("B".to_string(), vec![2.0, 1.0, 3.0]),
     ///     ],
     /// );
+    /// fig.axes(0).layers_mut()[0].fill_alpha(0.5);
     /// assert!(fig.svg().contains("<svg"));
     /// ```
     pub fn stream(&mut self, x: &[f64], series: &[(String, Vec<f64>)]) -> &mut Self {

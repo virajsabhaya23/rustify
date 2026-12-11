@@ -1,5 +1,5 @@
 //! Small statistical helpers used by the marks: binning (1D, 2D and hexagonal),
-//! quartiles, contours and violin densities.
+//! stream-graph stacking, quartiles, contours and violin densities.
 //!
 //! These are deliberately minimal and dependency-free. They are not a statistics
 //! library (see the `statforge` crate in this workspace for that); they exist so
@@ -899,7 +899,7 @@ mod tests {
     }
 
     #[test]
-    fn stream_bands_drop_non_finite_samples() {
+    fn stream_bands_propagate_non_finite_samples() {
         let bands = stream_bands(&[vec![1.0, f64::NAN, 3.0], vec![2.0, 2.0, 2.0]]);
         assert!(bands.lower[0][1].is_nan() && bands.upper[1][1].is_nan());
         assert_eq!((bands.lower[0][0], bands.upper[1][0]), (-1.25, 1.75));
