@@ -314,6 +314,18 @@ pub enum LayerKind {
     },
 }
 
+impl LayerKind {
+    /// Whether this mark has polar geometry. Only lines, points and steps do;
+    /// filled, categorical and geographic marks are skipped in a polar panel.
+    #[must_use]
+    pub(crate) fn supports_polar(&self) -> bool {
+        matches!(
+            self,
+            LayerKind::Line { .. } | LayerKind::Scatter { .. } | LayerKind::Step { .. }
+        )
+    }
+}
+
 /// A dataset plus its style.
 #[derive(Clone, Debug)]
 pub struct Layer {

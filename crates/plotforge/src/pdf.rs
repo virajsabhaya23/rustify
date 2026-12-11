@@ -305,7 +305,11 @@ fn encode_run(run: &mathtext::TextRun) -> (&'static str, f64, String) {
     let mut text = String::new();
     let mut font = font_for(run.face, run.bold, run.italic);
     for ch in run.text.chars() {
-        if let Some(byte) = symbol_byte(ch) {
+        // Prefer the text font for anything WinAnsi has, so a label like `45°`
+        // keeps its digits. Only true math symbols need Symbol.
+        if let Some(byte) = win_ansi_byte(ch) {
+            push_escaped_byte(&mut text, byte);
+        } else if let Some(byte) = symbol_byte(ch) {
             if font != "F13" && !text.is_empty() {
                 // Split: flush the current run in the text font, then continue in
                 // Symbol. The caller handles one font per `encode_run`, so we
@@ -314,8 +318,6 @@ fn encode_run(run: &mathtext::TextRun) -> (&'static str, f64, String) {
                 text.clear();
             }
             font = "F13";
-            push_escaped_byte(&mut text, byte);
-        } else if let Some(byte) = win_ansi_byte(ch) {
             push_escaped_byte(&mut text, byte);
         } else {
             text.push('?');
@@ -730,6 +732,27 @@ mod tests {
         let text = String::from_utf8_lossy(&pdf);
         assert!(text.contains("/F13"));
         assert!(text.contains("(a) Tj"));
+    }
+
+    #[test]
+    fn degree_label_keeps_its_digits() {
+        let mut scene = Scene::new(100.0, 50.0);
+        let placed = mathtext::render_mixed("45°", &mathtext::LayoutOptions::default());
+        scene.push(Primitive::text(
+            5.0,
+            20.0,
+            &placed,
+            Anchor::Start,
+            0.0,
+            Color::BLACK,
+        ));
+        let pdf = render(&scene);
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(
+            text.contains("(45\\260) Tj"),
+            "the degree label lost its digits"
+        );
+        assert!(validate(&pdf));
     }
 
     #[test]

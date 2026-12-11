@@ -679,19 +679,29 @@ fn step_points(
     sx: &Scale,
     sy: &Scale,
 ) -> Vec<Vec<(f64, f64)>> {
-    let mut points = Vec::new();
-    for index in 0..x.len().min(y.len()) {
-        let (Some(px), Some(py)) = (sx.forward(x[index]), sy.forward(y[index])) else {
-            continue;
-        };
-        points.push((px, py));
-    }
+    let points: Vec<(f64, f64)> = x
+        .iter()
+        .zip(y.iter())
+        .filter_map(|(a, b)| Some((sx.forward(*a)?, sy.forward(*b)?)))
+        .collect();
     if points.len() < 2 {
         return Vec::new();
     }
-    let mut out = Vec::with_capacity(points.len() * 2);
-    out.push(points[0]);
-    for pair in points.windows(2) {
+    vec![step_vertices(&points, where_)]
+}
+
+/// Step vertices in data or device space, before a line is drawn.
+///
+/// Both the Cartesian and polar paths use this, so a step means the same thing
+/// in each: the vertical segment sits at the midpoint, the left sample or the
+/// right sample of each pair.
+pub(super) fn step_vertices(samples: &[(f64, f64)], where_: StepWhere) -> Vec<(f64, f64)> {
+    if samples.len() < 2 {
+        return samples.to_vec();
+    }
+    let mut out = Vec::with_capacity(samples.len() * 2);
+    out.push(samples[0]);
+    for pair in samples.windows(2) {
         let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
         match where_ {
             StepWhere::Mid => {
@@ -708,5 +718,5 @@ fn step_points(
         }
         out.push((bx, by));
     }
-    vec![out]
+    out
 }

@@ -50,6 +50,9 @@ impl Axes {
             let Some(label) = layer.legend_label() else {
                 continue;
             };
+            if self.polar && !layer.kind.supports_polar() {
+                continue;
+            }
             let color = resolve_color(layer, theme);
             let marker = layer.style.marker.unwrap_or(Marker::Circle);
             let is_patch = matches!(
@@ -74,13 +77,8 @@ impl Axes {
         entries
     }
 
-    pub(super) fn place_legend(
-        &self,
-        panel: &Rect,
-        x: &Scale,
-        y: &Scale,
-        theme: &Theme,
-    ) -> Option<LegendBox> {
+    /// Resolved entries plus their natural box size.
+    fn measured_entries(&self, theme: &Theme) -> Option<(Vec<LegendEntry>, f64, f64)> {
         let entries = self.legend_entries(theme);
         if entries.is_empty() {
             return None;
@@ -90,8 +88,32 @@ impl Axes {
             .iter()
             .map(|entry| text_width(&entry.label, theme.face, theme.legend_size))
             .fold(0.0_f64, f64::max);
-        let width = (text_w + 26.0).min(panel.w - 6.0).max(20.0);
-        let height = (line_height * entries.len() as f64 + 6.0).min(panel.h - 6.0);
+        let height = line_height * entries.len() as f64 + 6.0;
+        Some((entries, text_w + 26.0, height))
+    }
+
+    /// Natural legend size, for layouts that reserve a column for it.
+    pub(super) fn legend_size(&self, theme: &Theme) -> Option<(f64, f64)> {
+        let (_, width, height) = self.measured_entries(theme)?;
+        Some((width, height))
+    }
+
+    /// A legend in an explicit rectangle, used by the polar side column.
+    pub(super) fn placed_legend(&self, theme: &Theme, rect: Rect) -> Option<LegendBox> {
+        let (entries, _, _) = self.measured_entries(theme)?;
+        Some(LegendBox { rect, entries })
+    }
+
+    pub(super) fn place_legend(
+        &self,
+        panel: &Rect,
+        x: &Scale,
+        y: &Scale,
+        theme: &Theme,
+    ) -> Option<LegendBox> {
+        let (entries, width, height) = self.measured_entries(theme)?;
+        let width = width.min(panel.w - 6.0).max(20.0);
+        let height = height.min(panel.h - 6.0);
         let margin = 4.0;
         let corners = [
             (

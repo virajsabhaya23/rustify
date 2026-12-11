@@ -211,6 +211,45 @@ fn stream_graph() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn polar() -> Figure {
+    use std::f64::consts::TAU;
+    let theta: Vec<f64> = (0..121).map(|i| f64::from(i) / 120.0 * TAU).collect();
+    let north: Vec<f64> = theta.iter().map(|t| 2.5 + 1.1 * (3.0 * t).cos()).collect();
+    let south: Vec<f64> = theta
+        .iter()
+        .map(|t| 2.2 + 0.9 * (2.0 * t + 0.8).sin())
+        .collect();
+    let sample_theta: Vec<f64> = (0..12).map(|i| f64::from(i) / 12.0 * TAU + 0.1).collect();
+    let sample_r: Vec<f64> = sample_theta
+        .iter()
+        .map(|t| 1.2 + 0.8 * (4.0 * t).cos().abs())
+        .collect();
+    let mut fig = Figure::new(4.4, 4.4).theme(Theme::ggplot());
+    fig.axes(0).polar();
+    fig.axes(0)
+        .line(&theta, &north)
+        .color(Color::hex("#0072B2"))
+        .width(1.5)
+        .label("north");
+    fig.axes(0)
+        .line(&theta, &south)
+        .color(Color::hex("#D55E00"))
+        .width(1.5)
+        .label("south");
+    fig.axes(0)
+        .scatter(&sample_theta, &sample_r)
+        .color(Color::hex("#009E73"))
+        .marker_size(2.0)
+        .label("samples");
+    fig.axes(0)
+        .set_ylim(0.0, 4.0)
+        .set_xlabel("angle")
+        .set_ylabel("gain")
+        .set_title("Angular response")
+        .grid(true);
+    fig
+}
+
 fn boxplot() -> Figure {
     let groups: Vec<(String, Vec<f64>)> = (0..4)
         .map(|g| {
@@ -321,6 +360,12 @@ fn golden_grouped_bar() {
 }
 
 #[test]
+fn golden_polar() {
+    let fig = polar();
+    check_golden("polar", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_boxplot() {
     let fig = boxplot();
     check_golden("boxplot", &fig.svg(), &fig.pdf());
@@ -370,6 +415,7 @@ fn rendering_is_byte_deterministic() {
         boxplot(),
         violin(),
         stream_graph(),
+        polar(),
         density_panels(),
         heatmap(),
         loglog(),
@@ -472,6 +518,8 @@ fn all_mark_types_render() {
     fig.axes(4)
         .ribbon(&x, &y, &y.iter().map(|v| v + 1.0).collect::<Vec<_>>());
     fig.axes(5).contour(&grid_x, &grid_y, &z, &[1.0, 3.0]);
+    fig.axes(8).polar();
+    fig.axes(8).line(&x, &y).label("polar");
     for index in 0..6 {
         fig.axes(index).set_title(format!("mark {index}"));
     }
@@ -588,6 +636,15 @@ proptest::proptest! {
                 ("b".to_string(), ys.iter().map(|value| value * 0.5).collect()),
             ],
         );
+        let mut polar_fig = Figure::new(3.0, 3.0);
+        polar_fig.axes(0).polar();
+        polar_fig.axes(0).line(&xs, &ys);
+        polar_fig.axes(0).scatter(&xs, &ys);
+        let polar_scene = polar_fig.scene();
+        proptest::prop_assert!(!polar_scene.has_non_finite());
+        let polar_svg = polar_fig.svg();
+        proptest::prop_assert!(!polar_svg.contains("NaN"));
+        proptest::prop_assert!(!polar_svg.contains("inf"));
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();
