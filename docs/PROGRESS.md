@@ -11,3 +11,4 @@ One line per merged unit: item, PR, merge SHA, key numbers.
 | 2026-12-09 | CI: manual-only workflow, checks run locally | #54 | `406bf7a` | push/PR triggers removed; workflow disabled; no Actions minutes per push |
 | 2026-12-09 | `plotforge`: violin marks (SciPy-matched KDE) | #55 | `fe2c6f2` | scipy 1.18.1 at 1e-12 over 75 values; 10,323 B SVG / 10,986 B PDF; 3 filled violins; 610 tests |
 | 2026-12-10 | `plotforge`: 2D histogram and hexbin marks | #57 | `fbfcac8` | numpy 2.5.5 counts exact, edges 1e-12 (5 cases, 216 cells); matplotlib 3.11.2 centres, polygons, count range at 1e-12 (4 cases, 481 cells); 44,384 B SVG / 36,472 B PDF; 629 tests |
+| 2026-12-11 | `plotforge`: stream graph marks (matplotlib wiggle baseline) | #59 | `6b7588c` | matplotlib 3.11.2 at 1e-12 (7 cases, 256 edges); 9,490 B SVG / 10,937 B PDF; 4 bands; 646 tests |
