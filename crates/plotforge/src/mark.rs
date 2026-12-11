@@ -210,6 +210,26 @@ pub enum LayerKind {
         /// Requested bin count; `0` selects Freedman–Diaconis.
         bins: usize,
     },
+    /// A 2D histogram of paired samples.
+    Hist2d {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Requested x bin count; `0` selects Freedman–Diaconis.
+        bins_x: usize,
+        /// Requested y bin count; `0` selects Freedman–Diaconis.
+        bins_y: usize,
+    },
+    /// Hexagonal binning of paired samples.
+    HexBin {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Hexagon columns; `0` selects the matplotlib default of 100.
+        gridsize: usize,
+    },
     /// Box-and-whisker plots, one per group.
     Box {
         /// `(label, samples)` pairs.
@@ -435,6 +455,30 @@ impl Layer {
                 let x1 = hist.edges[hist.edges.len() - 1];
                 Some((x0, x1, 0.0, hist.counts.iter().copied().fold(0.0, f64::max)))
             }
+            LayerKind::Hist2d {
+                x,
+                y,
+                bins_x,
+                bins_y,
+            } => {
+                let hist = crate::stats::histogram2d(x, y, *bins_x, *bins_y);
+                if hist.x_edges.len() < 2 || hist.y_edges.len() < 2 {
+                    return None;
+                }
+                Some((
+                    hist.x_edges[0],
+                    hist.x_edges[hist.x_edges.len() - 1],
+                    hist.y_edges[0],
+                    hist.y_edges[hist.y_edges.len() - 1],
+                ))
+            }
+            LayerKind::HexBin { x, y, gridsize } => {
+                let bins = crate::stats::hexbin(x, y, *gridsize);
+                if bins.centers.is_empty() {
+                    return None;
+                }
+                Some(bins.extent)
+            }
             LayerKind::Box { groups } => {
                 if groups.is_empty() {
                     return None;
@@ -549,9 +593,36 @@ impl Layer {
                 }
                 (low.is_finite() && high.is_finite()).then_some((low, high))
             }
+            LayerKind::Hist2d {
+                x,
+                y,
+                bins_x,
+                bins_y,
+            } => count_range(
+                crate::stats::histogram2d(x, y, *bins_x, *bins_y)
+                    .counts
+                    .iter()
+                    .flatten(),
+            ),
+            LayerKind::HexBin { x, y, gridsize } => {
+                count_range(crate::stats::hexbin(x, y, *gridsize).counts.iter())
+            }
             _ => None,
         }
     }
+}
+
+/// The finite minimum and maximum of a colour-mapped count field.
+fn count_range<'a>(counts: impl Iterator<Item = &'a f64>) -> Option<(f64, f64)> {
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    let mut seen = false;
+    for value in counts.copied().filter(|v| v.is_finite()) {
+        low = low.min(value);
+        high = high.max(value);
+        seen = true;
+    }
+    seen.then_some((low, high))
 }
 
 fn xy_bounds(x: &[f64], y: &[f64]) -> Option<(f64, f64, f64, f64)> {

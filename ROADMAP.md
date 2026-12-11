@@ -11,7 +11,7 @@ API stabilises.
 | --- | --- | --- |
 | `mathtext` | TeX-subset layout, metrics, mixed prose/math | see `README.md` |
 | `geoproj` | 8 projections with inverses, graticules, antimeridian, great circles | |
-| `plotforge` | SVG + PDF, 5 themes, 13 marks, ticks, legends, faceting, geo axes | |
+| `plotforge` | SVG + PDF, 5 themes, 16 marks, ticks, legends, faceting, geo axes | |
 | `plotforge-live` | document model, widgets, server-rendered SVG, standalone HTML | |
 | `numforge` | special functions, quadrature, RK45, optimisation, interpolation, distributions | |
 | `statforge` | formula OLS/WLS/GLM, robust SEs, diagnostics, ANOVA, ARIMA | |
@@ -113,7 +113,17 @@ point, not another refactor of the solve.
   (`scripts/violin_reference.py`); the new golden is 10,323 B SVG / 10,986 B
   PDF. Groups without spread draw nothing. This was the first mark added after
   the `axes.rs` split.
-* 2D histogram/hexbin, stream graphs, polar axes.
+* ~~**2D histogram and hexbin**~~ — closed 2026-12-10. `Axes::hist2d(x, y,
+  bins_x, bins_y)` and `Axes::hexbin(x, y, gridsize)` bin paired samples with
+  `numpy.histogram2d` semantics and matplotlib's two-grid hexagon geometry.
+  Counts match NumPy 2.5.5 exactly and edges within `1e-12` over five cases
+  (216 cells). The centres, counts, grid extent, hexagon polygon and colour
+  range match matplotlib 3.11.2 within `1e-12` over 481 hexagon cells
+  (`scripts/hist2d_reference.py`). Colours use the observed count range, as
+  matplotlib does, and empty cells are kept at the bottom of the map. `0` bins
+  select Freedman–Diaconis; `gridsize` is clamped to `1..=256`. The new golden
+  is 44,384 B SVG / 36,472 B PDF.
+* Stream graphs, polar axes.
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 

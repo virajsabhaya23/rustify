@@ -1,5 +1,5 @@
-//! Small statistical helpers used by the marks: binning, quartiles, contours
-//! and violin densities.
+//! Small statistical helpers used by the marks: binning (1D, 2D and hexagonal),
+//! quartiles, contours and violin densities.
 //!
 //! These are deliberately minimal and dependency-free. They are not a statistics
 //! library (see the `statforge` crate in this workspace for that); they exist so
@@ -263,6 +263,277 @@ pub fn histogram(values: &[f64], bins: usize) -> Histogram {
     Histogram { edges, counts }
 }
 
+/// A 2D histogram: edges on both axes and one count per cell.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Histogram2d {
+    /// X bin edges, `counts[0].len() + 1` values.
+    pub x_edges: Vec<f64>,
+    /// Y bin edges, `counts.len() + 1` values.
+    pub y_edges: Vec<f64>,
+    /// `counts[x][y]`, matching `numpy.histogram2d`'s `(nx, ny)` layout.
+    pub counts: Vec<Vec<f64>>,
+}
+
+impl Histogram2d {
+    /// Cell width on the x axis.
+    #[must_use]
+    pub fn x_width(&self) -> f64 {
+        if self.x_edges.len() >= 2 {
+            self.x_edges[1] - self.x_edges[0]
+        } else {
+            0.0
+        }
+    }
+
+    /// Cell height on the y axis.
+    #[must_use]
+    pub fn y_width(&self) -> f64 {
+        if self.y_edges.len() >= 2 {
+            self.y_edges[1] - self.y_edges[0]
+        } else {
+            0.0
+        }
+    }
+}
+
+/// Bin paired `(x, y)` samples into a grid, with `numpy.histogram2d`
+/// semantics: each axis spans the data minimum to its maximum, the last bin
+/// includes the maximum, and a constant axis is widened by `0.5` on each side.
+/// Pairs with a non-finite coordinate are dropped. `bins_x == 0` or
+/// `bins_y == 0` selects Freedman–Diaconis on that axis; counts are clamped to
+/// `1..=512` per axis.
+///
+/// ```
+/// use plotforge::stats::histogram2d;
+/// let hist = histogram2d(&[0.0, 1.0, 0.5], &[0.0, 1.0, 0.5], 2, 2);
+/// assert_eq!(hist.counts.iter().flatten().sum::<f64>(), 3.0);
+/// ```
+#[must_use]
+pub fn histogram2d(x: &[f64], y: &[f64], bins_x: usize, bins_y: usize) -> Histogram2d {
+    let pairs: Vec<(f64, f64)> = x
+        .iter()
+        .zip(y.iter())
+        .filter(|(a, b)| a.is_finite() && b.is_finite())
+        .map(|(a, b)| (*a, *b))
+        .collect();
+    if pairs.is_empty() {
+        return Histogram2d::default();
+    }
+    let xs: Vec<f64> = pairs.iter().map(|pair| pair.0).collect();
+    let ys: Vec<f64> = pairs.iter().map(|pair| pair.1).collect();
+    let (x_edges, cols) = axis_edges(&xs, bins_x);
+    let (y_edges, rows) = axis_edges(&ys, bins_y);
+    let mut counts = vec![vec![0.0; rows]; cols];
+    for (a, b) in &pairs {
+        if let (Some(col), Some(row)) = (bin_index(*a, &x_edges), bin_index(*b, &y_edges)) {
+            counts[col][row] += 1.0;
+        }
+    }
+    Histogram2d {
+        x_edges,
+        y_edges,
+        counts,
+    }
+}
+
+/// Uniform edges and the bin count for one axis of a 2D histogram.
+fn axis_edges(values: &[f64], bins: usize) -> (Vec<f64>, usize) {
+    let Some((mut low, mut high)) = min_max(values) else {
+        return (Vec::new(), 0);
+    };
+    // `min_max` orders the pair, so equality means a constant axis.
+    if low.partial_cmp(&high) == Some(std::cmp::Ordering::Equal) {
+        low -= 0.5;
+        high += 0.5;
+    }
+    let range = high - low;
+    // A span of two extreme finite values can overflow to infinity; an empty
+    // edge list makes the layer unbounded instead of producing NaN edges.
+    if !(range.is_finite() && range > 0.0) {
+        return (Vec::new(), 0);
+    }
+    let count = if bins == 0 {
+        freedman_diaconis(values, range)
+    } else {
+        bins
+    }
+    .clamp(1, 512);
+    let width = range / count as f64;
+    if !(width.is_finite() && width > 0.0) {
+        return (Vec::new(), 0);
+    }
+    let mut edges = Vec::with_capacity(count + 1);
+    for index in 0..=count {
+        edges.push(low + width * index as f64);
+    }
+    (edges, count)
+}
+
+/// Index of `value` in uniform `edges`, with the last bin closed.
+fn bin_index(value: f64, edges: &[f64]) -> Option<usize> {
+    let bins = edges.len().checked_sub(1)?;
+    if bins == 0 {
+        return None;
+    }
+    let width = edges[1] - edges[0];
+    if !(width.is_finite() && width > 0.0) {
+        return None;
+    }
+    let mut position = ((value - edges[0]) / width).floor();
+    if !position.is_finite() || position < 0.0 {
+        return None;
+    }
+    let last = bins as f64 - 1.0;
+    if position > last {
+        position = last;
+    }
+    Some(position as usize)
+}
+
+/// A hexagonally binned sample set.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HexBin {
+    /// Cell centres in data units, every cell including empty ones.
+    pub centers: Vec<(f64, f64)>,
+    /// Point count per cell, parallel to `centers`.
+    pub counts: Vec<f64>,
+    /// Binned domain `(xmin, xmax, ymin, ymax)` in data units.
+    pub extent: (f64, f64, f64, f64),
+    /// Centre-to-centre distance on the x axis (also the hexagon width).
+    pub sx: f64,
+    /// Centre-to-centre distance on the y axis; a hexagon is `2 * sy / 3` tall.
+    pub sy: f64,
+}
+
+impl HexBin {
+    /// Polygon corners for a cell centred at the origin, in data units, in
+    /// matplotlib's order: bottom right, top right, top, top left, bottom
+    /// left, bottom.
+    #[must_use]
+    pub fn corners(&self) -> [(f64, f64); 6] {
+        let half = self.sx * 0.5;
+        let radius = self.sy / 3.0;
+        [
+            (half, -radius * 0.5),
+            (half, radius * 0.5),
+            (0.0, radius),
+            (-half, radius * 0.5),
+            (-half, -radius * 0.5),
+            (0.0, -radius),
+        ]
+    }
+}
+
+/// Bin paired samples into hexagons with matplotlib's `hexbin` geometry.
+///
+/// `gridsize` is the number of hexagon columns, clamped to `1..=256`; `0`
+/// selects the matplotlib default of 100. The number of rows is
+/// `floor(gridsize / sqrt(3))`, which makes the hexagons approximately regular.
+/// Every cell is returned, including empty ones, as matplotlib does. Pairs with
+/// a non-finite coordinate are dropped.
+///
+/// ```
+/// use plotforge::stats::hexbin;
+/// let bins = hexbin(&[0.0, 1.0, 0.5], &[0.0, 1.0, 0.5], 6);
+/// assert_eq!(bins.counts.iter().sum::<f64>(), 3.0);
+/// assert_eq!(bins.centers.len(), bins.counts.len());
+/// ```
+#[must_use]
+pub fn hexbin(x: &[f64], y: &[f64], gridsize: usize) -> HexBin {
+    let nx = if gridsize == 0 { 100 } else { gridsize }.clamp(1, 256);
+    let ny = ((nx as f64) / 3.0_f64.sqrt()).floor().max(1.0) as usize;
+    let pairs: Vec<(f64, f64)> = x
+        .iter()
+        .zip(y.iter())
+        .filter(|(a, b)| a.is_finite() && b.is_finite())
+        .map(|(a, b)| (*a, *b))
+        .collect();
+    if pairs.is_empty() {
+        return HexBin::default();
+    }
+    let (mut xlow, mut xhigh) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut ylow, mut yhigh) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (vx, vy) in &pairs {
+        xlow = xlow.min(*vx);
+        xhigh = xhigh.max(*vx);
+        ylow = ylow.min(*vy);
+        yhigh = yhigh.max(*vy);
+    }
+    let (xmin, xmax) = nonsingular(xlow, xhigh, 0.1);
+    let (ymin, ymax) = nonsingular(ylow, yhigh, 0.1);
+    // matplotlib pads only the x span by a billionth of it, so the maximum x
+    // point cannot fall out of the grid through rounding. Its y span is not
+    // padded; the extra row keeps the top edge in range.
+    let padding = 1e-9 * (xmax - xmin);
+    let xmin = xmin - padding;
+    let xmax = xmax + padding;
+    let sx = (xmax - xmin) / nx as f64;
+    let sy = (ymax - ymin) / ny as f64;
+    if !(sx.is_finite() && sx > 0.0 && sy.is_finite() && sy > 0.0) {
+        return HexBin::default();
+    }
+    let nx1 = nx + 1;
+    let ny1 = ny + 1;
+    let mut counts = vec![0.0; nx1 * ny1 + nx * ny];
+    for (vx, vy) in &pairs {
+        // Two candidate grids: integer centres and half-offset centres. The
+        // nearer one owns the point; ties go to the half-offset grid.
+        let ix = (vx - xmin) / sx;
+        let iy = (vy - ymin) / sy;
+        let ix1 = ix.round_ties_even();
+        let iy1 = iy.round_ties_even();
+        let ix2 = ix.floor();
+        let iy2 = iy.floor();
+        let d1 = (ix - ix1).powi(2) + 3.0 * (iy - iy1).powi(2);
+        let d2 = (ix - ix2 - 0.5).powi(2) + 3.0 * (iy - iy2 - 0.5).powi(2);
+        if d1 < d2 {
+            if ix1 >= 0.0 && ix1 < nx1 as f64 && iy1 >= 0.0 && iy1 < ny1 as f64 {
+                counts[ix1 as usize * ny1 + iy1 as usize] += 1.0;
+            }
+        } else if ix2 >= 0.0 && ix2 < nx as f64 && iy2 >= 0.0 && iy2 < ny as f64 {
+            counts[nx1 * ny1 + ix2 as usize * ny + iy2 as usize] += 1.0;
+        }
+    }
+    let mut centers = Vec::with_capacity(counts.len());
+    for i in 0..nx1 {
+        for j in 0..ny1 {
+            centers.push((xmin + i as f64 * sx, ymin + j as f64 * sy));
+        }
+    }
+    for i in 0..nx {
+        for j in 0..ny {
+            centers.push((xmin + (i as f64 + 0.5) * sx, ymin + (j as f64 + 0.5) * sy));
+        }
+    }
+    HexBin {
+        centers,
+        counts,
+        extent: (xmin, xmax, ymin, ymax),
+        sx,
+        sy,
+    }
+}
+
+/// matplotlib's `_nonsingular`: widen a degenerate range so binning can divide
+/// by it. `expander` is the fraction of the endpoint magnitude added per side.
+fn nonsingular(low: f64, high: f64, expander: f64) -> (f64, f64) {
+    if !low.is_finite() || !high.is_finite() {
+        return (-expander, expander);
+    }
+    let (low, high) = if high < low { (high, low) } else { (low, high) };
+    let maxabs = low.abs().max(high.abs());
+    if maxabs < (1e6 / 1e-15) * f64::MIN_POSITIVE {
+        return (-expander, expander);
+    }
+    if high - low <= maxabs * 1e-15 {
+        if low == 0.0 && high == 0.0 {
+            return (-expander, expander);
+        }
+        return (low - expander * low.abs(), high + expander * high.abs());
+    }
+    (low, high)
+}
+
 fn freedman_diaconis(values: &[f64], range: f64) -> usize {
     let n = values.len();
     if n < 2 || range <= 0.0 {
@@ -489,6 +760,70 @@ mod tests {
         let hist = histogram(&values, 0);
         assert!(!hist.counts.is_empty() && hist.counts.len() <= 512);
         assert_eq!(hist.counts.iter().sum::<f64>(), 1000.0);
+    }
+
+    #[test]
+    fn histogram2d_counts_the_pairs() {
+        let x = [0.0, 0.0, 1.0, 1.0, 0.5];
+        let y = [0.0, 1.0, 0.0, 1.0, 0.5];
+        let hist = histogram2d(&x, &y, 2, 2);
+        assert_eq!(hist.counts, vec![vec![1.0, 1.0], vec![1.0, 2.0]]);
+        assert_eq!(hist.counts.iter().flatten().sum::<f64>(), 5.0);
+        assert_eq!(hist.x_width(), 0.5);
+        assert_eq!(hist.y_width(), 0.5);
+    }
+
+    #[test]
+    fn histogram2d_drops_non_finite_pairs() {
+        let x = [0.0, f64::NAN, 1.0, f64::INFINITY];
+        let y = [0.0, 1.0, 1.0, 1.0];
+        let hist = histogram2d(&x, &y, 4, 4);
+        assert_eq!(hist.counts.iter().flatten().sum::<f64>(), 2.0);
+        assert_eq!(
+            histogram2d(&[f64::NAN], &[0.0], 4, 4).counts,
+            Vec::<Vec<f64>>::new()
+        );
+    }
+
+    #[test]
+    fn histogram2d_constant_axis_expands_by_half() {
+        let hist = histogram2d(&[2.0; 3], &[0.0, 1.0, 2.0], 2, 2);
+        assert_eq!(hist.x_edges, vec![1.5, 2.0, 2.5]);
+        assert_eq!(hist.y_edges, vec![0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn histogram2d_freedman_diaconis_is_sane() {
+        let values: Vec<f64> = (0..100).map(|i| f64::sin(f64::from(i))).collect();
+        let hist = histogram2d(&values, &values, 0, 0);
+        assert_ne!(hist.counts, Vec::<Vec<f64>>::new());
+        assert_eq!(hist.counts[0].len(), hist.x_edges.len() - 1);
+        assert_eq!(hist.counts.iter().flatten().sum::<f64>(), 100.0);
+    }
+
+    #[test]
+    fn hexbin_counts_every_pair_once() {
+        let values: Vec<f64> = (0..100).map(|i| f64::from(i) / 10.0).collect();
+        let bins = hexbin(&values, &values, 8);
+        assert_eq!(bins.counts.iter().sum::<f64>(), 100.0);
+        assert_eq!(bins.centers.len(), bins.counts.len());
+        // Empty cells are kept: matplotlib returns the whole grid.
+        assert!(bins.counts.contains(&0.0));
+        for (x, y) in &bins.centers {
+            assert!(*x >= bins.extent.0 && *x <= bins.extent.1);
+            assert!(*y >= bins.extent.2 && *y <= bins.extent.3);
+        }
+    }
+
+    #[test]
+    fn hexbin_constant_data_expands() {
+        let bins = hexbin(&[2.0; 5], &[-1.0; 5], 4);
+        assert!((bins.extent.0 - 1.8).abs() < 1e-9);
+        assert!((bins.extent.1 - 2.2).abs() < 1e-9);
+        assert!((bins.extent.2 + 1.1).abs() < 1e-9);
+        assert!((bins.extent.3 + 0.9).abs() < 1e-9);
+        assert_eq!(bins.counts.iter().sum::<f64>(), 5.0);
+        assert_eq!(hexbin(&[], &[], 8).centers, Vec::<(f64, f64)>::new());
     }
 
     #[test]
