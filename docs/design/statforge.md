@@ -42,7 +42,7 @@ let g = glm(&df, "y ~ x1", Family::Binomial)?;   // logit
 | `formula` | tokeniser + recursive-descent parser → `Vec<Term>`; `Term::{Intercept, Numeric(String), Categorical{name, coding}, Poly{name, degree}, Transform{kind, name}, Interaction(Vec<Term>)}` |
 | `design` | builds `(X, names)`: reduced-rank contrast coding (treatment, sum, Helmert, orthogonal polynomial) with `patsy`-compatible matrices and names, `poly(x, n)` via raw powers (documented), interaction products, intercept insertion unless `0`/`-1` |
 | `ols` | QR (Householder via `nalgebra`) solve; `params`, `se`, `t`, `p`, `r2`, `adj_r2`, `f`, `f_p`, `aic`, `bic`, `loglik`, `sigma2`, `df_resid`; `predict`; `robust_se` (HC0–HC3, cluster) |
-| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights; solves equilibrated normal equations with `numforge::linalg::Cholesky` (one factor buffer for the whole fit), verifies the score from the data, falls back to Householder QR, and refactors at the answer so the covariance belongs to the reported coefficients |
+| `glm` | IRLS for `Gaussian(identity)`, `Binomial(logit)`, `Poisson(log)`, `Gamma(log)`; deviance, null deviance, McFadden pseudo-R², AIC, working weights and the estimated dispersion (`Glm::scale`); solves equilibrated normal equations with `numforge::linalg::Cholesky` (one factor buffer for the whole fit), verifies the score from the data, falls back to Householder QR, and refactors at the answer so the covariance belongs to the reported coefficients. The covariance carries Pearson χ²/df_resid for Gaussian and Gamma and fixes the scale at 1 for binomial and Poisson. |
 | `diagnostics` | studentised residuals, leverage (hat diagonal), Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF |
 | `anova` | sequential (type I) F tests between nested models |
 | `tests` | one/two-sample and paired t-tests, Welch, chi-square contingency |
@@ -127,8 +127,10 @@ numbers by `crates/statforge/benches/regression.rs`. Recorded in
 * **Known-answer tests**: closed-form OLS on small matrices (hand-computed
   coefficients and SEs), R² identity, `X'X β = X'y` residual orthogonality.
 * **statsmodels parity fixtures**: HC0–HC3 inline in `tests/regression.rs`,
-  `1e-12` (p = 2 and p = 4 designs); binomial and Poisson GLM in
-  `tests/golden/glm_reference.json`; ANOVA F still pending.
+  `1e-12` (p = 2 and p = 4 designs); binomial, Poisson and Gamma GLM in
+  `tests/golden/glm_reference.json`, where the Gamma row records the
+  dispersion-scaled `bse`, the scale and the normal p-values; ANOVA F still
+  pending.
 * **Property tests**: adding a column never changes existing coefficients when
   the column is orthogonal to the rest; HC0 ≥ classical SE in the presence of
   heteroskedasticity for the constructed case; `p` in `[0,1]`; `df_resid`

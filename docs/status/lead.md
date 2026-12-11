@@ -48,6 +48,11 @@ treatment coding, with `patsy`-compatible matrices and column names. All four
 codings match statsmodels 0.15.0 coefficients, standard errors and R² on a
 20-row fixture (`1e-11`); `scripts/contrasts_reference.py --check` guards the
 fixture in the local gate.
+* `statforge` GLM inference applies the estimated dispersion: Gaussian and Gamma
+  scale the covariance by Pearson χ²/df_resid, binomial and Poisson stay at 1.
+  The Gamma fixture's standard errors fall 4.87× to statsmodels' `bse`; the
+  Gaussian GLM reproduces OLS coefficients, standard errors and log-likelihood.
+  `Glm::scale` exposes the factor.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
@@ -59,7 +64,7 @@ fixture in the local gate.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **606 passed, 0 failed** · golden files
+clean · `cargo test --workspace` = **611 passed, 0 failed** · golden files
 committed for mathtext and six plotforge figures in SVG and PDF.
 
 ## Known problems

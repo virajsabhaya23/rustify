@@ -138,6 +138,19 @@ The final check is the AGENTS.md definition of done:
 ./scripts/check.sh
 ```
 
+## As built (2026-12-10)
+
+* `scale_of` covers all four families; `log_likelihood` takes the shared scale
+  instead of recomputing the Gamma dispersion.
+* `statforge` now has 130 tests: 104 unit (4 new), 24 integration (1 new),
+  2 doc; the workspace has 611.
+* The fixture gained `gamma_scale`, `gamma_p_intercept` and `gamma_p_x`;
+  `gamma_se_*` now store statsmodels' dispersion-scaled `bse` (25 values).
+* The Gaussian GLM reproducing OLS `se` and `loglik` is the second oracle,
+  besides the statsmodels fixture.
+* No speed claim: the binomial benchmark has scale 1 and its inference does not
+  move.
+
 ## Review against the research doc
 
 | Research decision | Covered by |

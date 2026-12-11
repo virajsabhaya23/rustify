@@ -15,7 +15,8 @@
 //!
 //! `tests/golden/glm_reference.json` comes from `statsmodels.GLM(...).fit()`
 //! (statsmodels 0.15.0, `SciPy` 1.18.1) on the observations the tests build below:
-//! a non-separable binary logit and a Poisson count model with a log link.
+//! a non-separable binary logit, a Poisson count model with a log link and a
+//! Gamma model with a log link.
 
 use proptest::prelude::*;
 use statforge::{
@@ -72,6 +73,16 @@ fn close(actual: f64, reference: f64, tolerance: f64, label: &str) {
     assert!(
         (actual - reference).abs() <= tolerance * scale,
         "{label}: {actual} vs {reference} (tolerance {tolerance})"
+    );
+}
+
+/// Relative-error assertion for tiny reference values, such as tail
+/// probabilities, where an absolute tolerance would hide a real difference.
+fn close_relative(actual: f64, reference: f64, tolerance: f64, label: &str) {
+    let scale = reference.abs().max(f64::MIN_POSITIVE);
+    assert!(
+        (actual - reference).abs() <= tolerance * scale,
+        "{label}: {actual} vs {reference} (relative tolerance {tolerance})"
     );
 }
 
@@ -467,13 +478,14 @@ fn glm_gaussian_matches_ols_and_poisson_matches_the_mean() {
     for (a, b) in linear.params.iter().zip(&gaussian.params) {
         close(*b, *a, 1e-9, "glm coefficient");
     }
-    // The GLM covariance comes from a Cholesky factor of `X'WX`; OLS uses the
-    // Householder QR. Both must report the classical standard errors.
-    // A Gaussian GLM reports the model-based covariance at scale 1, so its
-    // standard errors are the OLS ones divided by the residual sigma.
+    // A Gaussian GLM estimates the dispersion as `SSR / (n - p)`, which is the
+    // OLS `sigma2`, so its covariance is the OLS covariance and the standard
+    // errors are identical.
+    close(gaussian.scale, linear.sigma2, 1e-12, "glm scale");
     for (a, b) in linear.se.iter().zip(&gaussian.se) {
-        close(*b, *a / linear.sigma, 1e-10, "glm standard error");
+        close(*b, *a, 1e-10, "glm standard error");
     }
+    close(gaussian.loglik, linear.loglik, 1e-10, "glm loglik");
 
     let counts = DataFrame::from_columns(vec![
         ("y", Column::Numeric(vec![1.0, 2.0, 3.0, 4.0, 10.0])),
@@ -592,6 +604,7 @@ fn binomial_glm_matches_statsmodels() {
         "binomial aic",
     );
     assert!(model.fitted().iter().all(|mu| *mu > 0.0 && *mu < 1.0));
+    assert_eq!(model.scale, 1.0, "binomial dispersion is fixed at 1");
     assert!(model.converged);
 }
 
@@ -641,6 +654,7 @@ fn poisson_glm_matches_statsmodels() {
         1e-11,
         "poisson loglik",
     );
+    assert_eq!(model.scale, 1.0, "poisson dispersion is fixed at 1");
 }
 
 #[test]
@@ -668,9 +682,9 @@ fn gamma_glm_matches_statsmodels() {
         1e-11,
         "gamma slope",
     );
-    // statsmodels multiplies its covariance by the estimated dispersion (0.0422
-    // on this fixture); a `statforge` GLM reports the scale-free covariance for
-    // every family, so the fixture records `bse / sqrt(scale)`.
+    // statsmodels scales the covariance by the Pearson dispersion (0.0422 on
+    // this fixture), and so does `statforge` now. The tiny p-values need a
+    // relative comparison.
     close(
         model.se[0],
         expected_glm("gamma_se_intercept"),
@@ -684,6 +698,24 @@ fn gamma_glm_matches_statsmodels() {
         "gamma slope standard error",
     );
     close(
+        model.scale,
+        expected_glm("gamma_scale"),
+        1e-12,
+        "gamma scale",
+    );
+    close_relative(
+        model.pvalues[0],
+        expected_glm("gamma_p_intercept"),
+        1e-8,
+        "gamma intercept p-value",
+    );
+    close_relative(
+        model.pvalues[1],
+        expected_glm("gamma_p_x"),
+        1e-8,
+        "gamma slope p-value",
+    );
+    close(
         model.deviance,
         expected_glm("gamma_deviance"),
         1e-11,
@@ -695,6 +727,50 @@ fn gamma_glm_matches_statsmodels() {
         1e-10,
         "gamma loglik",
     );
+}
+
+#[test]
+fn gamma_standard_errors_are_pearson_scaled() {
+    // Rebuild both factors independently: the Pearson dispersion from the
+    // reported fitted means, and `(X'X)⁻¹` from the data. Every Gamma IRLS
+    // weight is 1, so that inverse is the scale-free covariance.
+    let x: Vec<f64> = (0..60).map(|i| f64::from(i) * 0.25).collect();
+    let y: Vec<f64> = x
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (0.3 + 0.1 * v).exp() * (1.0 + 0.2 * ((i * 7) % 5) as f64))
+        .collect();
+    let df = DataFrame::from_columns(vec![
+        ("y", Column::Numeric(y.clone())),
+        ("x", Column::Numeric(x.clone())),
+    ])
+    .unwrap();
+    let model = glm(&df, "y ~ x", Family::Gamma).unwrap();
+    let pearson: f64 = y
+        .iter()
+        .zip(model.fitted())
+        .map(|(observed, fitted)| ((observed - fitted) / fitted).powi(2))
+        .sum();
+    let expected_scale = pearson / model.df_resid as f64;
+    close(
+        model.scale,
+        expected_scale,
+        1e-12,
+        "gamma scale from Pearson's chi-square",
+    );
+    let n = x.len() as f64;
+    let sx: f64 = x.iter().sum();
+    let sxx: f64 = x.iter().map(|value| value * value).sum();
+    let determinant = n * sxx - sx * sx;
+    let diagonal = [sxx / determinant, n / determinant];
+    for (j, free) in diagonal.iter().enumerate() {
+        close(
+            model.se[j],
+            (model.scale * free).sqrt(),
+            1e-12,
+            "gamma standard error from Pearson and inv(X'X)",
+        );
+    }
 }
 
 /// Inverse of a 3×3 matrix by the adjugate: the standard-error check needs an

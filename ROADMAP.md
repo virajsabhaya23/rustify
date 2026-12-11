@@ -55,6 +55,14 @@ at 2.31×, as recorded below. None is a wish list.
    rasterised line+scatter golden differs from the previous render by 24 pixels
    of at most one channel step. Translucent markers stay one element each,
    because merging them would change how overlapping points blend.
+4. ~~**`statforge` GLM dispersion**~~ — closed 2026-12-10. Gaussian and Gamma
+   standard errors now include the estimated Pearson dispersion
+   (`χ²_P / df_resid`), exposed as `Glm::scale`; binomial and Poisson keep the
+   fixed scale of 1. On the Gamma fixture the standard errors fall 4.87× to
+   statsmodels' `bse` values (0.2550 → 0.05237), and the Gaussian GLM now
+   reproduces the OLS standard errors exactly. `scripts/glm_reference.py` pins
+   the scaled errors, the scale and the p-values; an independent test rebuilds
+   the Pearson sum and `(X'X)⁻¹` from the data.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`

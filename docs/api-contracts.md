@@ -305,7 +305,14 @@ impl Ols {
     pub fn robust_se(&self, kind: CovKind) -> Result<Vec<f64>>;   // HC0..HC3, Cluster(Vec<usize>)
     pub fn diagnostics(&self) -> Diagnostics;
 }
+
+pub struct Glm { /* params, se, scale, zvalues, pvalues, ... */ }
 ```
+
+`Glm::se` applies the estimated dispersion: Pearson's χ² over `df_resid` for
+Gaussian and Gamma, fixed at 1 for binomial and Poisson. `Glm::scale` exposes
+the factor. Wald statistics use the normal approximation, matching
+`statsmodels.GLM`'s default covariance; quasi-families are not implemented.
 
 Formula grammar (Wilkinson): `~`, `+`, `-`, `*`, `:`, `C(x[, coding])`, `poly(x, n)`,
 `log(x)`, `sqrt(x)`, `x**2`, `1` (intercept), `0`/`-1` (no intercept).

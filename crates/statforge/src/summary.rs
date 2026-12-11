@@ -99,6 +99,7 @@ impl Summary {
             ("Pseudo R-squ.:".to_string(), num(model.pseudo_r2)),
             ("Log-Likelihood:".to_string(), num(model.loglik)),
             ("Deviance:".to_string(), num(model.deviance)),
+            ("Scale:".to_string(), num(model.scale)),
             ("AIC:".to_string(), num(model.aic)),
             ("Iterations:".to_string(), model.iterations.to_string()),
         ];
@@ -109,7 +110,10 @@ impl Summary {
             rows,
             notes: vec![
                 "Inference uses the normal approximation (Wald z).".to_string(),
-                "Dispersion is not estimated; quasi-families are not implemented.".to_string(),
+                "Dispersion is Pearson's chi-square over the residual degrees of freedom \
+                 for Gaussian and Gamma, and 1 for binomial and Poisson."
+                    .to_string(),
+                "Quasi-families are not implemented.".to_string(),
             ],
         }
     }

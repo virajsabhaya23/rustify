@@ -17,11 +17,13 @@ diagnostics (studentised
 residuals, leverage, Cook's D, Durbin–Watson, Jarque–Bera, Breusch–Pagan, VIF),
 sequential ANOVA, t-tests and chi-square contingency, and `ts` (ACF, PACF, ADF,
 exact-MLE ARIMA by Kalman filter, observed-information SEs and undifferenced
-forecasts).
+forecasts). GLM standard errors carry the estimated Pearson dispersion for
+Gaussian and Gamma and fix the scale at 1 for binomial and Poisson; `Glm::scale`
+exposes the factor.
 
 ## Verification
 
-125 tests: 100 unit + 23 integration + 2 doc, all passing. Pedantic clippy, fmt
+130 tests: 104 unit + 24 integration + 2 doc, all passing. Pedantic clippy, fmt
 and `RUSTDOCFLAGS=-D warnings cargo doc` clean. Golden reference is independent:
 exact `Fraction` arithmetic for coefficients/SSR and adaptive Simpson quadrature
 for t-distribution p-values; OLS matches to 1e-11, p-values to 1e-9. Every
@@ -31,9 +33,14 @@ p-values from statsmodels 0.15.0's own t-test, two-proportion and ANOVA
 functions. Relative tolerance 1e-10; the worst is 5.4e-11 at one million
 degrees of freedom. The
 binomial, Poisson and Gamma fits are checked against committed statsmodels 0.15.0
-values (coefficients to 1e-11, standard errors to 1e-6) from
-`tests/golden/glm_reference.json`, which `scripts/glm_reference.py` regenerates
-and the local gate re-checks with `--check` (1e-10, so a different BLAS is not a failure).
+values from `tests/golden/glm_reference.json`, which `scripts/glm_reference.py`
+regenerates and the local gate re-checks with `--check` (1e-10, so a different
+BLAS is not a failure). Coefficients match to 1e-11; binomial and Poisson
+standard errors to 1e-6, and the Gamma row records the dispersion-scaled `bse`
+(1e-8), the scale (1e-12) and the normal p-values (1e-8 relative). A Gaussian
+GLM reproduces the OLS coefficients, standard errors and log-likelihood to
+1e-10; an independent test rebuilds the Gamma Pearson statistic and `(X'X)⁻¹`
+from the reported fitted means and matches `se` at 1e-12.
 The four contrast codings are fitted on one 20-row, four-level frame and checked
 against `statsmodels` 0.15.0 / `patsy` 1.0.3 coefficients, standard errors and
 R² (tolerance `1e-11`) in `tests/golden/contrasts_reference.json`;
@@ -78,6 +85,13 @@ this is a tracking number, not a speed target.
    The fit is now refactored at the coefficients it returns, and
    `binomial_standard_errors_use_the_reported_means` pins `se` to an
    independently inverted `X'WX` at the reported means to 1e-12.
+5. GLM standard errors ignored the dispersion. Gaussian and Gamma have a free
+   scale, and `se` was the scale-free covariance: the Gamma fixture's standard
+   errors were 4.87× too large (its p-values off by about 30 orders of
+   magnitude), and a Gaussian GLM reported the OLS `se` divided by σ. The fit
+   now scales the covariance by Pearson χ²/df_resid, exposes it as
+   `Glm::scale`, and the Gamma log-likelihood reuses the same value instead of
+   computing its own. The Gaussian GLM now equals OLS.
 
 ## Deviations from the contract
 
@@ -87,6 +101,8 @@ this is a tracking number, not a speed target.
 * `robust_se` returns `Result<Vec<f64>>` (a bad cluster vector must not panic).
 * `CovKind::Cluster(Vec<usize>)` instead of `&[usize]` (lifetime-free enum).
 * t-tests live in `hypothesis`, re-exported at the root as `ttest_*`.
+* `Glm` gained `scale`, and Gaussian/Gamma `se` now include the estimated
+  dispersion. The crate is unpublished, so the break lands in 0.2.
 * ADF reports MacKinnon critical values with `p_value: None` rather than a
   fabricated p-value.
 
@@ -97,10 +113,10 @@ Reduced-rank coding only (treatment, sum, Helmert, polynomial); full-rank
 rank deficiency instead of returning garbage); ARIMA is nonseasonal exact MLE
 with `p + q ≤ 20`, `d ≤ 2`, no exogenous regressors, missing values or forecast
 intervals, and no guarantee against a local optimum; no
-mixed-effects/GEE/state-space/survival. GLM `se` is the scale-free
-covariance for every family: Gamma's dispersion is estimated for the
-log-likelihood but not applied to `se`, where statsmodels scales it (0.0422 on
-the reference fixture, so its `bse` is 4.9× smaller than the scale-free value).
+mixed-effects/GEE/state-space/survival. Binomial and Poisson GLM standard errors
+fix the dispersion at 1; quasi-families and overdispersion-adjusted standard
+errors are not implemented. `Glm::scale` is Pearson χ²/df_resid for Gaussian and
+Gamma.
 
 ## Outstanding
 
