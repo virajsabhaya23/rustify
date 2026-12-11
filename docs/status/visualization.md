@@ -1,13 +1,14 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-09.
+Updated 2026-12-11.
 
 ## Landed
 
 `crates/plotforge`: color (OKLab interpolation, Okabe-Ito,
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
-stats (histogram binning, quartiles, marching squares), 13 marks, two-pass axes
+stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
+KDE), 17 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
 
@@ -25,14 +26,71 @@ path emission, text matrices or the xref table is a reviewable diff.
 per marker. A 10k-point figure drops from 10,008 `<path>` elements and
 2,398,269 B to 9 elements and 2,128,296 B (−11.3%); its PDF drops 12.7%.
 Translucent layers stay one element per marker so overlapping points keep their
-blend. The shape builder lives in `marker.rs`; `axes.rs` is 1,778 lines, so the
-0.3 split has less to move.
+blend. The shape builder lives in `marker.rs`.
+
+2026-12-09: `axes.rs` is split along its responsibilities. The 1,840-line file
+became `axes.rs` (933 lines: the `Axes` façade, two-pass layout, grid, spines)
+plus `axes/marks.rs` (527: mark geometry and its helpers), `axes/legend.rs`
+(223: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
+labels, major and minor ticks). The 50 extra lines are module headers and
+re-exports. Only imports and `pub(super)` visibility changed; all twelve goldens
+are byte-identical and the tests are untouched.
+
+2026-12-09: minor log ticks are drawn. `Axes::prepare` used to compute the `2…9`
+positions and discard them, leaving a `3…40` axis with one tick at 10. Both
+spines now draw them at `Theme::minor_tick_len`, one path per axis with a
+subpath per tick. Eight view intervals match matplotlib 3.11.2's own axis to
+`1e-12`; the log–log golden gains two batched paths for 72 ticks and goes
+5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. Explicit ticks, linear axes and geo
+axes still get no minors, and there are no minor grid lines.
+
+## Violin marks
+
+`Axes::violin` draws one Gaussian kernel-density estimate per `(label,
+samples)` group on a 64-point grid, scaled to that violin's own peak, with a
+median tick at 40 % of the half width. The bandwidth is Scott's rule
+(`sigma * n^-1/5`, `sigma` the sample standard deviation with `n - 1`). The
+values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over three sample
+sets (75 density values; `scripts/violin_reference.py`, run with `--check`
+before a merge). Groups with fewer than two finite values or no spread draw
+nothing, and a group label comes from the usual categorical-label path. The new
+golden is 10,323 B SVG / 10,986 B PDF with 14 paths; a scene test asserts three
+closed filled polygons for three groups and one for a mixed valid/flat input.
+
+## 2D histograms and hexbins
+
+`Axes::hist2d(x, y, bins_x, bins_y)` uses `numpy.histogram2d` semantics: each
+axis spans the data minimum to its maximum, the last bin includes the maximum,
+a constant axis widens by `0.5` on each side, non-finite pairs are dropped, and
+`0` selects Freedman–Diaconis. `Axes::hexbin(x, y, gridsize)` reproduces
+matplotlib's two interleaved hexagon grids, with `ny = floor(nx/√3)`, ties-to-
+even point assignment, the x-only `1e-9` padding and every cell kept, empty
+ones included. Counts match NumPy 2.5.5 exactly and edges within `1e-12` over
+five histograms (216 cells, including one 10 × 12 Freedman–Diaconis grid). The
+481 hexagon centres, counts, extents, polygons and colour ranges match
+matplotlib 3.11.2 within `1e-12` (`scripts/hist2d_reference.py`). Colours are
+normalized over the true count range, so a fully occupied grid is not forced to
+zero. The new golden is 44,384 B SVG / 36,472 B PDF with 48 rectangles and 163
+hexagons; it was rasterised once with Quick Look and inspected.
+
+## Stream graphs
+
+`Axes::stream(x, series)` fills one band per `(label, values)` series with
+matplotlib's `stackplot` `baseline="wiggle"`. With `m` series the baseline at a
+sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`; each series is then filled
+between its cumulative lower and upper edge. A single series is a band centred
+on zero. Band edges and the actual filled polygons match matplotlib 3.11.2 at
+`1e-12` over seven cases (256 edges; `scripts/stream_reference.py`, run with
+`--check` before a merge). Each series is its own layer, so the theme palette
+and the legend treat them separately. A non-finite sample splits every band
+there. The new golden is 9,490 B SVG / 10,937 B PDF; it was rasterised once
+with Quick Look and inspected: four seamless bands, legend patches, no gaps.
 
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Six SVG and six PDF goldens
+Unit, integration and doc tests, 0 failures. Nine SVG and nine PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, stream graph, 2D histogram and hexbin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -71,9 +129,12 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 
 ## Limitations (also in crate docs)
 
-No raster output; base-14 fonts only; legend placement is a heuristic; minor log
-ticks computed but not drawn; bar category labels come from the first bar layer
-only.
+No raster output; base-14 fonts only; legend placement is a heuristic; minor
+ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
+bar category labels come from the first bar layer only. Histograms and hexbins
+use the theme colour map only: there is no per-layer map, `mincnt`, `C`
+reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline
+only; `zero`, `sym` and weighted-wiggle layouts are not implemented.
 
 ## Deviation from the contract
 

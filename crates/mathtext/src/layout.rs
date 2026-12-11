@@ -266,13 +266,31 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
             push_shifted(&mut out, d, (width - dw) * 0.5, den_dy);
             out
         }
-        Node::Sqrt { body } => {
+        Node::Sqrt { body, index } => {
             let em = ctx.size;
             let b = layout(body, ctx);
+            // The root index is scriptscript style: TeX shrinks it twice
+            // (0.7^2 = 0.49), and matplotlib's mathtext uses 4.9 pt on a 10 pt
+            // body for the same reason.
+            let index_size = (ctx.size * 0.49).max(3.0);
+            let idx = index.as_ref().map(|node| {
+                layout(
+                    node,
+                    Ctx {
+                        size: index_size,
+                        level: ctx.level + 2,
+                        ..ctx
+                    },
+                )
+            });
+            let index_width = idx.as_ref().map_or(0.0, |s| s.width);
+            // A wide index pushes the radical right; a single digit fits in the
+            // empty upper-left notch without moving the radicand.
+            let shift = (index_width - 0.30 * em).max(0.0);
             let rad = 0.45 * em;
             let pad = 0.10 * em;
             let bar_y = b.ascent + 0.12 * em;
-            let width = rad + b.width + pad;
+            let width = shift + rad + b.width + pad;
             let thickness = (0.05 * em).max(0.4);
             let mut out = Shape {
                 width,
@@ -281,15 +299,65 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
                 items: Vec::new(),
                 ink: vec![Ink {
                     points: vec![
-                        (0.0, 0.30 * em),
-                        (0.14 * em, 0.16 * em),
-                        (rad, bar_y),
+                        (shift, 0.30 * em),
+                        (shift + 0.14 * em, 0.16 * em),
+                        (shift + rad, bar_y),
                         (width, bar_y),
                     ],
                     thickness,
                 }],
             };
-            push_shifted(&mut out, b, rad, 0.0);
+            if let Some(idx) = idx {
+                // The index's top ends just under the bar, as in TeX.
+                let baseline = bar_y - 0.66 * index_size;
+                out.ascent = out.ascent.max(baseline + idx.ascent + 0.02 * em);
+                push_shifted(&mut out, idx, 0.0, baseline);
+            }
+            push_shifted(&mut out, b, shift + rad, 0.0);
+            out
+        }
+        Node::Delim { left, right, body } => {
+            let em = ctx.size;
+            let b = layout(body, ctx);
+            let axis = 0.25 * em;
+            let m = metrics(ctx.face);
+            // The base-14 glyph's font box is 0.896 em; grow it until it covers
+            // the body plus a small pad. A one-line body stays at text size.
+            let natural = ((m.ascent + m.descent) * em).max(0.5 * em);
+            let body_height = b.ascent + b.descent;
+            // A one-line body uses the font box, which is 0.896 em; do not grow
+            // the delimiter for that (the 2% absorbs metric rounding). A taller
+            // body gets a delimiter that covers it plus a small pad.
+            let wanted = if body_height <= natural * 1.02 {
+                natural
+            } else {
+                body_height + 0.15 * em
+            };
+            let size = em * wanted / natural;
+            let left = left.map(|ch| delimiter_shape(ch, size, axis, ctx));
+            let right = right.map(|ch| delimiter_shape(ch, size, axis, ctx));
+            let left_width = left.as_ref().map_or(0.0, |s| s.width);
+            let right_width = right.as_ref().map_or(0.0, |s| s.width);
+            let body_width = b.width;
+            let (body_ascent, body_descent) = (b.ascent, b.descent);
+            let mut out = Shape {
+                width: left_width + body_width + right_width,
+                ascent: body_ascent,
+                descent: body_descent,
+                items: Vec::new(),
+                ink: Vec::new(),
+            };
+            if let Some(left) = left {
+                out.ascent = out.ascent.max(left.ascent);
+                out.descent = out.descent.max(left.descent);
+                push_shifted(&mut out, left, 0.0, 0.0);
+            }
+            push_shifted(&mut out, b, left_width, 0.0);
+            if let Some(right) = right {
+                out.ascent = out.ascent.max(right.ascent);
+                out.descent = out.descent.max(right.descent);
+                push_shifted(&mut out, right, left_width + body_width, 0.0);
+            }
             out
         }
         Node::Accent { mark, body } => {
@@ -358,6 +426,30 @@ fn layout(node: &Node, ctx: Ctx) -> Shape {
         Node::Scripts { base, sup, sub } => {
             layout_scripts(base, sup.as_deref(), sub.as_deref(), ctx)
         }
+    }
+}
+
+/// One scaled delimiter glyph, centred on the math axis.
+fn delimiter_shape(ch: char, size: f64, axis: f64, ctx: Ctx) -> Shape {
+    let m = metrics(ctx.face);
+    let width = em_width(ch, ctx.face, ctx.bold) * size;
+    // Centre the font box on the axis: half the (ascent - descent) sits above
+    // the baseline, so move the baseline down by the difference.
+    let baseline = axis - (m.ascent - m.descent) * 0.5 * size;
+    Shape {
+        width,
+        ascent: baseline + m.ascent * size,
+        descent: -(baseline - m.descent * size),
+        items: vec![Item {
+            x: 0.0,
+            baseline,
+            text: ch.to_string(),
+            face: ctx.face,
+            size,
+            italic: false,
+            bold: ctx.bold,
+        }],
+        ink: Vec::new(),
     }
 }
 

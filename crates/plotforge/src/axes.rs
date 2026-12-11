@@ -10,53 +10,27 @@
 //! That is why `set_ylabel("$\\Delta T$ (K)")` never overlaps the tick labels,
 //! and why a log axis with `10^-12` ticks still lays out correctly.
 
-use mathtext::{FontFace, LayoutOptions};
-
-use crate::canvas::{Anchor, Primitive, Rect, Scene, StrokeStyle};
-use crate::color::Color;
+use crate::canvas::{Primitive, Rect, Scene, StrokeStyle};
 use crate::fmt;
 use crate::geo::GeoProjection;
-use crate::mark::{BarKind, Layer, LayerKind, Marker, StepWhere};
-use crate::marker::{push_marker, push_markers};
+use crate::mark::{BarKind, Layer, LayerKind, StepWhere};
 use crate::scale::{self, Scale, ScaleKind, Ticks};
 use crate::stats;
 use crate::theme::Theme;
 
+mod legend;
+mod marks;
+mod ticks;
+
+use self::legend::LegendBox;
+pub use self::legend::LegendPos;
+use self::marks::{BarContext, draw_layer};
+pub use self::ticks::TickFormat;
+use self::ticks::{text_width, tick_text};
+
 const TICK_PAD: f64 = 2.5;
 const LABEL_PAD: f64 = 5.0;
 const MIN_PANEL: f64 = 24.0;
-
-/// Corner used to place the legend.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LegendPos {
-    /// Pick the corner with the fewest data points under it.
-    #[default]
-    Best,
-    /// Top-left inside the panel.
-    UpperLeft,
-    /// Top-right inside the panel.
-    UpperRight,
-    /// Bottom-left inside the panel.
-    LowerLeft,
-    /// Bottom-right inside the panel.
-    LowerRight,
-}
-
-/// How tick labels are formatted.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TickFormat {
-    /// Let the tick step decide.
-    #[default]
-    Auto,
-    /// SI suffixes (`1.5k`, `2.5M`).
-    Si,
-    /// Percentages from a fraction.
-    Percent,
-    /// Scientific notation.
-    Scientific,
-    /// Fixed number of decimals.
-    Fixed(usize),
-}
 
 /// One axes panel: data layers plus presentation settings.
 #[derive(Clone, Debug)]
@@ -137,6 +111,15 @@ impl Axes {
         &self.layers
     }
 
+    /// The layers in paint order, mutable for per-layer styling.
+    ///
+    /// Use this for a mark that adds several layers at once, such as
+    /// [`Axes::stream`], when each band needs its own colour or fill opacity.
+    #[must_use]
+    pub fn layers_mut(&mut self) -> &mut [Layer] {
+        &mut self.layers
+    }
+
     fn push(&mut self, kind: LayerKind) -> &mut Layer {
         let index = self.next_index;
         self.next_index += 1;
@@ -198,6 +181,52 @@ impl Axes {
     /// Alias for [`Axes::ribbon`], matching the matplotlib name.
     pub fn fill_between(&mut self, x: &[f64], lo: &[f64], hi: &[f64]) -> &mut Layer {
         self.ribbon(x, lo, hi)
+    }
+
+    /// Add a stream graph, one filled band per `(label, values)` series.
+    ///
+    /// The bands follow `matplotlib.axes.Axes.stackplot(...,
+    /// baseline="wiggle")`: the baseline is
+    /// `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled between
+    /// its cumulative lower and upper edge. One layer per series keeps the
+    /// theme colours and legend keys separate; [`Axes::layers_mut`] styles
+    /// individual bands. A single series is a band centred on zero. Series are
+    /// truncated to the shortest length.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).stream(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[
+    ///         ("A".to_string(), vec![1.0, 2.0, 1.0]),
+    ///         ("B".to_string(), vec![2.0, 1.0, 3.0]),
+    ///     ],
+    /// );
+    /// fig.axes(0).layers_mut()[0].fill_alpha(0.5);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn stream(&mut self, x: &[f64], series: &[(String, Vec<f64>)]) -> &mut Self {
+        let n = series
+            .iter()
+            .map(|(_, values)| values.len())
+            .min()
+            .unwrap_or(0)
+            .min(x.len());
+        let values: Vec<Vec<f64>> = series
+            .iter()
+            .map(|(_, samples)| samples[..n].to_vec())
+            .collect();
+        let bands = stats::stream_bands(&values);
+        for ((label, _), (lo, hi)) in series.iter().zip(bands.lower.into_iter().zip(bands.upper)) {
+            self.push(LayerKind::Stream {
+                x: x[..n].to_vec(),
+                lo,
+                hi,
+            })
+            .label(label.clone());
+        }
+        self
     }
 
     /// Symmetric error bars.
@@ -287,9 +316,64 @@ impl Axes {
         })
     }
 
+    /// Add a 2D histogram; `0` on either axis selects Freedman–Diaconis.
+    ///
+    /// Cells are coloured by count through the theme's colour map, empty cells
+    /// included, as matplotlib's `hist2d` does.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).hist2d(&[0.0, 0.5, 1.0], &[0.0, 0.5, 1.0], 4, 4);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn hist2d(&mut self, x: &[f64], y: &[f64], bins_x: usize, bins_y: usize) -> &mut Layer {
+        let n = x.len().min(y.len());
+        self.push(LayerKind::Hist2d {
+            x: x[..n].to_vec(),
+            y: y[..n].to_vec(),
+            bins_x,
+            bins_y,
+        })
+    }
+
+    /// Add a hexagonal binning plot; `gridsize == 0` selects 100 columns.
+    ///
+    /// The row count is `floor(gridsize / sqrt(3))`, so the hexagons are
+    /// approximately regular, and empty cells are coloured like the lowest
+    /// count, matching matplotlib's `hexbin`.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).hexbin(&[0.0, 0.5, 1.0], &[0.0, 0.5, 1.0], 6);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn hexbin(&mut self, x: &[f64], y: &[f64], gridsize: usize) -> &mut Layer {
+        let n = x.len().min(y.len());
+        self.push(LayerKind::HexBin {
+            x: x[..n].to_vec(),
+            y: y[..n].to_vec(),
+            gridsize,
+        })
+    }
+
     /// Add box-and-whisker plots, one per `(label, samples)` group.
     pub fn boxplot(&mut self, groups: &[(String, Vec<f64>)]) -> &mut Layer {
         self.push(LayerKind::Box {
+            groups: groups.to_vec(),
+        })
+    }
+
+    /// Add kernel-density violins, one per `(label, samples)` group.
+    ///
+    /// Each violin is scaled to its own peak density, so widths are comparable
+    /// within a group but not across groups. The fill is 30 % opaque by default;
+    /// [`Layer::fill_alpha`] overrides it. The density uses
+    /// [`crate::stats::gaussian_kde`] (Scott's rule) on 64 points; a group with
+    /// fewer than two finite values or no spread draws nothing.
+    pub fn violin(&mut self, groups: &[(String, Vec<f64>)]) -> &mut Layer {
+        self.push(LayerKind::Violin {
             groups: groups.to_vec(),
         })
     }
@@ -450,22 +534,6 @@ impl Axes {
     }
 }
 
-/// A resolved legend row.
-#[derive(Clone, Debug)]
-pub(crate) struct LegendEntry {
-    pub label: String,
-    pub color: Color,
-    pub marker: Marker,
-    pub is_patch: bool,
-}
-
-/// A placed legend.
-#[derive(Clone, Debug)]
-pub(crate) struct LegendBox {
-    pub rect: Rect,
-    pub entries: Vec<LegendEntry>,
-}
-
 /// Everything needed to paint one axes.
 #[derive(Clone, Debug)]
 pub(crate) struct Prepared {
@@ -476,50 +544,9 @@ pub(crate) struct Prepared {
     pub y_positions: Vec<f64>,
     pub x_labels: Vec<String>,
     pub y_labels: Vec<String>,
+    pub x_minor: Vec<f64>,
+    pub y_minor: Vec<f64>,
     pub legend: Option<LegendBox>,
-}
-
-fn tick_text(value: f64, step: f64, format: TickFormat) -> String {
-    match format {
-        TickFormat::Auto => fmt::tick(value, step),
-        TickFormat::Si => fmt::si(value),
-        TickFormat::Percent => fmt::percent(value, 0),
-        TickFormat::Scientific => fmt::scientific(value),
-        TickFormat::Fixed(decimals) => fmt::num_prec(value, decimals),
-    }
-}
-
-fn text_width(text: &str, face: FontFace, size: f64) -> f64 {
-    mathtext::render_mixed(
-        text,
-        &LayoutOptions {
-            font_size: size,
-            face,
-            display: false,
-        },
-    )
-    .width
-}
-
-fn text_primitive(
-    x: f64,
-    baseline: f64,
-    text: &str,
-    size: f64,
-    face: FontFace,
-    color: Color,
-    anchor: Anchor,
-    angle: f64,
-) -> Primitive {
-    let laid = mathtext::render_mixed(
-        text,
-        &LayoutOptions {
-            font_size: size,
-            face,
-            display: false,
-        },
-    );
-    Primitive::text(x, baseline, &laid, anchor, angle, color)
 }
 
 impl Axes {
@@ -736,13 +763,26 @@ impl Axes {
         keep(&mut x_positions, &mut x_labels, &x, panel.x, panel.right());
         keep(&mut y_positions, &mut y_labels, &y, panel.y, panel.bottom());
 
+        // Minor ticks are log-only and carry no labels, so they only need the
+        // panel clip (projection bounds can still put one outside the view).
+        let clip = |values: &mut Vec<f64>, scale: &Scale, lo: f64, hi: f64| {
+            values.retain(|value| {
+                scale
+                    .forward(*value)
+                    .is_some_and(|p| p >= lo - 1.0 && p <= hi + 1.0)
+            });
+        };
+        let mut x_minor = x_minor;
+        let mut y_minor = y_minor;
+        clip(&mut x_minor, &x, panel.x, panel.right());
+        clip(&mut y_minor, &y, panel.y, panel.bottom());
+
         let legend = if self.show_legend {
             self.place_legend(&panel, &x, &y, theme)
         } else {
             None
         };
 
-        let _ = (x_minor, y_minor);
         Some(Prepared {
             panel,
             x,
@@ -751,6 +791,8 @@ impl Axes {
             y_positions,
             x_labels,
             y_labels,
+            x_minor,
+            y_minor,
             legend,
         })
     }
@@ -764,125 +806,13 @@ impl Axes {
                 LayerKind::Box { groups } if !groups.is_empty() => {
                     return Some(groups.iter().map(|(label, _)| label.clone()).collect());
                 }
+                LayerKind::Violin { groups } if !groups.is_empty() => {
+                    return Some(groups.iter().map(|(label, _)| label.clone()).collect());
+                }
                 _ => {}
             }
         }
         None
-    }
-
-    fn legend_entries(&self, theme: &Theme) -> Vec<LegendEntry> {
-        let mut entries = Vec::new();
-        for layer in &self.layers {
-            let Some(label) = layer.legend_label() else {
-                continue;
-            };
-            let color = resolve_color(layer, theme);
-            let marker = layer.style.marker.unwrap_or(Marker::Circle);
-            let is_patch = matches!(
-                layer.kind,
-                LayerKind::Bar { .. }
-                    | LayerKind::Hist { .. }
-                    | LayerKind::Box { .. }
-                    | LayerKind::Ribbon { .. }
-                    | LayerKind::Heatmap { .. }
-            );
-            entries.push(LegendEntry {
-                label: label.to_string(),
-                color,
-                marker,
-                is_patch,
-            });
-        }
-        entries
-    }
-
-    fn place_legend(&self, panel: &Rect, x: &Scale, y: &Scale, theme: &Theme) -> Option<LegendBox> {
-        let entries = self.legend_entries(theme);
-        if entries.is_empty() {
-            return None;
-        }
-        let line_height = theme.legend_size * 1.55;
-        let text_w = entries
-            .iter()
-            .map(|entry| text_width(&entry.label, theme.face, theme.legend_size))
-            .fold(0.0_f64, f64::max);
-        let width = (text_w + 26.0).min(panel.w - 6.0).max(20.0);
-        let height = (line_height * entries.len() as f64 + 6.0).min(panel.h - 6.0);
-        let margin = 4.0;
-        let corners = [
-            (
-                LegendPos::UpperRight,
-                Rect::new(
-                    panel.right() - width - margin,
-                    panel.y + margin,
-                    width,
-                    height,
-                ),
-            ),
-            (
-                LegendPos::UpperLeft,
-                Rect::new(panel.x + margin, panel.y + margin, width, height),
-            ),
-            (
-                LegendPos::LowerRight,
-                Rect::new(
-                    panel.right() - width - margin,
-                    panel.bottom() - height - margin,
-                    width,
-                    height,
-                ),
-            ),
-            (
-                LegendPos::LowerLeft,
-                Rect::new(
-                    panel.x + margin,
-                    panel.bottom() - height - margin,
-                    width,
-                    height,
-                ),
-            ),
-        ];
-        let rect = if self.legend_pos == LegendPos::Best {
-            let mut best = corners[0].1;
-            let mut best_density = usize::MAX;
-            for (_, candidate) in &corners {
-                let density = self.density(*candidate, x, y);
-                if density < best_density {
-                    best_density = density;
-                    best = *candidate;
-                }
-            }
-            best
-        } else {
-            corners
-                .iter()
-                .find(|(pos, _)| *pos == self.legend_pos)
-                .map_or(corners[0].1, |(_, rect)| *rect)
-        };
-        Some(LegendBox { rect, entries })
-    }
-
-    /// Number of data points that would sit under a legend rectangle.
-    fn density(&self, rect: Rect, x: &Scale, y: &Scale) -> usize {
-        let mut count = 0usize;
-        for layer in &self.layers {
-            let (xs, ys): (&[f64], &[f64]) = match &layer.kind {
-                LayerKind::Line { x, y }
-                | LayerKind::Scatter { x, y }
-                | LayerKind::Step { x, y, .. } => (x, y),
-                _ => continue,
-            };
-            let stride = (xs.len() / 400).max(1);
-            for index in (0..xs.len()).step_by(stride) {
-                let (Some(px), Some(py)) = (x.forward(xs[index]), y.forward(ys[index])) else {
-                    continue;
-                };
-                if rect.contains(px, py) {
-                    count += 1;
-                }
-            }
-        }
-        count
     }
 
     /// Paint this axes into `scene` using a [`Prepared`] layout.
@@ -1003,667 +933,6 @@ impl Axes {
             });
         }
     }
-
-    fn draw_ticks(&self, prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
-        let panel = prepared.panel;
-        let tick_stroke = StrokeStyle::new(theme.spine_width.max(0.4), theme.axis_line);
-        let mut g = Vec::new();
-        for (value, label) in prepared.x_positions.iter().zip(prepared.x_labels.iter()) {
-            let Some(px) = prepared.x.forward(*value) else {
-                continue;
-            };
-            if px < panel.x - 0.5 || px > panel.right() + 0.5 {
-                continue;
-            }
-            g.push(Primitive::segment(
-                (px, panel.bottom()),
-                (px, panel.bottom() + theme.tick_len),
-                tick_stroke.clone(),
-            ));
-            g.push(text_primitive(
-                px,
-                panel.bottom() + theme.tick_len + TICK_PAD + theme.tick_size,
-                label,
-                theme.tick_size,
-                theme.face,
-                theme.axis_text,
-                Anchor::Middle,
-                0.0,
-            ));
-        }
-        for (value, label) in prepared.y_positions.iter().zip(prepared.y_labels.iter()) {
-            let Some(py) = prepared.y.forward(*value) else {
-                continue;
-            };
-            if py < panel.y - 0.5 || py > panel.bottom() + 0.5 {
-                continue;
-            }
-            g.push(Primitive::segment(
-                (panel.x - theme.tick_len, py),
-                (panel.x, py),
-                tick_stroke.clone(),
-            ));
-            g.push(text_primitive(
-                panel.x - theme.tick_len - TICK_PAD,
-                py + theme.tick_size * 0.35,
-                label,
-                theme.tick_size,
-                theme.face,
-                theme.axis_text,
-                Anchor::End,
-                0.0,
-            ));
-        }
-        if let Some(label) = &self.xlabel {
-            g.push(text_primitive(
-                panel.center_x(),
-                panel.bottom() + theme.tick_len + theme.tick_size * 2.4 + theme.label_size,
-                label,
-                theme.label_size,
-                theme.face,
-                theme.axis_text,
-                Anchor::Middle,
-                0.0,
-            ));
-        }
-        if let Some(label) = &self.ylabel {
-            let x = panel.x - theme.tick_len - TICK_PAD - theme.label_size * 1.2 - 14.0;
-            g.push(text_primitive(
-                x,
-                panel.center_y(),
-                label,
-                theme.label_size,
-                theme.face,
-                theme.axis_text,
-                Anchor::Middle,
-                -std::f64::consts::FRAC_PI_2,
-            ));
-        }
-        if let Some(title) = &self.title {
-            let baseline = panel.y - 5.0;
-            g.push(text_primitive(
-                panel.center_x(),
-                baseline,
-                title,
-                theme.title_size,
-                theme.face,
-                theme.figure_text,
-                Anchor::Middle,
-                0.0,
-            ));
-        }
-        scene.extend(g);
-    }
-
-    fn draw_legend(prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
-        let Some(legend) = &prepared.legend else {
-            return;
-        };
-        let mut g = Vec::new();
-        let background = theme.legend_background.unwrap_or_else(|| {
-            if theme.background.luminance() > 0.5 {
-                Color::WHITE.with_alpha(0.88)
-            } else {
-                theme.background.with_alpha(0.88)
-            }
-        });
-        g.push(Primitive::Rect {
-            rect: legend.rect,
-            fill: Some(background),
-            stroke: theme
-                .legend_border
-                .map(|color| StrokeStyle::new(0.5, color)),
-        });
-        let line_height = theme.legend_size * 1.55;
-        for (index, entry) in legend.entries.iter().enumerate() {
-            let y = legend.rect.y + 3.0 + line_height * (index as f64 + 0.5);
-            let x0 = legend.rect.x + 4.0;
-            if entry.is_patch {
-                g.push(Primitive::Rect {
-                    rect: Rect::new(x0, y - 3.0, 10.0, 6.0),
-                    fill: Some(entry.color),
-                    stroke: None,
-                });
-            } else {
-                g.push(Primitive::segment(
-                    (x0, y),
-                    (x0 + 11.0, y),
-                    StrokeStyle::new(theme.line_width, entry.color),
-                ));
-                if entry.marker != Marker::None {
-                    push_marker(&mut g, entry.marker, (x0 + 5.5, y), 2.2, entry.color);
-                }
-            }
-            g.push(text_primitive(
-                x0 + 15.0,
-                y + theme.legend_size * 0.35,
-                &entry.label,
-                theme.legend_size,
-                theme.face,
-                theme.axis_text,
-                Anchor::Start,
-                0.0,
-            ));
-        }
-        scene.push(Primitive::Group {
-            clip: None,
-            children: g,
-        });
-    }
-}
-
-fn resolve_color(layer: &Layer, theme: &Theme) -> Color {
-    let base = layer
-        .style
-        .color
-        .unwrap_or_else(|| theme.series_color(layer.index));
-    match layer.style.alpha {
-        Some(alpha) => base.with_alpha(alpha),
-        None => base,
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct BarContext {
-    count: usize,
-    ordinal: usize,
-}
-
-#[allow(clippy::too_many_lines)]
-fn draw_layer(
-    layer: &Layer,
-    prepared: &Prepared,
-    theme: &Theme,
-    geo: Option<&GeoProjection>,
-    bars: BarContext,
-    out: &mut Vec<Primitive>,
-) {
-    let color = resolve_color(layer, theme);
-    let width = layer.style.width.unwrap_or(theme.line_width);
-    let marker = layer.style.marker.unwrap_or(Marker::Circle);
-    let marker_size = layer.style.marker_size.unwrap_or(theme.marker_size);
-    let mut stroke = StrokeStyle::new(width, color);
-    if let Some(dash) = &layer.style.dash {
-        stroke = stroke.dashed(dash.clone());
-    }
-
-    match &layer.kind {
-        LayerKind::Line { x, y } => {
-            for run in split_runs(x, y, &prepared.x, &prepared.y) {
-                out.push(Primitive::polyline(&run, stroke.clone()));
-            }
-        }
-        LayerKind::Scatter { x, y } => {
-            let points: Vec<(f64, f64)> = x
-                .iter()
-                .zip(y.iter())
-                .filter_map(|(sx, sy)| Some((prepared.x.forward(*sx)?, prepared.y.forward(*sy)?)))
-                .collect();
-            push_markers(out, marker, &points, marker_size, color);
-        }
-        LayerKind::Step { x, y, where_ } => {
-            let points = step_points(x, y, *where_, &prepared.x, &prepared.y);
-            for run in points {
-                out.push(Primitive::polyline(&run, stroke.clone()));
-            }
-        }
-        LayerKind::Ribbon { x, lo, hi } => {
-            let mut top = Vec::new();
-            let mut bottom = Vec::new();
-            for index in 0..x.len().min(lo.len()).min(hi.len()) {
-                if let (Some(px), Some(pl), Some(ph)) = (
-                    prepared.x.forward(x[index]),
-                    prepared.y.forward(lo[index]),
-                    prepared.y.forward(hi[index]),
-                ) {
-                    top.push((px, ph));
-                    bottom.push((px, pl));
-                }
-            }
-            if top.len() >= 2 {
-                bottom.reverse();
-                top.extend(bottom);
-                let fill = layer
-                    .style
-                    .fill_alpha
-                    .map_or(color.with_alpha(0.28), |a| color.with_alpha(a));
-                out.push(Primitive::polygon(&top, fill, None));
-            }
-        }
-        LayerKind::ErrorBar {
-            x,
-            y,
-            yerr_lo,
-            yerr_hi,
-            xerr,
-        } => {
-            let cap = 2.6;
-            for (index, (sx, sy)) in x.iter().zip(y.iter()).enumerate() {
-                let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy))
-                else {
-                    continue;
-                };
-                let lo = yerr_lo.get(index).copied().unwrap_or(0.0).abs();
-                let hi = yerr_hi.get(index).copied().unwrap_or(0.0).abs();
-                if let (Some(plo), Some(phi)) =
-                    (prepared.y.forward(sy - lo), prepared.y.forward(sy + hi))
-                {
-                    out.push(Primitive::segment((px, plo), (px, phi), stroke.clone()));
-                    out.push(Primitive::segment(
-                        (px - cap, plo),
-                        (px + cap, plo),
-                        stroke.clone(),
-                    ));
-                    out.push(Primitive::segment(
-                        (px - cap, phi),
-                        (px + cap, phi),
-                        stroke.clone(),
-                    ));
-                }
-                if let Some(error) = xerr.get(index).filter(|e| e.is_finite()) {
-                    if let (Some(pleft), Some(pright)) = (
-                        prepared.x.forward(sx - error.abs()),
-                        prepared.x.forward(sx + error.abs()),
-                    ) {
-                        out.push(Primitive::segment(
-                            (pleft, py),
-                            (pright, py),
-                            stroke.clone(),
-                        ));
-                    }
-                }
-            }
-            // Draw the sample marker on top of the bars.
-            for (sx, sy) in x.iter().zip(y.iter()) {
-                if let (Some(px), Some(py)) = (prepared.x.forward(*sx), prepared.y.forward(*sy)) {
-                    push_marker(out, marker, (px, py), marker_size * 0.8, color);
-                }
-            }
-        }
-        LayerKind::Bar {
-            labels,
-            values,
-            kind,
-        } => {
-            let (slot, ordinal) = match kind {
-                BarKind::Grouped => (0.8 / bars.count as f64, bars.ordinal),
-                BarKind::Stacked => (0.8, 0),
-            };
-            let mut stack = vec![0.0_f64; labels.len()];
-            for (index, value) in values.iter().enumerate() {
-                if !value.is_finite() {
-                    continue;
-                }
-                let x_center = index as f64;
-                let left_value = if *kind == BarKind::Grouped {
-                    x_center - 0.4 + slot * ordinal as f64
-                } else {
-                    x_center - 0.4
-                };
-                let from = if *kind == BarKind::Stacked {
-                    stack[index]
-                } else {
-                    0.0
-                };
-                let to = from + *value;
-                if *kind == BarKind::Stacked {
-                    stack[index] = to;
-                }
-                let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-                    prepared.x.forward(left_value),
-                    prepared.x.forward(left_value + slot),
-                    prepared.y.forward(from),
-                    prepared.y.forward(to),
-                ) else {
-                    continue;
-                };
-                let rect = Rect::new(x0, y0.min(y1), (x1 - x0).max(0.5), (y1 - y0).abs().max(0.5));
-                let fill = match layer.style.fill_alpha {
-                    Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
-                    None => color,
-                };
-                out.push(Primitive::Rect {
-                    rect,
-                    fill: Some(fill),
-                    stroke: None,
-                });
-            }
-        }
-        LayerKind::Hist { values, bins } => {
-            let hist = stats::histogram(values, *bins);
-            let stroke_color = theme.background;
-            for index in 0..hist.counts.len() {
-                let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-                    prepared.x.forward(hist.edges[index]),
-                    prepared.x.forward(hist.edges[index + 1]),
-                    prepared.y.forward(0.0),
-                    prepared.y.forward(hist.counts[index]),
-                ) else {
-                    continue;
-                };
-                out.push(Primitive::Rect {
-                    rect: Rect::new(x0, y0.min(y1), (x1 - x0).max(0.5), (y1 - y0).abs().max(0.5)),
-                    fill: Some(color),
-                    stroke: Some(StrokeStyle::new(0.4, stroke_color)),
-                });
-            }
-        }
-        LayerKind::Box { groups } => {
-            for (index, (_, samples)) in groups.iter().enumerate() {
-                let Some(box_stats) = stats::box_stats(samples) else {
-                    continue;
-                };
-                let center = index as f64;
-                let half = 0.3;
-                let (Some(px0), Some(px1), Some(py_q1), Some(py_q3), Some(py_med)) = (
-                    prepared.x.forward(center - half),
-                    prepared.x.forward(center + half),
-                    prepared.y.forward(box_stats.q1),
-                    prepared.y.forward(box_stats.q3),
-                    prepared.y.forward(box_stats.median),
-                ) else {
-                    continue;
-                };
-                let Some(py_low) = prepared.y.forward(box_stats.whisker_low) else {
-                    continue;
-                };
-                let Some(py_high) = prepared.y.forward(box_stats.whisker_high) else {
-                    continue;
-                };
-                let cx = prepared.x.forward(center).unwrap_or(px0);
-                let fill = color.with_alpha(0.22);
-                out.push(Primitive::polygon(
-                    &[(px0, py_q3), (px1, py_q3), (px1, py_q1), (px0, py_q1)],
-                    fill,
-                    Some(stroke.clone()),
-                ));
-                out.push(Primitive::segment(
-                    (px0, py_med),
-                    (px1, py_med),
-                    StrokeStyle::new(width * 1.4, color),
-                ));
-                out.push(Primitive::segment(
-                    (cx, py_high),
-                    (cx, py_q3),
-                    stroke.clone(),
-                ));
-                out.push(Primitive::segment(
-                    (cx, py_low),
-                    (cx, py_q1),
-                    stroke.clone(),
-                ));
-                let cap = 3.0;
-                out.push(Primitive::segment(
-                    (cx - cap, py_high),
-                    (cx + cap, py_high),
-                    stroke.clone(),
-                ));
-                out.push(Primitive::segment(
-                    (cx - cap, py_low),
-                    (cx + cap, py_low),
-                    stroke.clone(),
-                ));
-                for outlier in &box_stats.outliers {
-                    if let (Some(px), Some(py)) =
-                        (prepared.x.forward(center), prepared.y.forward(*outlier))
-                    {
-                        push_marker(out, Marker::Circle, (px, py), 1.8, color);
-                    }
-                }
-            }
-        }
-        LayerKind::Heatmap {
-            x,
-            y,
-            z,
-            vmin,
-            vmax,
-            cmap,
-        } => {
-            let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
-            let low = vmin.unwrap_or(low);
-            let high = vmax.unwrap_or(high);
-            let map = cmap.unwrap_or(theme.cmap);
-            let x_edges = edges(x);
-            let y_edges = edges(y);
-            for (row, values) in z.iter().enumerate() {
-                if row + 1 >= y_edges.len() {
-                    break;
-                }
-                for (col, value) in values.iter().enumerate() {
-                    if col + 1 >= x_edges.len() || !value.is_finite() {
-                        continue;
-                    }
-                    let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-                        prepared.x.forward(x_edges[col]),
-                        prepared.x.forward(x_edges[col + 1]),
-                        prepared.y.forward(y_edges[row]),
-                        prepared.y.forward(y_edges[row + 1]),
-                    ) else {
-                        continue;
-                    };
-                    let t = if (high - low).abs() < 1e-15 {
-                        0.5
-                    } else {
-                        (value - low) / (high - low)
-                    };
-                    out.push(Primitive::Rect {
-                        rect: Rect::new(
-                            x0.min(x1),
-                            y0.min(y1),
-                            (x1 - x0).abs() + 0.05,
-                            (y1 - y0).abs() + 0.05,
-                        ),
-                        fill: Some(map.sample(t)),
-                        stroke: None,
-                    });
-                }
-            }
-        }
-        LayerKind::Contour {
-            x,
-            y,
-            z,
-            levels,
-            cmap,
-        } => {
-            let map = cmap.unwrap_or(theme.cmap);
-            let mut resolved = levels.clone();
-            if resolved.len() < 2 {
-                if let Some((low, high)) = layer.value_range() {
-                    resolved = (0..6)
-                        .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
-                        .collect();
-                }
-            }
-            if resolved.len() >= 2 {
-                let low = resolved[0];
-                let high = resolved[resolved.len() - 1];
-                for level in resolved {
-                    let t = if (high - low).abs() < 1e-15 {
-                        0.5
-                    } else {
-                        (level - low) / (high - low)
-                    };
-                    let contour_color = map.sample(t);
-                    for line in stats::contour(x, y, z, level) {
-                        let points: Vec<(f64, f64)> = line
-                            .iter()
-                            .filter_map(|(cx, cy)| {
-                                Some((prepared.x.forward(*cx)?, prepared.y.forward(*cy)?))
-                            })
-                            .collect();
-                        if points.len() >= 2 {
-                            out.push(Primitive::polyline(
-                                &points,
-                                StrokeStyle::new(width * 0.9, contour_color),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        LayerKind::HLine { y } => {
-            if let Some(py) = prepared.y.forward(*y) {
-                out.push(Primitive::segment(
-                    (prepared.panel.x, py),
-                    (prepared.panel.right(), py),
-                    stroke,
-                ));
-            }
-        }
-        LayerKind::VLine { x } => {
-            if let Some(px) = prepared.x.forward(*x) {
-                out.push(Primitive::segment(
-                    (px, prepared.panel.y),
-                    (px, prepared.panel.bottom()),
-                    stroke,
-                ));
-            }
-        }
-        LayerKind::Annotate { x, y, text, dx, dy } => {
-            if let (Some(px), Some(py)) = (prepared.x.forward(*x), prepared.y.forward(*y)) {
-                out.push(text_primitive(
-                    px + dx,
-                    py + dy,
-                    text,
-                    theme.tick_size,
-                    theme.face,
-                    theme.axis_text,
-                    Anchor::Start,
-                    0.0,
-                ));
-            }
-        }
-        LayerKind::GeoLine { lines } => {
-            let Some(geo) = geo else {
-                return;
-            };
-            for line in lines {
-                for piece in geo.project_line(line, 1.0) {
-                    let points: Vec<(f64, f64)> = piece
-                        .into_iter()
-                        .filter_map(|(gx, gy)| {
-                            Some((prepared.x.forward(gx)?, prepared.y.forward(gy)?))
-                        })
-                        .collect();
-                    if points.len() >= 2 {
-                        out.push(Primitive::polyline(&points, stroke.clone()));
-                    }
-                }
-            }
-        }
-        LayerKind::GeoScatter { points, values } => {
-            let Some(geo) = geo else {
-                return;
-            };
-            let mut placed: Vec<(usize, (f64, f64))> = Vec::with_capacity(points.len());
-            for (index, point) in points.iter().enumerate() {
-                let Some((gx, gy)) = geo.forward(*point) else {
-                    continue;
-                };
-                if let (Some(px), Some(py)) = (prepared.x.forward(gx), prepared.y.forward(gy)) {
-                    placed.push((index, (px, py)));
-                }
-            }
-            if values.is_empty() {
-                let centers: Vec<(f64, f64)> = placed.iter().map(|&(_, center)| center).collect();
-                push_markers(out, marker, &centers, marker_size, color);
-            } else {
-                let range = layer.value_range();
-                for &(index, center) in &placed {
-                    let fill = match (range, values.get(index)) {
-                        (Some((low, high)), Some(value)) => {
-                            let t = if (high - low).abs() < 1e-15 {
-                                0.5
-                            } else {
-                                (value - low) / (high - low)
-                            };
-                            theme.cmap.sample(t)
-                        }
-                        _ => color,
-                    };
-                    push_marker(out, marker, center, marker_size, fill);
-                }
-            }
-        }
-    }
-}
-
-fn edges(values: &[f64]) -> Vec<f64> {
-    if values.len() < 2 {
-        let v = values.first().copied().unwrap_or(0.0);
-        return vec![v - 0.5, v + 0.5];
-    }
-    let mut out = Vec::with_capacity(values.len() + 1);
-    out.push(values[0] - (values[1] - values[0]) * 0.5);
-    for pair in values.windows(2) {
-        out.push(f64::midpoint(pair[0], pair[1]));
-    }
-    out.push(
-        values[values.len() - 1] + (values[values.len() - 1] - values[values.len() - 2]) * 0.5,
-    );
-    out
-}
-
-fn split_runs(x: &[f64], y: &[f64], sx: &Scale, sy: &Scale) -> Vec<Vec<(f64, f64)>> {
-    let mut runs = Vec::new();
-    let mut current: Vec<(f64, f64)> = Vec::new();
-    for (a, b) in x.iter().zip(y.iter()) {
-        match (sx.forward(*a), sy.forward(*b)) {
-            (Some(px), Some(py)) if px.is_finite() && py.is_finite() => current.push((px, py)),
-            _ => {
-                if current.len() >= 2 {
-                    runs.push(std::mem::take(&mut current));
-                } else {
-                    current.clear();
-                }
-            }
-        }
-    }
-    if current.len() >= 2 {
-        runs.push(current);
-    }
-    runs
-}
-
-fn step_points(
-    x: &[f64],
-    y: &[f64],
-    where_: StepWhere,
-    sx: &Scale,
-    sy: &Scale,
-) -> Vec<Vec<(f64, f64)>> {
-    let mut points = Vec::new();
-    for index in 0..x.len().min(y.len()) {
-        let (Some(px), Some(py)) = (sx.forward(x[index]), sy.forward(y[index])) else {
-            continue;
-        };
-        points.push((px, py));
-    }
-    if points.len() < 2 {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(points.len() * 2);
-    out.push(points[0]);
-    for pair in points.windows(2) {
-        let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
-        match where_ {
-            StepWhere::Mid => {
-                let mid = f64::midpoint(ax, bx);
-                out.push((mid, ay));
-                out.push((mid, by));
-            }
-            StepWhere::Pre => {
-                out.push((bx, ay));
-            }
-            StepWhere::Post => {
-                out.push((ax, by));
-            }
-        }
-        out.push((bx, by));
-    }
-    vec![out]
 }
 
 #[cfg(test)]
@@ -1763,11 +1032,15 @@ mod tests {
     }
 
     #[test]
-    fn error_bars_and_boxes_draw() {
+    fn error_bars_boxes_and_stream_draw() {
         let theme = Theme::paper();
         let mut axes = Axes::new();
         axes.errorbar(&[1.0, 2.0], &[1.0, 2.0], &[0.2, 0.3]);
         axes.boxplot(&[("a".into(), vec![1.0, 2.0, 3.0, 4.0])]);
+        axes.stream(
+            &[0.0, 1.0],
+            &[("s".into(), vec![1.0, 2.0]), ("t".into(), vec![2.0, 1.0])],
+        );
         let prepared = axes
             .prepare(Rect::new(0.0, 0.0, 320.0, 220.0), &theme)
             .unwrap();

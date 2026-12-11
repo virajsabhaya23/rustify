@@ -11,7 +11,7 @@ API stabilises.
 | --- | --- | --- |
 | `mathtext` | TeX-subset layout, metrics, mixed prose/math | see `README.md` |
 | `geoproj` | 8 projections with inverses, graticules, antimeridian, great circles | |
-| `plotforge` | SVG + PDF, 5 themes, 13 marks, ticks, legends, faceting, geo axes | |
+| `plotforge` | SVG + PDF, 5 themes, 17 marks, ticks, legends, faceting, geo axes | |
 | `plotforge-live` | document model, widgets, server-rendered SVG, standalone HTML | |
 | `numforge` | special functions, quadrature, RK45, optimisation, interpolation, distributions | |
 | `statforge` | formula OLS/WLS/GLM, robust SEs, diagnostics, ANOVA, ARIMA | |
@@ -63,6 +63,30 @@ at 2.31×, as recorded below. None is a wish list.
    reproduces the OLS standard errors to `1e-10`. `scripts/glm_reference.py` pins
    the scaled errors, the scale and the p-values; an independent test rebuilds
    the Pearson sum and `(X'X)⁻¹` from the data.
+5. ~~**`plotforge` minor log ticks**~~ — closed 2026-12-09. `Axes` used to
+   compute the `2…9` minor positions and discard them, so a log axis with one
+   or two decades had a single labelled tick. It now draws them on both spines
+   at `Theme::minor_tick_len`. Eight view intervals match matplotlib 3.11.2's
+   own axis to `1e-12` (`scripts/logtick_reference.py`, run with `--check` in the local gate), and a
+   scene-level test counts exactly 24 minors per axis for `1…1000`. Each axis's
+   ticks are one path with a subpath per tick, so the log–log golden gains two
+   elements for 72 ticks (32 x, 40 y) and goes 5,758 → 8,682 B SVG; no other
+   golden changes.
+6. ~~**`mathtext` root indices**~~ — closed 2026-12-09. `\sqrt[3]{x}` used to
+   discard the `[3]` and warn. The index is now parsed as math and set in
+   scriptscript style (0.49 em). matplotlib 3.11.2's mathtext engine reports
+   the same 4.9 pt index on a 10 pt body; the width ratios of `\sqrt[3]{x}`,
+   `\sqrt[10]{x}` and `\sqrt[n+1]{x}` to `\sqrt{x}` agree within 0.05
+   (`scripts/mathtext_sqrt_reference.py`, run with `--check` in the local gate). A one-digit index
+   keeps the plain radical's width, as matplotlib does.
+7. ~~**`mathtext` auto-sizing delimiters**~~ — closed 2026-12-09. `\left…\right`
+   parses any delimiter (`(`, `[`, `\{`, `|`, angle brackets, and `.` for an
+   invisible side), lays out the body, and scales the base glyph to cover it.
+   A one-line body stays at text size; a fraction grows the glyph; nested
+   delimiters grow outward. matplotlib 3.11.2's mathtext engine agrees on the
+   glyph sequence and the normalized body/closing positions within 0.01
+   (`scripts/mathtext_delim_reference.py`, run with `--check` in the local gate). Scaled base glyphs
+   are not TeX's stacked extension construction; this is documented.
 
 The 0.1 `plotforge` debts are closed, measured on 2026-12-07. Coordinate
 formatting was 59.3 ns per number and 11.9 ms of a 15.8 ms render; `fmt::push_num`
@@ -90,13 +114,37 @@ point, not another refactor of the solve.
 ### `plotforge`
 * PNG export via an optional `raster` feature (own deflate + bitmap font, or a
   documented `resvg` bridge — decide with a spike, do not ship half-quality text).
-* Violin plots, 2D histogram/hexbin, stream graphs, polar axes.
-* Minor log ticks (computed but not drawn in 0.1).
+* ~~**Violin plots**~~ — closed 2026-12-09. `Axes::violin` draws one Gaussian
+  kernel-density estimate per `(label, samples)` group on a 64-point grid, with
+  Scott's bandwidth and a median tick, scaled to each violin's own peak. Values
+  match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over three sample sets
+  (`scripts/violin_reference.py`); the new golden is 10,323 B SVG / 10,986 B
+  PDF. Groups without spread draw nothing. This was the first mark added after
+  the `axes.rs` split.
+* ~~**2D histogram and hexbin**~~ — closed 2026-12-10. `Axes::hist2d(x, y,
+  bins_x, bins_y)` and `Axes::hexbin(x, y, gridsize)` bin paired samples with
+  `numpy.histogram2d` semantics and matplotlib's two-grid hexagon geometry.
+  Counts match NumPy 2.5.5 exactly and edges within `1e-12` over five cases
+  (216 cells). The centres, counts, grid extent, hexagon polygon and colour
+  range match matplotlib 3.11.2 within `1e-12` over 481 hexagon cells
+  (`scripts/hist2d_reference.py`). Colours use the observed count range, as
+  matplotlib does, and empty cells are kept at the bottom of the map. `0` bins
+  select Freedman–Diaconis; `gridsize` is clamped to `1..=256`. The new golden
+  is 44,384 B SVG / 36,472 B PDF.
+* ~~**Stream graphs**~~ — closed 2026-12-11. `Axes::stream(x, series)` fills
+  one band per `(label, values)` series with matplotlib's `stackplot`
+  `baseline="wiggle"`: `b = -(1/m) * sum_i y_i * (m - 0.5 - i)`, then a
+  cumulative stack. Band edges and the drawn polygon match matplotlib 3.11.2
+  within `1e-12` over seven cases and 256 edges (`scripts/stream_reference.py`);
+  a single series is centred on zero. One layer per series keeps the theme
+  colours and legend keys separate, and a non-finite sample splits every band.
+  The new golden is 9,490 B SVG / 10,937 B PDF.
+* Polar axes.
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 
 ### `mathtext`
-* `\left…\right` auto-sizing delimiters, `\begin{matrix}`, `\sqrt[n]{}`.
+* `\begin{matrix}` and other environments.
 * Kerning pairs for the base-14 faces; optional OpenType shaping behind a feature.
 * A `strict` parse mode exposed as a build-time lint for figure labels.
 
@@ -155,10 +203,11 @@ Not decided in 0.1 because it does not block anything else.
 
 ## 0.3 — ecosystem
 
-* Split `plotforge/src/axes.rs` (1,778 lines, the last monolith) along its
-  responsibilities — scales, ticks, layout, marks — before adding more marks.
-  Tracked here because review has flagged it twice and it keeps absorbing
-  features.
+* ~~Split `plotforge/src/axes.rs`~~ — closed 2026-12-09. The file is now 933
+  lines of layout and the `Axes` façade; marks (527 lines), legend (223) and
+  ticks (207) live in `axes/{marks,legend,ticks}.rs`. A pure move: all six SVG
+  and six PDF goldens are byte-identical and the 158 `plotforge` tests pass
+  unchanged. This unblocks the 0.2 mark work (violin, hexbin, polar).
 
 * Publish to crates.io under `MIT OR Apache-2.0` after an API review; `0.1.0`
   first, then follow semver.

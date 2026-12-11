@@ -32,12 +32,18 @@ echo "==> benchmark table"
 python3 scripts/check_benchmarks.py
 
 if [ -x .venv-bench/bin/python ]; then
-    echo "==> statsmodels fixtures"
+    echo "==> reference fixtures"
     .venv-bench/bin/python scripts/glm_reference.py --check
     .venv-bench/bin/python scripts/contrasts_reference.py --check
     .venv-bench/bin/python scripts/arima_reference.py --check
+    .venv-bench/bin/python scripts/logtick_reference.py --check
+    .venv-bench/bin/python scripts/mathtext_sqrt_reference.py --check
+    .venv-bench/bin/python scripts/mathtext_delim_reference.py --check
+    .venv-bench/bin/python scripts/violin_reference.py --check
+    .venv-bench/bin/python scripts/hist2d_reference.py --check
+    .venv-bench/bin/python scripts/stream_reference.py --check
 else
-    skip "the statsmodels fixture checks" ".venv-bench is missing"
+    skip "the reference fixture checks" ".venv-bench is missing"
 fi
 
 if command -v cargo-deny >/dev/null 2>&1; then

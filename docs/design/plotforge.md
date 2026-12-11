@@ -32,9 +32,10 @@ fig.axes(0)
 fig.save_svg("residuals.svg")?;   // or fig.svg() / fig.pdf() / fig.save_pdf()
 ```
 
-Additive surface beyond the contract: `bar_stacked`, `boxplot`, `heatmap`,
-`contour`, `ribbon`/`fill_between`, `step`, `errorbar(_asym)`, `hline`/`vline`,
-`annotate`, `geo_line`/`geo_scatter`, `set_xticks`/`set_yticks`, `Axes::geo`.
+Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
+`hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
+`errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`,
+`set_xticks`/`set_yticks`, `Axes::geo`.
 
 ## Architecture
 
@@ -52,13 +53,20 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   steps from {1, 2, 2.5, 5, 10}×10ᵏ scored on simplicity, coverage, density and
   legibility. Labels go through `fmt` (fixed/scientific/SI/percent) rather than
   `Debug`, because `1e-7` in a paper is `10⁻⁷` or `0.0000001`, never `1e-7`.
-* **`stats`** — Freedman–Diaconis/Sturges histogram bins, linear-interpolated
-  quartiles for boxplots, marching squares for contours. Kept here (not in
-  `numforge`) so the renderer stays dependency-light and the algorithms are
-  tested against hand values.
+* **`stats`** — 1D, 2D and hexagonal binning (Freedman–Diaconis/Sturges rules,
+  `numpy.histogram2d` edges, matplotlib's two-grid hexagons), matplotlib's
+  `wiggle` baseline for stream graphs, linear-interpolated quartiles for
+  boxplots, a Gaussian KDE with Scott's bandwidth for violins, marching squares
+  for contours. Kept here (not in `numforge`) so the renderer stays
+  dependency-light and the algorithms are tested against hand values,
+  `numpy.histogram2d`, matplotlib's `hexbin` and `stackplot`, and
+  `scipy.stats.gaussian_kde`.
 * **`axes`** — a deliberate two-pass layout: compute data limits, choose ticks,
   *measure* the resulting labels, then size the panel. Single-pass layout is why
-  many Rust charts clip their y-axis labels.
+  many Rust charts clip their y-axis labels. The module is split by
+  responsibility: `axes.rs` is the layout and `Axes` façade, `axes/ticks.rs`
+  formats and draws ticks, `axes/legend.rs` owns placement and drawing, and
+  `axes/marks.rs` turns layers into device-space primitives.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
   reserve per path) instead of building a temporary string per primitive. The PDF
@@ -71,7 +79,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Six committed SVG and six committed PDF
+1. **Verified, not just rendered.** Nine committed SVG and nine committed PDF
    goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -96,7 +104,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — six SVG and six PDF byte-compared goldens, PDF structure
+1. **Verification** — nine SVG and nine PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
@@ -135,7 +143,8 @@ layers stay per-marker so overlapping points blend as before.
 ## Test plan (as built)
 
 Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
-for line/scatter with mathtext, grouped bar, boxplot, heatmap, log–log and a
-geo map; PDF structural tests; determinism test (two renders, identical bytes);
+for line/scatter with mathtext, grouped bar, boxplot, violin, 2D histogram and
+hexbin, heatmap, log–log and a geo map; PDF structural tests; determinism test
+(two renders, identical bytes);
 proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
 both formats.

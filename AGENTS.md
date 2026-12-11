@@ -57,8 +57,8 @@ contexts, `write_with_newline` in line-oriented backends). The allow block is
 commented where it appears. Anything not in that list must be fixed, not
 suppressed.
 
-GitHub Actions is disabled. `scripts/check.sh` is the gate: it runs fmt,
-clippy, tests, rustdoc, the benchmark table and the statsmodels fixtures, and
+GitHub Actions is removed. `scripts/check.sh` is the gate: it runs fmt,
+clippy, tests, rustdoc, the benchmark table and the reference fixtures, and
 the optional cargo-deny, WASM and bindings builds when their tools exist. Run
 `scripts/check.sh --strict` before a PR: it fails if one of those tools is
 missing instead of skipping the check.

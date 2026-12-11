@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-09.
+Updated 2026-12-11.
 
 ## Landed
 
@@ -37,7 +37,22 @@ Updated 2026-12-09.
   distributions, 3 end-to-end statsmodels tests), worst 5.4e-11 relative at one
   million degrees of freedom. `numforge` gained `sf`, `FisherF`, a stable
   `ln_beta` branch and `betainc_q`, with NaN/infinity edge tests.
-* `plotforge` PDF output is pinned by six committed byte goldens, beside SVG.
+* `plotforge` 2D histograms and hexbins: `hist2d` counts match
+  `numpy.histogram2d` exactly and edges within `1e-12` over five cases (216
+  cells, Freedman–Diaconis included); `hexbin` matches matplotlib 3.11.2's
+  centres, counts, extent, polygon and colour range within `1e-12` over 481
+  cells, empty cells included. The new 44,384 B SVG / 36,472 B PDF golden was
+  rasterised and inspected.
+* `plotforge` stream graphs: `Axes::stream` fills one band per series with
+  matplotlib's `stackplot` `baseline="wiggle"`. Band edges and polygons match
+  matplotlib 3.11.2 at `1e-12` over seven cases (256 edges); one series is
+  centred on zero, and a non-finite sample splits every band. The new golden is
+  9,490 B SVG / 10,937 B PDF.
+* `plotforge` PDF output is pinned by nine committed byte goldens, beside SVG.
+* `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
+  bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
+  overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
+  density values; a new 10,323 B SVG / 10,986 B PDF golden pins the geometry.
 * `plotforge` scatter batching: opaque markers share one path with a subpath
   each (10k points: 10,008 → 9 `<path>` elements, 2,398,269 → 2,128,296 B SVG,
   −11.3%; PDF −12.7%). A unit test compares the batched ops with the old
@@ -53,6 +68,18 @@ fixture in the local gate.
   The Gamma fixture's standard errors fall 4.87× to statsmodels' `bse`; the
   Gaussian GLM reproduces OLS coefficients, standard errors and log-likelihood.
   `Glm::scale` exposes the factor.
+* `mathtext` supports `\sqrt[n]{…}`: the optional argument is parsed as math and
+  set in scriptscript style (0.49 em), with the baseline under the radical bar.
+  matplotlib 3.11.2's mathtext engine uses 4.9 pt on a 10 pt body and the same
+  width ratios; `scripts/mathtext_sqrt_reference.py --check` runs in the local
+  gate. A one-digit index does not move the radicand, matching matplotlib.
+* `mathtext` supports `\left…\right`: any ASCII delimiter, `\{`/`\}`, angle
+  brackets and `.` for an invisible side. The body is parsed up to the matching
+  `\right`; the base glyph is scaled until it covers the body. A one-line body
+  keeps the text size and nested delimiters grow outward. matplotlib 3.11.2's
+  mathtext engine agrees on the glyph sequence and the normalized body and
+  closing positions within 0.01; `scripts/mathtext_delim_reference.py --check`
+  runs in the local gate.
 * `statforge`'s IRLS dense linear algebra moved onto `numforge::linalg`: the
   private Cholesky factor, triangular solve and inverse are deleted, and one
   `Cholesky` buffer serves the whole fit. The 200-row logit fixture is
@@ -64,8 +91,8 @@ fixture in the local gate.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **611 passed, 0 failed** · golden files
-committed for mathtext and six plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **676 passed, 0 failed** · golden files
+committed for mathtext and nine plotforge figures in SVG and PDF.
 
 ## Known problems
 

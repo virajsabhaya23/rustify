@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **32.2k source lines** (37.3k with
-tests), **606 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **34,551 source lines** (40,185 with
+tests), **676 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -152,11 +152,15 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **606 tests**: unit, integration, property (`proptest`), doc tests.
-* **Golden images**: six committed SVG and six committed PDF goldens
-  (line+scatter with mathtext, grouped bars, boxplot, heatmap, log–log, geo
-  map), both backends compared byte-for-byte; regenerate explicitly with
-  `UPDATE_GOLDEN=1`.
+* **676 tests**: unit, integration, property (`proptest`), doc tests.
+* **Golden images**: nine committed SVG and nine committed PDF goldens
+  (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
+  histogram and hexbin, heatmap, log–log, geo map), both backends compared
+  byte-for-byte; regenerate explicitly with `UPDATE_GOLDEN=1`.
+* **Local checks**: GitHub Actions is gone; `scripts/check.sh` is the gate
+  since 2026-12-09. It runs `fmt`, `clippy`, `rustdoc`, the workspace tests, the
+  benchmark table and every reference-script `--check` on this machine, and
+  `--strict` makes a missing tool a failure.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics
@@ -185,8 +189,8 @@ Honest list, also in each crate's docs:
 * **No PNG/raster export.** Needs a text rasteriser; use `resvg` on the SVG.
 * **PDF uses base-14 fonts only** — no font embedding, so PDF text metrics can
   differ slightly from SVG.
-* **Mathtext is a subset**: no `\begin{align}`, no `\left…\right` sizing, no
-  colour.
+* **Mathtext is a subset**: no `\begin{align}`, no colour, and scaled
+  delimiters are base glyphs, not TeX's stacked extensions.
 * **Projections are spherical**, not PROJ/EPSG-exact.
 * **Dashboards are request/response**, not websockets; one document per process.
   The server caps request heads at 16 KiB, bodies at 1 MiB, 64 concurrent

@@ -123,6 +123,94 @@ fn grouped_bar() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn violin() -> Figure {
+    let groups: Vec<(String, Vec<f64>)> = vec![
+        (
+            "site A".to_string(),
+            vec![
+                -2.4, -2.0, -1.7, -1.4, -1.1, -0.9, -0.6, -0.3, 0.0, 0.2, 0.5, 0.9, 1.3,
+            ],
+        ),
+        (
+            "site B".to_string(),
+            vec![
+                -0.6, -0.2, 0.1, 0.4, 0.6, 0.9, 1.1, 1.3, 1.6, 1.9, 2.2, 2.6, 3.1, 3.6,
+            ],
+        ),
+        (
+            "site C".to_string(),
+            vec![
+                -1.8, -1.0, -0.4, 0.1, 0.4, 0.7, 0.9, 1.1, 1.3, 1.5, 1.7, 2.0, 2.4,
+            ],
+        ),
+    ];
+    let mut fig = Figure::new(4.6, 3.0).title("Distribution by site");
+    fig.axes(0)
+        .violin(&groups)
+        .color(Color::hex("#CC79A7"))
+        .width(1.0);
+    fig.axes(0)
+        .set_ylabel("concentration (mg/L)")
+        .set_title("Violin")
+        .legend(false);
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn density_panels() -> Figure {
+    // A deterministic two-cluster spiral: no RNG, so the golden is stable.
+    let mut x = Vec::new();
+    let mut y = Vec::new();
+    for index in 0..180 {
+        let t = f64::from(index);
+        let angle = t * 0.33;
+        let radius = 0.35 + 0.35 * (t * 0.19).sin().abs();
+        x.push(1.0 + radius * angle.cos() + 0.12 * (t * 0.61).sin());
+        y.push(0.5 + radius * angle.sin() + 0.15 * (t * 0.43).cos());
+    }
+    let mut fig = Figure::new(6.4, 2.9).subplots(1, 2);
+    fig.axes(0).hist2d(&x, &y, 8, 6);
+    fig.axes(0)
+        .set_title("2D histogram")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$")
+        .legend(false);
+    fig.axes(1).hexbin(&x, &y, 12);
+    fig.axes(1)
+        .set_title("Hexbin")
+        .set_xlabel("$x$")
+        .legend(false);
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn stream_graph() -> Figure {
+    let x: Vec<f64> = (0..49).map(|i| f64::from(i) * 0.25).collect();
+    let channel = |scale: f64, freq: f64, phase: f64| -> Vec<f64> {
+        x.iter()
+            .map(|t| scale + 0.6 * (freq * t + phase).sin())
+            .collect()
+    };
+    let series = vec![
+        ("search".to_string(), channel(2.4, 0.9, 0.0)),
+        ("social".to_string(), channel(1.7, 1.3, 0.6)),
+        ("direct".to_string(), channel(2.0, 1.7, 1.4)),
+        ("email".to_string(), channel(1.2, 2.2, 0.3)),
+    ];
+    // A stream graph is centred on its baseline, so the y scale has no
+    // meaningful zero; show the shape without y ticks, as stream graphs do.
+    let mut fig = Figure::new(5.2, 3.2)
+        .theme(Theme::ggplot())
+        .title("Traffic by channel");
+    fig.axes(0).stream(&x, &series);
+    fig.axes(0)
+        .set_xlabel("week")
+        .set_title("Stream graph")
+        .set_yticks(Vec::new());
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
 fn boxplot() -> Figure {
     let groups: Vec<(String, Vec<f64>)> = (0..4)
         .map(|g| {
@@ -239,6 +327,24 @@ fn golden_boxplot() {
 }
 
 #[test]
+fn golden_density() {
+    let fig = density_panels();
+    check_golden("density", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_violin() {
+    let fig = violin();
+    check_golden("violin", &fig.svg(), &fig.pdf());
+}
+
+#[test]
+fn golden_stream() {
+    let fig = stream_graph();
+    check_golden("stream", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_heatmap() {
     let fig = heatmap();
     check_golden("heatmap", &fig.svg(), &fig.pdf());
@@ -262,6 +368,9 @@ fn rendering_is_byte_deterministic() {
         line_scatter(),
         grouped_bar(),
         boxplot(),
+        violin(),
+        stream_graph(),
+        density_panels(),
         heatmap(),
         loglog(),
         geo_map(),
@@ -323,6 +432,9 @@ fn empty_layers_do_not_panic() {
     fig.axes(0).scatter(&[], &[]);
     fig.axes(0).bar(&[], &[]);
     fig.axes(0).hist(&[], 0);
+    fig.axes(0).hist2d(&[], &[], 4, 4);
+    fig.axes(0).hexbin(&[], &[], 8);
+    fig.axes(0).stream(&[], &[]);
     fig.axes(0).boxplot(&[]);
     fig.axes(0).heatmap(&[], &[], &[]);
     fig.axes(0).errorbar(&[], &[], &[]);
@@ -467,6 +579,15 @@ proptest::proptest! {
         fig.axes(0).line(&xs, &ys);
         fig.axes(0).scatter(&xs, &ys);
         fig.axes(0).hist(&ys, 0);
+        fig.axes(0).hist2d(&xs, &ys, 4, 3);
+        fig.axes(0).hexbin(&xs, &ys, 6);
+        fig.axes(0).stream(
+            &xs,
+            &[
+                ("a".to_string(), ys.clone()),
+                ("b".to_string(), ys.iter().map(|value| value * 0.5).collect()),
+            ],
+        );
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();

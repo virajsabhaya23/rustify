@@ -1,0 +1,38 @@
+{
+  "source": "matplotlib 3.11.2 mathtext (MathTextParser, dpi=72)",
+  "base_size": 10.0,
+  "cases": [
+    {
+      "tex": "$\\sqrt{x}$",
+      "width": 15.0,
+      "height": 10.0,
+      "depth": 1.0,
+      "index_size": null,
+      "index_x": null
+    },
+    {
+      "tex": "$\\sqrt[3]{x}$",
+      "width": 15.0,
+      "height": 10.0,
+      "depth": 1.0,
+      "index_size": 4.8999999999999995,
+      "index_x": 0.0
+    },
+    {
+      "tex": "$\\sqrt[10]{x}$",
+      "width": 18.0,
+      "height": 10.0,
+      "depth": 1.0,
+      "index_size": 4.8999999999999995,
+      "index_x": 0.0
+    },
+    {
+      "tex": "$\\sqrt[n+1]{x}$",
+      "width": 24.0,
+      "height": 10.0,
+      "depth": 1.0,
+      "index_size": 4.8999999999999995,
+      "index_x": 0.0
+    }
+  ]
+}

@@ -75,7 +75,7 @@ pub struct Style {
     pub dash: Option<Dash>,
     /// Legend label; layers without one are not listed.
     pub label: Option<String>,
-    /// Fill opacity for ribbons, bars and boxes.
+    /// Fill opacity for ribbons, bars, boxes, violins and streams.
     pub fill_alpha: Option<f64>,
 }
 
@@ -181,6 +181,15 @@ pub enum LayerKind {
         /// Upper edge.
         hi: Vec<f64>,
     },
+    /// One band of a stream graph, between `lo` and `hi`.
+    Stream {
+        /// X samples.
+        x: Vec<f64>,
+        /// Lower edge.
+        lo: Vec<f64>,
+        /// Upper edge.
+        hi: Vec<f64>,
+    },
     /// Symmetric or asymmetric error bars.
     ErrorBar {
         /// X samples.
@@ -210,8 +219,33 @@ pub enum LayerKind {
         /// Requested bin count; `0` selects Freedman–Diaconis.
         bins: usize,
     },
+    /// A 2D histogram of paired samples.
+    Hist2d {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Requested x bin count; `0` selects Freedman–Diaconis.
+        bins_x: usize,
+        /// Requested y bin count; `0` selects Freedman–Diaconis.
+        bins_y: usize,
+    },
+    /// Hexagonal binning of paired samples.
+    HexBin {
+        /// X samples.
+        x: Vec<f64>,
+        /// Y samples.
+        y: Vec<f64>,
+        /// Hexagon columns; `0` selects the matplotlib default of 100.
+        gridsize: usize,
+    },
     /// Box-and-whisker plots, one per group.
     Box {
+        /// `(label, samples)` pairs.
+        groups: Vec<(String, Vec<f64>)>,
+    },
+    /// Kernel-density violins, one per group.
+    Violin {
         /// `(label, samples)` pairs.
         groups: Vec<(String, Vec<f64>)>,
     },
@@ -371,7 +405,7 @@ impl Layer {
             LayerKind::Line { x, y }
             | LayerKind::Scatter { x, y }
             | LayerKind::Step { x, y, .. } => xy_bounds(x, y),
-            LayerKind::Ribbon { x, lo, hi } => {
+            LayerKind::Ribbon { x, lo, hi } | LayerKind::Stream { x, lo, hi } => {
                 let (x0, x1, mut y0, mut y1) = xy_bounds(x, lo)?;
                 for value in hi.iter().filter(|v| v.is_finite()) {
                     y0 = y0.min(*value);
@@ -430,6 +464,30 @@ impl Layer {
                 let x1 = hist.edges[hist.edges.len() - 1];
                 Some((x0, x1, 0.0, hist.counts.iter().copied().fold(0.0, f64::max)))
             }
+            LayerKind::Hist2d {
+                x,
+                y,
+                bins_x,
+                bins_y,
+            } => {
+                let hist = crate::stats::histogram2d(x, y, *bins_x, *bins_y);
+                if hist.x_edges.len() < 2 || hist.y_edges.len() < 2 {
+                    return None;
+                }
+                Some((
+                    hist.x_edges[0],
+                    hist.x_edges[hist.x_edges.len() - 1],
+                    hist.y_edges[0],
+                    hist.y_edges[hist.y_edges.len() - 1],
+                ))
+            }
+            LayerKind::HexBin { x, y, gridsize } => {
+                let bins = crate::stats::hexbin(x, y, *gridsize);
+                if bins.centers.is_empty() {
+                    return None;
+                }
+                Some(bins.extent)
+            }
             LayerKind::Box { groups } => {
                 if groups.is_empty() {
                     return None;
@@ -440,6 +498,24 @@ impl Layer {
                     if let Some(stats) = crate::stats::box_stats(samples) {
                         y0 = y0.min(stats.whisker_low);
                         y1 = y1.max(stats.whisker_high);
+                    }
+                }
+                if !(y0.is_finite() && y1.is_finite()) {
+                    return None;
+                }
+                let n = groups.len() as f64;
+                Some((-0.5, n - 0.5, y0, y1))
+            }
+            LayerKind::Violin { groups } => {
+                if groups.is_empty() {
+                    return None;
+                }
+                let mut y0 = f64::INFINITY;
+                let mut y1 = f64::NEG_INFINITY;
+                for (_, samples) in groups {
+                    if let Some((low, high)) = crate::stats::min_max(samples) {
+                        y0 = y0.min(low);
+                        y1 = y1.max(high);
                     }
                 }
                 if !(y0.is_finite() && y1.is_finite()) {
@@ -526,9 +602,36 @@ impl Layer {
                 }
                 (low.is_finite() && high.is_finite()).then_some((low, high))
             }
+            LayerKind::Hist2d {
+                x,
+                y,
+                bins_x,
+                bins_y,
+            } => count_range(
+                crate::stats::histogram2d(x, y, *bins_x, *bins_y)
+                    .counts
+                    .iter()
+                    .flatten(),
+            ),
+            LayerKind::HexBin { x, y, gridsize } => {
+                count_range(crate::stats::hexbin(x, y, *gridsize).counts.iter())
+            }
             _ => None,
         }
     }
+}
+
+/// The finite minimum and maximum of a colour-mapped count field.
+fn count_range<'a>(counts: impl Iterator<Item = &'a f64>) -> Option<(f64, f64)> {
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    let mut seen = false;
+    for value in counts.copied().filter(|v| v.is_finite()) {
+        low = low.min(value);
+        high = high.max(value);
+        seen = true;
+    }
+    seen.then_some((low, high))
 }
 
 fn xy_bounds(x: &[f64], y: &[f64]) -> Option<(f64, f64, f64, f64)> {

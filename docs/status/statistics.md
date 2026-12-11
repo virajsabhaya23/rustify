@@ -1,6 +1,6 @@
 # Status — Statistics agent (`statforge`)
 
-Updated 2026-12-09.
+Updated 2026-12-11.
 
 ## Landed
 

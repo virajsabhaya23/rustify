@@ -21,10 +21,19 @@ pub(crate) enum Node {
     },
     /// `\frac{num}{den}`.
     Frac { num: Box<Node>, den: Box<Node> },
-    /// `\sqrt{body}`.
-    Sqrt { body: Box<Node> },
+    /// `\sqrt{body}` or `\sqrt[index]{body}`.
+    Sqrt {
+        body: Box<Node>,
+        index: Option<Box<Node>>,
+    },
     /// An accent over a body.
     Accent { mark: Accent, body: Box<Node> },
+    /// `\left<delim> body \right<delim>`, with glyphs scaled to the body.
+    Delim {
+        left: Option<char>,
+        right: Option<char>,
+        body: Box<Node>,
+    },
     /// A base with optional superscript and subscript.
     Scripts {
         base: Box<Node>,
@@ -102,8 +111,17 @@ impl Parser<'_> {
 
     /// Parse until `stop` (consumed) or end of input.
     fn parse_seq(&mut self, stop: Option<char>) -> Vec<Node> {
+        self.parse_seq_until(stop, None).0
+    }
+
+    /// Parse until `stop` (consumed), the `\name` command (consumed), or end.
+    ///
+    /// The command stop is how `\left…\right` finds the end of its body
+    /// without treating `\right` as an unknown command. Returns the nodes and
+    /// whether the stop was found.
+    fn parse_seq_until(&mut self, stop: Option<char>, command: Option<&str>) -> (Vec<Node>, bool) {
         let mut nodes: Vec<Node> = Vec::new();
-        let mut closed = stop.is_none();
+        let mut closed = stop.is_none() && command.is_none();
         loop {
             self.skip_whitespace();
             let Some(c) = self.peek() else { break };
@@ -115,6 +133,14 @@ impl Parser<'_> {
             if c == '}' {
                 self.warnings.push(MathWarning::UnbalancedBrace);
                 break;
+            }
+            if c == '\\' {
+                if let Some(name) = command {
+                    if self.consume_command(name) {
+                        closed = true;
+                        break;
+                    }
+                }
             }
             match c {
                 '^' => {
@@ -153,10 +179,26 @@ impl Parser<'_> {
                 }
             }
         }
-        if !closed {
+        if stop.is_some() && !closed {
             self.warnings.push(MathWarning::UnbalancedBrace);
         }
-        nodes
+        (nodes, closed)
+    }
+
+    /// Consume `\name` at the cursor if it is exactly that command.
+    fn consume_command(&mut self, name: &str) -> bool {
+        let mut end = self.pos + 1;
+        for expected in name.chars() {
+            if self.src.get(end) != Some(&expected) {
+                return false;
+            }
+            end += 1;
+        }
+        if self.src.get(end).is_some_and(char::is_ascii_alphabetic) {
+            return false;
+        }
+        self.pos = end;
+        true
     }
 
     /// Parse a macro argument: a braced group or a single atom.
@@ -245,14 +287,37 @@ impl Parser<'_> {
             }
             "sqrt" => {
                 self.skip_whitespace();
-                if self.peek() == Some('[') {
-                    self.skip_to(']');
-                    self.warnings
-                        .push(MathWarning::Unsupported("\\sqrt[n]{...}".to_string()));
-                }
+                // TeX's optional root index is math, not raw text: nested
+                // braces and commands are allowed inside `[...]`.
+                let index = if self.peek() == Some('[') {
+                    self.pos += 1;
+                    Some(Box::new(Node::Seq(self.parse_seq(Some(']')))))
+                } else {
+                    None
+                };
                 Node::Sqrt {
                     body: Box::new(self.parse_argument()),
+                    index,
                 }
+            }
+            "left" => {
+                let left = self.parse_delimiter();
+                let (body, closed) = self.parse_seq_until(None, Some("right"));
+                let right = if closed {
+                    self.parse_delimiter()
+                } else {
+                    self.warnings.push(MathWarning::UnbalancedDelimiter);
+                    None
+                };
+                Node::Delim {
+                    left,
+                    right,
+                    body: Box::new(Node::Seq(body)),
+                }
+            }
+            "right" => {
+                self.warnings.push(MathWarning::UnbalancedDelimiter);
+                Node::Text("\\right".to_string())
             }
             "text" | "textrm" | "textnormal" | "mbox" => Node::Text(self.parse_raw_group()),
             "mathrm" | "mathup" => self.styled(None, Some(false), false),
@@ -282,6 +347,57 @@ impl Parser<'_> {
                 }
             },
         })
+    }
+
+    /// Read the delimiter after `\left`/`\right`: a character, a delimiter
+    /// command, or `.` for an invisible delimiter.
+    fn parse_delimiter(&mut self) -> Option<char> {
+        self.skip_whitespace();
+        let Some(c) = self.peek() else {
+            self.warnings.push(MathWarning::MissingArgument);
+            return None;
+        };
+        self.pos += 1;
+        if c == '.' {
+            return None;
+        }
+        if c != '\\' {
+            return Some(c);
+        }
+        let Some(escaped) = self.peek() else {
+            self.warnings.push(MathWarning::MissingArgument);
+            return None;
+        };
+        if !escaped.is_ascii_alphabetic() {
+            self.pos += 1;
+            return Some(match escaped {
+                '{' => '{',
+                '}' => '}',
+                '|' => '‖',
+                other => other,
+            });
+        }
+        let mut name = String::new();
+        while let Some(letter) = self.peek() {
+            if !letter.is_ascii_alphabetic() {
+                break;
+            }
+            name.push(letter);
+            self.pos += 1;
+        }
+        match name.as_str() {
+            "lbrace" => Some('{'),
+            "rbrace" => Some('}'),
+            "langle" => Some('⟨'),
+            "rangle" => Some('⟩'),
+            "lvert" | "rvert" | "vert" => Some('|'),
+            "Vert" | "parallel" => Some('‖'),
+            other => {
+                self.warnings
+                    .push(MathWarning::UnknownCommand(format!("\\{other}")));
+                None
+            }
+        }
     }
 
     fn styled(&mut self, face: Option<FontFace>, italic: Option<bool>, bold: bool) -> Node {
@@ -329,14 +445,6 @@ impl Parser<'_> {
             }
         }
         out
-    }
-
-    fn skip_to(&mut self, end: char) {
-        while let Some(c) = self.bump() {
-            if c == end {
-                break;
-            }
-        }
     }
 }
 
