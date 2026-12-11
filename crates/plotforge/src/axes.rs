@@ -20,11 +20,13 @@ use crate::theme::Theme;
 
 mod legend;
 mod marks;
+mod polar;
 mod ticks;
 
 use self::legend::LegendBox;
 pub use self::legend::LegendPos;
 use self::marks::{BarContext, draw_layer};
+use self::polar::PolarGeometry;
 pub use self::ticks::TickFormat;
 use self::ticks::{text_width, tick_text};
 
@@ -68,6 +70,9 @@ pub struct Axes {
     pub geo: Option<GeoProjection>,
     /// Data aspect ratio (`y units / x units` per point); `None` fills the panel.
     pub aspect: Option<f64>,
+    /// Draw in polar coordinates: `x` is the angle in radians and `y` is the
+    /// radius. Use [`Axes::polar`] to turn it on.
+    pub polar: bool,
     /// Reserved x limits for a shared axis.
     pub(crate) layers: Vec<Layer>,
     pub(crate) next_index: usize,
@@ -100,6 +105,7 @@ impl Axes {
             yticks: None,
             geo: None,
             aspect: None,
+            polar: false,
             layers: Vec::new(),
             next_index: 0,
         }
@@ -510,6 +516,43 @@ impl Axes {
         self.geo = Some(projection);
         self
     }
+
+    /// Draw this panel in polar coordinates.
+    ///
+    /// `x` is the angle in radians and `y` is the radius. Angle zero points
+    /// right and angles increase counter-clockwise; angles outside `0..2π`
+    /// wrap. The panel is always a full circle, so `set_xlim` does not apply.
+    /// The radial axis starts at zero (or a positive low `set_ylim` bound) and
+    /// ends at the high bound, or 5 % above the data maximum.
+    ///
+    /// The default theta ticks are every 45° and are labelled in whole
+    /// degrees; an explicit [`Axes::set_xticks`] is also read as radians, and
+    /// a full turn stays `360°` instead of wrapping to `0°`. The default
+    /// radial ticks are chosen by the usual tick algorithm and labelled with
+    /// `set_yticks`/`y_format`.
+    ///
+    /// Samples whose radius is outside the radial range, or is negative, are
+    /// not drawn. A line is not clipped at the rim: a sample outside the range
+    /// splits it.
+    ///
+    /// `line`, `scatter` and `step` draw in a polar panel. Other marks have no
+    /// polar geometry and are skipped. Set `axes.polar = false` to return to a
+    /// Cartesian panel.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// use std::f64::consts::TAU;
+    /// let theta: Vec<f64> = (0..49).map(|i| f64::from(i) / 48.0 * TAU).collect();
+    /// let radius: Vec<f64> = theta.iter().map(|t| 1.0 + 0.3 * (3.0 * t).cos()).collect();
+    /// let mut fig = Figure::new(3.5, 3.5);
+    /// fig.axes(0).polar().line(&theta, &radius).label("rose");
+    /// fig.axes(0).grid(true);
+    /// assert!(fig.svg().contains("rose"));
+    /// ```
+    pub fn polar(&mut self) -> &mut Self {
+        self.polar = true;
+        self
+    }
 }
 
 /// Whether the grid is on. Stored separately from [`Axes::show_grid`] to keep
@@ -547,10 +590,12 @@ pub(crate) struct Prepared {
     pub x_minor: Vec<f64>,
     pub y_minor: Vec<f64>,
     pub legend: Option<LegendBox>,
+    /// Set when the panel is drawn in polar coordinates.
+    pub polar: Option<PolarGeometry>,
 }
 
 impl Axes {
-    fn data_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+    pub(super) fn data_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         let mut acc: Option<(f64, f64, f64, f64)> = None;
         for layer in &self.layers {
             let Some((x0, x1, y0, y1)) = layer.bounds() else {
@@ -621,6 +666,9 @@ impl Axes {
     /// Resolve limits, ticks, labels and the panel rectangle inside `cell`.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn prepare(&self, cell: Rect, theme: &Theme) -> Option<Prepared> {
+        if self.polar {
+            return polar::prepare(self, cell, theme);
+        }
         let data = self.data_bounds();
         let explicit_x = self.resolved_xlim();
         let explicit_y = self.resolved_ylim();
@@ -794,6 +842,7 @@ impl Axes {
             x_minor,
             y_minor,
             legend,
+            polar: None,
         })
     }
 
@@ -818,6 +867,10 @@ impl Axes {
     /// Paint this axes into `scene` using a [`Prepared`] layout.
     pub(crate) fn draw(&self, prepared: &Prepared, scene: &mut Scene, theme: &Theme) {
         let panel = prepared.panel;
+        if let Some(polar) = prepared.polar {
+            polar::draw(self, prepared, polar, scene, theme);
+            return;
+        }
         scene.push(Primitive::Rect {
             rect: panel,
             fill: theme.panel,

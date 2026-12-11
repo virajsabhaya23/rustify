@@ -86,11 +86,35 @@ and the legend treat them separately. A non-finite sample splits every band
 there. The new golden is 9,490 B SVG / 10,937 B PDF; it was rasterised once
 with Quick Look and inspected: four seamless bands, legend patches, no gaps.
 
+## Polar axes
+
+`Axes::polar()` turns a panel into a full circle: `x` is the angle in radians,
+counter-clockwise from the right and wrapped modulo a turn, and `y` is the
+radius from zero (or a positive low `set_ylim`) to the high bound, or 5 % above
+the data maximum. Line, scatter and step marks are projected; other marks have
+no polar geometry and are skipped. Samples join with straight chords, as
+matplotlib's polar transform does. Theta ticks are degrees every 45° by
+default, radial ticks come from the same nice-tick algorithm, and the grid is a
+stroked path of circles and spokes. Theta labels get a measured ring on each
+side, and the legend moves to its own right-hand column so it cannot cover a
+label.
+
+Geometry matches matplotlib 3.11.2's polar `transData` at `1e-9` over five
+cases and 131 normalized points, including negative and beyond-a-turn angles
+and a positive radial minimum (`scripts/polar_reference.py`, run with `--check`
+before a merge). The default theta tick positions and labels, an explicit theta
+set (`0°`, `29°`, `57°`, `360°`) and an explicit radial set match matplotlib.
+Only line, scatter and step layers set the radial scale or add a legend row;
+a labelled bar with a value of 100 is skipped in both. The new golden is
+13,721 B SVG / 14,271 B PDF and was rasterised once with Quick Look and
+inspected: labels clear of the legend and y label.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Nine SVG and nine PDF goldens
+Unit, integration and doc tests, 0 failures. Ten SVG and ten PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-violin, stream graph, 2D histogram and hexbin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, stream graph, 2D histogram and hexbin, polar panel, heatmap, log–log,
+geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -126,6 +150,9 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
    along the rotated baseline.
 3. `ColorMap::stops()` returned a reference to a temporary.
 4. `nice_ticks` could shrink inside the data range; now floors/ceils to bracket.
+5. PDF `45°` lost its digits: a mixed run switched to Symbol at the degree sign
+   and cleared the text before it. WinAnsi is now preferred, so `45°` stays in
+   the text font.
 
 ## Limitations (also in crate docs)
 
@@ -134,7 +161,11 @@ ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
 reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline
-only; `zero`, `sym` and weighted-wiggle layouts are not implemented.
+only; `zero`, `sym` and weighted-wiggle layouts are not implemented. Polar
+panels support line, scatter and step only: samples join with straight chords,
+partial theta wedges and bar sectors are not implemented, samples outside the
+radial range (or negative radii) are omitted rather than clipped at the rim,
+and marks clip to the panel square rather than the circle.
 
 ## Deviation from the contract
 

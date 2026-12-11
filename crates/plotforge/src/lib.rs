@@ -61,6 +61,9 @@
 //!   does not solve the exact non-overlap problem.
 //! * **Minor ticks are log-axis only.** A log axis draws `2…9` ticks between
 //!   decades; linear axes have no minor ticks and there are no minor grid lines.
+//! * **Polar panels draw line, scatter and step marks only**, join samples
+//!   with straight device segments (like matplotlib), omit samples outside the
+//!   radial range, and clip to the panel square rather than the circle.
 //! * **Projections are spherical**, not ellipsoidal (see [`geoproj`]).
 //! * **Mathtext is a subset.** No `\begin{align}`, no `\left…\right` sizing, no
 //!   colour commands.

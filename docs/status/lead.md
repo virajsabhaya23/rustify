@@ -48,7 +48,17 @@ Updated 2026-12-11.
   matplotlib 3.11.2 at `1e-12` over seven cases (256 edges); one series is
   centred on zero, and a non-finite sample splits every band. The new golden is
   9,490 B SVG / 10,937 B PDF.
-* `plotforge` PDF output is pinned by nine committed byte goldens, beside SVG.
+* `plotforge` polar axes: `Axes::polar()` maps radians to a full circle with
+  theta 0° right and counter-clockwise, wrapping angles outside a turn. Line,
+  scatter and step geometry matches matplotlib 3.11.2's polar `transData` at
+  `1e-9` over five cases (131 normalized points, wrapped angles and a positive
+  radial minimum included); default theta ticks (`0°`…`315°`), explicit theta
+  labels (`57°`, `360°`) and explicit radial ticks agree. Other marks are
+  skipped, including from the radial scale and legend, and the legend sits in
+  its own column clear of the labels. A mixed `45°` text run no longer loses
+  its digits in PDF: WinAnsi is tried before Symbol. The new golden is
+  13,721 B SVG / 14,271 B PDF.
+* `plotforge` PDF output is pinned by ten committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -86,8 +96,8 @@ Updated 2026-12-11.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **646 passed, 0 failed** · golden files
-committed for mathtext and eight plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **666 passed, 0 failed** · golden files
+committed for mathtext and ten plotforge figures in SVG and PDF.
 
 ## Known problems
 

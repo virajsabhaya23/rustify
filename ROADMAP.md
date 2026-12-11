@@ -131,7 +131,15 @@ point, not another refactor of the solve.
   a single series is centred on zero. One layer per series keeps the theme
   colours and legend keys separate, and a non-finite sample splits every band.
   The new golden is 9,490 B SVG / 10,937 B PDF.
-* Polar axes.
+* ~~**Polar axes**~~ — closed 2026-12-11. `Axes::polar()` draws a
+  full-circle panel with the angle in radians on `x` and the radius on `y`;
+  angles outside `0..2π` wrap. Line, scatter and step marks match
+  matplotlib 3.11.2's polar `transData` at `1e-9` over five cases and 131
+  normalized points (`scripts/polar_reference.py`), including a positive
+  radial minimum; the default theta ticks are `0°`…`315°` in 45° steps, and
+  explicit ticks are labelled in whole degrees (`57°`, `360°`). The legend
+  sits in its own right-hand column, clear of the theta labels. The new golden
+  is 13,721 B SVG / 14,271 B PDF.
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 

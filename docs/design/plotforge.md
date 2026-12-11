@@ -35,7 +35,7 @@ fig.save_svg("residuals.svg")?;   // or fig.svg() / fig.pdf() / fig.save_pdf()
 Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
 `hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
 `errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`,
-`set_xticks`/`set_yticks`, `Axes::geo`.
+`set_xticks`/`set_yticks`, `Axes::geo`, `Axes::polar`.
 
 ## Architecture
 
@@ -65,7 +65,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   *measure* the resulting labels, then size the panel. Single-pass layout is why
   many Rust charts clip their y-axis labels. The module is split by
   responsibility: `axes.rs` is the layout and `Axes` façade, `axes/ticks.rs`
-  formats and draws ticks, `axes/legend.rs` owns placement and drawing, and
+  formats and draws ticks, `axes/legend.rs` owns placement and drawing,
+  `axes/polar.rs` owns the circular layout, polar projection and grid, and
   `axes/marks.rs` turns layers into device-space primitives.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
@@ -79,7 +80,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Nine committed SVG and nine committed PDF
+1. **Verified, not just rendered.** Ten committed SVG and ten committed PDF
    goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -104,7 +105,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — nine SVG and nine PDF byte-compared goldens, PDF structure
+1. **Verification** — ten SVG and ten PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
@@ -144,7 +145,7 @@ layers stay per-marker so overlapping points blend as before.
 
 Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
 for line/scatter with mathtext, grouped bar, boxplot, violin, 2D histogram and
-hexbin, heatmap, log–log and a geo map; PDF structural tests; determinism test
-(two renders, identical bytes);
+hexbin, polar axes, heatmap, log–log and a geo map; PDF structural tests;
+determinism test (two renders, identical bytes);
 proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
 both formats.
