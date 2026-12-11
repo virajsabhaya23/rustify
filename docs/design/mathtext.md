@@ -90,7 +90,7 @@ a full display-style sum lays out in single-digit microseconds.
 
 ## Test plan (as built)
 
-31 unit + 12 integration + doc tests, including: fraction bar between numerator
+31 unit + 27 integration + 6 doc tests, including: fraction bar between numerator
 and denominator; radical is a four-point polyline; scripts raise/lower; display
 limits centred; accents add ink; `\text` upright; empty input zero-sized; font
 size scales linearly; AFM width for "Hello" = 22.22 pt at 10 pt; strict mode

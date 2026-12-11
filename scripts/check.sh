@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local quality gate. GitHub Actions is disabled; run this before a commit.
+# Local quality gate. GitHub Actions is removed; run this before a commit.
 # With --strict, a missing optional tool is an error instead of a warning.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,6 +42,8 @@ if [ -x .venv-bench/bin/python ]; then
     .venv-bench/bin/python scripts/violin_reference.py --check
     .venv-bench/bin/python scripts/hist2d_reference.py --check
     .venv-bench/bin/python scripts/stream_reference.py --check
+    .venv-bench/bin/python scripts/pvalue_reference.py --check
+    .venv-bench/bin/python scripts/linalg_reference.py --check
 else
     skip "the reference fixture checks" ".venv-bench is missing"
 fi
