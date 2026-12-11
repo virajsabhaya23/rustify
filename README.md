@@ -152,10 +152,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **629 tests**: unit, integration, property (`proptest`), doc tests.
-* **Golden images**: eight committed SVG and eight committed PDF goldens
-  (line+scatter with mathtext, grouped bars, boxplot, violin, 2D histogram and
-  hexbin, heatmap, log–log, geo map), both backends compared byte-for-byte;
+* **644 tests**: unit, integration, property (`proptest`), doc tests.
+* **Golden images**: nine committed SVG and nine committed PDF goldens
+  (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
+  histogram and hexbin, heatmap, log–log, geo map), both backends compared
+  byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
 * **Local checks**: the GitHub Actions workflow is manual-only since
   2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the

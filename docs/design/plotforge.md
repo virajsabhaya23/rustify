@@ -54,11 +54,13 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   legibility. Labels go through `fmt` (fixed/scientific/SI/percent) rather than
   `Debug`, because `1e-7` in a paper is `10⁻⁷` or `0.0000001`, never `1e-7`.
 * **`stats`** — 1D, 2D and hexagonal binning (Freedman–Diaconis/Sturges rules,
-  `numpy.histogram2d` edges, matplotlib's two-grid hexagons), linear-interpolated
-  quartiles for boxplots, a Gaussian KDE with Scott's bandwidth for violins,
-  marching squares for contours. Kept here (not in `numforge`) so the renderer
-  stays dependency-light and the algorithms are tested against hand values,
-  `numpy.histogram2d`, matplotlib's `hexbin` and `scipy.stats.gaussian_kde`.
+  `numpy.histogram2d` edges, matplotlib's two-grid hexagons), matplotlib's
+  `wiggle` baseline for stream graphs, linear-interpolated quartiles for
+  boxplots, a Gaussian KDE with Scott's bandwidth for violins, marching squares
+  for contours. Kept here (not in `numforge`) so the renderer stays
+  dependency-light and the algorithms are tested against hand values,
+  `numpy.histogram2d`, matplotlib's `hexbin` and `stackplot`, and
+  `scipy.stats.gaussian_kde`.
 * **`axes`** — a deliberate two-pass layout: compute data limits, choose ticks,
   *measure* the resulting labels, then size the panel. Single-pass layout is why
   many Rust charts clip their y-axis labels. The module is split by
@@ -77,7 +79,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Eight committed SVG and eight committed PDF
+1. **Verified, not just rendered.** Nine committed SVG and nine committed PDF
    goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -102,7 +104,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — eight SVG and eight PDF byte-compared goldens, PDF structure
+1. **Verification** — nine SVG and nine PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.

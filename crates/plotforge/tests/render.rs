@@ -184,6 +184,33 @@ fn density_panels() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn stream_graph() -> Figure {
+    let x: Vec<f64> = (0..49).map(|i| f64::from(i) * 0.25).collect();
+    let channel = |scale: f64, freq: f64, phase: f64| -> Vec<f64> {
+        x.iter()
+            .map(|t| scale + 0.6 * (freq * t + phase).sin())
+            .collect()
+    };
+    let series = vec![
+        ("search".to_string(), channel(2.4, 0.9, 0.0)),
+        ("social".to_string(), channel(1.7, 1.3, 0.6)),
+        ("direct".to_string(), channel(2.0, 1.7, 1.4)),
+        ("email".to_string(), channel(1.2, 2.2, 0.3)),
+    ];
+    // A stream graph is centred on its baseline, so the y scale has no
+    // meaningful zero; show the shape without y ticks, as stream graphs do.
+    let mut fig = Figure::new(5.2, 3.2)
+        .theme(Theme::ggplot())
+        .title("Traffic by channel");
+    fig.axes(0).stream(&x, &series);
+    fig.axes(0)
+        .set_xlabel("week")
+        .set_title("Stream graph")
+        .set_yticks(Vec::new());
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
 fn boxplot() -> Figure {
     let groups: Vec<(String, Vec<f64>)> = (0..4)
         .map(|g| {
@@ -312,6 +339,12 @@ fn golden_violin() {
 }
 
 #[test]
+fn golden_stream() {
+    let fig = stream_graph();
+    check_golden("stream", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_heatmap() {
     let fig = heatmap();
     check_golden("heatmap", &fig.svg(), &fig.pdf());
@@ -336,6 +369,7 @@ fn rendering_is_byte_deterministic() {
         grouped_bar(),
         boxplot(),
         violin(),
+        stream_graph(),
         density_panels(),
         heatmap(),
         loglog(),
@@ -400,6 +434,7 @@ fn empty_layers_do_not_panic() {
     fig.axes(0).hist(&[], 0);
     fig.axes(0).hist2d(&[], &[], 4, 4);
     fig.axes(0).hexbin(&[], &[], 8);
+    fig.axes(0).stream(&[], &[]);
     fig.axes(0).boxplot(&[]);
     fig.axes(0).heatmap(&[], &[], &[]);
     fig.axes(0).errorbar(&[], &[], &[]);
@@ -546,6 +581,13 @@ proptest::proptest! {
         fig.axes(0).hist(&ys, 0);
         fig.axes(0).hist2d(&xs, &ys, 4, 3);
         fig.axes(0).hexbin(&xs, &ys, 6);
+        fig.axes(0).stream(
+            &xs,
+            &[
+                ("a".to_string(), ys.clone()),
+                ("b".to_string(), ys.iter().map(|value| value * 0.5).collect()),
+            ],
+        );
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();

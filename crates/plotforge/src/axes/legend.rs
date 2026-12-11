@@ -61,6 +61,7 @@ impl Axes {
                     | LayerKind::Box { .. }
                     | LayerKind::Violin { .. }
                     | LayerKind::Ribbon { .. }
+                    | LayerKind::Stream { .. }
                     | LayerKind::Heatmap { .. }
             );
             entries.push(LegendEntry {

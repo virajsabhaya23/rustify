@@ -181,6 +181,15 @@ pub enum LayerKind {
         /// Upper edge.
         hi: Vec<f64>,
     },
+    /// One band of a stream graph, between `lo` and `hi`.
+    Stream {
+        /// X samples.
+        x: Vec<f64>,
+        /// Lower edge.
+        lo: Vec<f64>,
+        /// Upper edge.
+        hi: Vec<f64>,
+    },
     /// Symmetric or asymmetric error bars.
     ErrorBar {
         /// X samples.
@@ -396,7 +405,7 @@ impl Layer {
             LayerKind::Line { x, y }
             | LayerKind::Scatter { x, y }
             | LayerKind::Step { x, y, .. } => xy_bounds(x, y),
-            LayerKind::Ribbon { x, lo, hi } => {
+            LayerKind::Ribbon { x, lo, hi } | LayerKind::Stream { x, lo, hi } => {
                 let (x0, x1, mut y0, mut y1) = xy_bounds(x, lo)?;
                 for value in hi.iter().filter(|v| v.is_finite()) {
                     y0 = y0.min(*value);

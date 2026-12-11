@@ -11,7 +11,7 @@ API stabilises.
 | --- | --- | --- |
 | `mathtext` | TeX-subset layout, metrics, mixed prose/math | see `README.md` |
 | `geoproj` | 8 projections with inverses, graticules, antimeridian, great circles | |
-| `plotforge` | SVG + PDF, 5 themes, 16 marks, ticks, legends, faceting, geo axes | |
+| `plotforge` | SVG + PDF, 5 themes, 17 marks, ticks, legends, faceting, geo axes | |
 | `plotforge-live` | document model, widgets, server-rendered SVG, standalone HTML | |
 | `numforge` | special functions, quadrature, RK45, optimisation, interpolation, distributions | |
 | `statforge` | formula OLS/WLS/GLM, robust SEs, diagnostics, ANOVA, ARIMA | |
@@ -123,7 +123,15 @@ point, not another refactor of the solve.
   matplotlib does, and empty cells are kept at the bottom of the map. `0` bins
   select Freedman–Diaconis; `gridsize` is clamped to `1..=256`. The new golden
   is 44,384 B SVG / 36,472 B PDF.
-* Stream graphs, polar axes.
+* ~~**Stream graphs**~~ — closed 2026-12-11. `Axes::stream(x, series)` fills
+  one band per `(label, values)` series with matplotlib's `stackplot`
+  `baseline="wiggle"`: `b = -(1/m) * sum_i y_i * (m - 0.5 - i)`, then a
+  cumulative stack. Band edges and the drawn polygon match matplotlib 3.11.2
+  within `1e-12` over five cases and 201 edges (`scripts/stream_reference.py`);
+  a single series is centred on zero. One layer per series keeps the theme
+  colours and legend keys separate, and a non-finite sample splits every band.
+  The new golden is 9,490 B SVG / 10,937 B PDF.
+* Polar axes.
 * A proper legend solver (current placement is a density heuristic).
 * `serde` representation of `Scene` for caching and remote rendering.
 

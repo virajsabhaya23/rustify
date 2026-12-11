@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-10.
+Updated 2026-12-11.
 
 ## Landed
 
@@ -8,7 +8,7 @@ Updated 2026-12-10.
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
-KDE), 16 marks, two-pass axes
+KDE), 17 marks, two-pass axes
 layout with measured labels, legend placement by data density, 5 themes, SVG and
 PDF backends, faceting, geo axes via `geoproj`.
 
@@ -73,11 +73,24 @@ normalized over the true count range, so a fully occupied grid is not forced to
 zero. The new golden is 44,384 B SVG / 36,472 B PDF with 48 rectangles and 163
 hexagons; it was rasterised once with Quick Look and inspected.
 
+## Stream graphs
+
+`Axes::stream(x, series)` fills one band per `(label, values)` series with
+matplotlib's `stackplot` `baseline="wiggle"`. With `m` series the baseline at a
+sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`; each series is then filled
+between its cumulative lower and upper edge. A single series is a band centred
+on zero. Band edges and the actual filled polygons match matplotlib 3.11.2 at
+`1e-12` over five cases (201 edges; `scripts/stream_reference.py`, run with
+`--check` before a merge). Each series is its own layer, so the theme palette
+and the legend treat them separately. A non-finite sample splits every band
+there. The new golden is 9,490 B SVG / 10,937 B PDF; it was rasterised once
+with Quick Look and inspected: four seamless bands, legend patches, no gaps.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Eight SVG and eight PDF goldens
+Unit, integration and doc tests, 0 failures. Nine SVG and nine PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-violin, 2D histogram and hexbin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+violin, stream graph, 2D histogram and hexbin, heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -120,7 +133,8 @@ No raster output; base-14 fonts only; legend placement is a heuristic; minor
 ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
-reduction or log colour norm.
+reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline
+only; `zero`, `sym` and weighted-wiggle layouts are not implemented.
 
 ## Deviation from the contract
 

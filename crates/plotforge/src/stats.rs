@@ -534,6 +534,58 @@ fn nonsingular(low: f64, high: f64, expander: f64) -> (f64, f64) {
     (low, high)
 }
 
+/// Stacked stream bands: one lower and one upper edge per series.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StreamBands {
+    /// Lower edge per series; `lower[i][j]` and `upper[i][j]` bracket series `i`.
+    pub lower: Vec<Vec<f64>>,
+    /// Upper edge per series, parallel to [`StreamBands::lower`].
+    pub upper: Vec<Vec<f64>>,
+}
+
+/// Stack `series` into a stream graph with matplotlib's `wiggle` baseline.
+///
+/// Each series holds values on the same samples. With `m` series the baseline
+/// at a sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`, where `i` runs in layer
+/// order; the series are then stacked from it. This is the layout of
+/// `matplotlib.axes.Axes.stackplot(..., baseline="wiggle")`. One series
+/// reduces to a band centred on zero.
+///
+/// Series are truncated to the shortest length. A non-finite value at one
+/// sample makes every band non-finite there, because both the baseline sum and
+/// the running stack propagate it, as `numpy` does.
+///
+/// ```
+/// use plotforge::stats::stream_bands;
+/// let bands = stream_bands(&[vec![1.0, 1.0], vec![2.0, 2.0]]);
+/// assert_eq!(bands.lower[0], vec![-1.25, -1.25]);
+/// assert_eq!(bands.upper[1], vec![1.75, 1.75]);
+/// ```
+#[must_use]
+pub fn stream_bands(series: &[Vec<f64>]) -> StreamBands {
+    let m = series.len();
+    if m == 0 {
+        return StreamBands::default();
+    }
+    let n = series.iter().map(Vec::len).min().unwrap_or(0);
+    let mut lower = vec![vec![0.0; n]; m];
+    let mut upper = vec![vec![0.0; n]; m];
+    for sample in 0..n {
+        let weighted: f64 = series
+            .iter()
+            .enumerate()
+            .map(|(index, values)| values[sample] * (m as f64 - 0.5 - index as f64))
+            .sum();
+        let mut running = -weighted / m as f64;
+        for (index, values) in series.iter().enumerate() {
+            lower[index][sample] = running;
+            running += values[sample];
+            upper[index][sample] = running;
+        }
+    }
+    StreamBands { lower, upper }
+}
+
 fn freedman_diaconis(values: &[f64], range: f64) -> usize {
     let n = values.len();
     if n < 2 || range <= 0.0 {
@@ -824,6 +876,41 @@ mod tests {
         assert!((bins.extent.3 + 0.9).abs() < 1e-9);
         assert_eq!(bins.counts.iter().sum::<f64>(), 5.0);
         assert_eq!(hexbin(&[], &[], 8).centers, Vec::<(f64, f64)>::new());
+    }
+
+    #[test]
+    fn stream_bands_stack_in_order() {
+        let bands = stream_bands(&[vec![1.0, 1.0], vec![2.0, 2.0], vec![3.0, 3.0]]);
+        // m = 3: baseline = -(1*2.5 + 2*1.5 + 3*0.5) / 3 = -7 / 3.
+        let baseline = -7.0 / 3.0;
+        assert!((bands.lower[0][0] - baseline).abs() < 1e-15);
+        assert!((bands.upper[0][0] - (baseline + 1.0)).abs() < 1e-15);
+        for index in 1..3 {
+            assert_eq!(bands.lower[index][0], bands.upper[index - 1][0]);
+        }
+        assert!((bands.upper[2][0] - (baseline + 6.0)).abs() < 1e-15);
+    }
+
+    #[test]
+    fn stream_bands_single_series_is_centred() {
+        let bands = stream_bands(&[vec![2.0, 4.0]]);
+        assert_eq!(bands.lower, vec![vec![-1.0, -2.0]]);
+        assert_eq!(bands.upper, vec![vec![1.0, 2.0]]);
+    }
+
+    #[test]
+    fn stream_bands_drop_non_finite_samples() {
+        let bands = stream_bands(&[vec![1.0, f64::NAN, 3.0], vec![2.0, 2.0, 2.0]]);
+        assert!(bands.lower[0][1].is_nan() && bands.upper[1][1].is_nan());
+        assert_eq!((bands.lower[0][0], bands.upper[1][0]), (-1.25, 1.75));
+        assert_eq!((bands.lower[0][2], bands.upper[1][2]), (-2.75, 2.25));
+    }
+
+    #[test]
+    fn stream_bands_truncate_to_the_shortest_series() {
+        let bands = stream_bands(&[vec![1.0, 2.0, 3.0], vec![1.0]]);
+        assert_eq!(bands.lower[0].len(), 1);
+        assert_eq!(stream_bands(&[]).lower, Vec::<Vec<f64>>::new());
     }
 
     #[test]
