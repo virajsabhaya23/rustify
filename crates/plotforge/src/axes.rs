@@ -15,6 +15,7 @@ use crate::fmt;
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, StepWhere};
 use crate::scale::{self, Scale, ScaleKind, Ticks};
+use crate::stats;
 use crate::theme::Theme;
 
 mod legend;
@@ -110,6 +111,15 @@ impl Axes {
         &self.layers
     }
 
+    /// The layers in paint order, mutable for per-layer styling.
+    ///
+    /// Use this for a mark that adds several layers at once, such as
+    /// [`Axes::stream`], when each band needs its own colour or fill opacity.
+    #[must_use]
+    pub fn layers_mut(&mut self) -> &mut [Layer] {
+        &mut self.layers
+    }
+
     fn push(&mut self, kind: LayerKind) -> &mut Layer {
         let index = self.next_index;
         self.next_index += 1;
@@ -171,6 +181,52 @@ impl Axes {
     /// Alias for [`Axes::ribbon`], matching the matplotlib name.
     pub fn fill_between(&mut self, x: &[f64], lo: &[f64], hi: &[f64]) -> &mut Layer {
         self.ribbon(x, lo, hi)
+    }
+
+    /// Add a stream graph, one filled band per `(label, values)` series.
+    ///
+    /// The bands follow `matplotlib.axes.Axes.stackplot(...,
+    /// baseline="wiggle")`: the baseline is
+    /// `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled between
+    /// its cumulative lower and upper edge. One layer per series keeps the
+    /// theme colours and legend keys separate; [`Axes::layers_mut`] styles
+    /// individual bands. A single series is a band centred on zero. Series are
+    /// truncated to the shortest length.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).stream(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[
+    ///         ("A".to_string(), vec![1.0, 2.0, 1.0]),
+    ///         ("B".to_string(), vec![2.0, 1.0, 3.0]),
+    ///     ],
+    /// );
+    /// fig.axes(0).layers_mut()[0].fill_alpha(0.5);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn stream(&mut self, x: &[f64], series: &[(String, Vec<f64>)]) -> &mut Self {
+        let n = series
+            .iter()
+            .map(|(_, values)| values.len())
+            .min()
+            .unwrap_or(0)
+            .min(x.len());
+        let values: Vec<Vec<f64>> = series
+            .iter()
+            .map(|(_, samples)| samples[..n].to_vec())
+            .collect();
+        let bands = stats::stream_bands(&values);
+        for ((label, _), (lo, hi)) in series.iter().zip(bands.lower.into_iter().zip(bands.upper)) {
+            self.push(LayerKind::Stream {
+                x: x[..n].to_vec(),
+                lo,
+                hi,
+            })
+            .label(label.clone());
+        }
+        self
     }
 
     /// Symmetric error bars.
@@ -976,11 +1032,15 @@ mod tests {
     }
 
     #[test]
-    fn error_bars_and_boxes_draw() {
+    fn error_bars_boxes_and_stream_draw() {
         let theme = Theme::paper();
         let mut axes = Axes::new();
         axes.errorbar(&[1.0, 2.0], &[1.0, 2.0], &[0.2, 0.3]);
         axes.boxplot(&[("a".into(), vec![1.0, 2.0, 3.0, 4.0])]);
+        axes.stream(
+            &[0.0, 1.0],
+            &[("s".into(), vec![1.0, 2.0]), ("t".into(), vec![2.0, 1.0])],
+        );
         let prepared = axes
             .prepare(Rect::new(0.0, 0.0, 320.0, 220.0), &theme)
             .unwrap();

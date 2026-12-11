@@ -68,27 +68,18 @@ pub(super) fn draw_layer(
             }
         }
         LayerKind::Ribbon { x, lo, hi } => {
-            let mut top = Vec::new();
-            let mut bottom = Vec::new();
-            for index in 0..x.len().min(lo.len()).min(hi.len()) {
-                if let (Some(px), Some(pl), Some(ph)) = (
-                    prepared.x.forward(x[index]),
-                    prepared.y.forward(lo[index]),
-                    prepared.y.forward(hi[index]),
-                ) {
-                    top.push((px, ph));
-                    bottom.push((px, pl));
-                }
-            }
-            if top.len() >= 2 {
-                bottom.reverse();
-                top.extend(bottom);
-                let fill = layer
-                    .style
-                    .fill_alpha
-                    .map_or(color.with_alpha(0.28), |a| color.with_alpha(a));
-                out.push(Primitive::polygon(&top, fill, None));
-            }
+            let fill = layer
+                .style
+                .fill_alpha
+                .map_or(color.with_alpha(0.28), |alpha| color.with_alpha(alpha));
+            draw_band(out, prepared, x, lo, hi, fill);
+        }
+        LayerKind::Stream { x, lo, hi } => {
+            let fill = match layer.style.fill_alpha {
+                Some(alpha) => color.with_alpha(alpha * f64::from(color.a) / 255.0),
+                None => color,
+            };
+            draw_band(out, prepared, x, lo, hi, fill);
         }
         LayerKind::ErrorBar {
             x,
@@ -547,6 +538,46 @@ fn draw_hexbin(
             ));
         }
     }
+}
+
+/// Fill a band between `lo` and `hi`, in matplotlib's polygon order: the upper
+/// edge at the first sample, the lower edge forward, then the upper edge back.
+/// Non-finite samples split the band into separate polygons.
+fn draw_band(
+    out: &mut Vec<Primitive>,
+    prepared: &Prepared,
+    x: &[f64],
+    lo: &[f64],
+    hi: &[f64],
+    fill: Color,
+) {
+    let mut run: Vec<(f64, f64, f64)> = Vec::new();
+    let flush = |run: &mut Vec<(f64, f64, f64)>, out: &mut Vec<Primitive>| {
+        if run.len() >= 2 {
+            let mut polygon = Vec::with_capacity(run.len() * 2 + 1);
+            let (first_x, _, first_hi) = run[0];
+            polygon.push((first_x, first_hi));
+            for &(px, plo, _) in run.iter() {
+                polygon.push((px, plo));
+            }
+            for &(px, _, phi) in run.iter().rev() {
+                polygon.push((px, phi));
+            }
+            out.push(Primitive::polygon(&polygon, fill, None));
+        }
+        run.clear();
+    };
+    for index in 0..x.len().min(lo.len()).min(hi.len()) {
+        match (
+            prepared.x.forward(x[index]),
+            prepared.y.forward(lo[index]),
+            prepared.y.forward(hi[index]),
+        ) {
+            (Some(px), Some(plo), Some(phi)) => run.push((px, plo, phi)),
+            _ => flush(&mut run, out),
+        }
+    }
+    flush(&mut run, out);
 }
 
 fn draw_violin(
