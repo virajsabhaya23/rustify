@@ -14,3 +14,4 @@ One line per merged unit: item, PR, merge SHA, key numbers.
 | 2026-12-11 | `plotforge`: stream graph marks (matplotlib wiggle baseline) | #59 | `6b7588c` | matplotlib 3.11.2 at 1e-12 (7 cases, 256 edges); 9,490 B SVG / 10,937 B PDF; 4 bands; 646 tests |
 | 2026-12-11 | `plotforge`: polar axes (matplotlib polar transform) | #62 | `700f37b` | matplotlib 3.11.2 at 1e-9 (5 cases, 131 points); explicit theta labels and a positive radial minimum; 13,721 B SVG / 14,271 B PDF; 666 tests |
 | 2026-12-14 | `plotforge`: legend solver (ink grid, ten matplotlib positions) | #64 | `8dd1113` | matplotlib 3.11.2 anchors (8 cases), centre frame and off-anchor pocket; 11,522 B SVG / 12,047 B PDF; 4 goldens moved; 678 tests |
+| 2026-12-14 | `plotforge`: versioned serde scene payload | #66 | `febf275` | optional `serde`; strict version and unknown fields; 3,498 B Python fixture; 11 golden scenes byte-identical after round-trip; 678 default / 682 feature tests |
