@@ -355,6 +355,28 @@ fn colorbar() -> Figure {
     fig
 }
 
+fn colorbar_label() -> Figure {
+    let x: Vec<f64> = (0..5).map(f64::from).collect();
+    let y: Vec<f64> = (0..4).map(f64::from).collect();
+    let z: Vec<Vec<f64>> = y
+        .iter()
+        .map(|row| {
+            x.iter()
+                .map(|col| ((col * 0.8).sin() + row * 0.6 + 1.0) * 1.2)
+                .collect()
+        })
+        .collect();
+    let mut fig = Figure::new(5.2, 3.7).theme(Theme::paper());
+    fig.axes(0)
+        .heatmap(&x, &y, &z)
+        .colorbar_label("Temperature (K)");
+    fig.axes(0)
+        .set_title("Labelled colour bar")
+        .set_xlabel("column")
+        .set_ylabel("row");
+    fig
+}
+
 fn loglog() -> Figure {
     let x: Vec<f64> = (0..40).map(|i| 10f64.powf(f64::from(i) / 10.0)).collect();
     let y: Vec<f64> = x.iter().map(|v| 2.0 * v.powf(1.5)).collect();
@@ -500,6 +522,12 @@ fn golden_colorbar() {
 }
 
 #[test]
+fn golden_colorbar_label() {
+    let fig = colorbar_label();
+    check_golden("colorbar_label", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_loglog() {
     let fig = loglog();
     check_golden("loglog", &fig.svg(), &fig.pdf());
@@ -532,6 +560,7 @@ fn every_golden_scene_round_trips_through_json() {
         boxplot(),
         heatmap(),
         colorbar(),
+        colorbar_label(),
         loglog(),
         geo_map(),
         minor_grid(),
@@ -567,6 +596,7 @@ fn rendering_is_byte_deterministic() {
         density_panels(),
         heatmap(),
         colorbar(),
+        colorbar_label(),
         loglog(),
         geo_map(),
         minor_grid(),

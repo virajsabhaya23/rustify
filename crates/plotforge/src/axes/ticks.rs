@@ -35,16 +35,20 @@ pub(super) fn tick_text(value: f64, step: f64, format: TickFormat) -> String {
     }
 }
 
-pub(super) fn text_width(text: &str, face: FontFace, size: f64) -> f64 {
-    mathtext::render_mixed(
+pub(super) fn text_metrics(text: &str, face: FontFace, size: f64) -> (f64, f64, f64) {
+    let laid = mathtext::render_mixed(
         text,
         &LayoutOptions {
             font_size: size,
             face,
             display: false,
         },
-    )
-    .width
+    );
+    (laid.width, laid.ascent, laid.descent)
+}
+
+pub(super) fn text_width(text: &str, face: FontFace, size: f64) -> f64 {
+    text_metrics(text, face, size).0
 }
 
 pub(super) fn text_primitive(

@@ -93,3 +93,19 @@ fn heatmap_colorbar_renders_in_both_backends() {
     assert!(!svg.contains("NaN"));
     assert!(plotforge::pdf::validate(&figure.pdf()));
 }
+
+#[test]
+fn colorbar_label_renders_with_units_in_both_backends() {
+    let mut figure = Figure::new(6.0, 4.4).theme(Theme::paper());
+    figure.axes(0).heatmap(
+        &[0.0, 1.0, 2.0],
+        &[0.0, 1.0],
+        &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+    );
+    figure.axes(0).colorbar_label("Temperature (K)");
+    let svg = figure.svg();
+    assert!(svg.contains("Temperature (K)"));
+    assert!(svg.contains("rotate(-90"));
+    assert!(!svg.contains("NaN"));
+    assert!(plotforge::pdf::validate(&figure.pdf()));
+}

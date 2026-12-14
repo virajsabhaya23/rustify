@@ -1,7 +1,7 @@
 # Plan — `plotforge`: colour bars for colour-mapped marks
 
-Status: built and merged 2026-12-14 · #72 (`7daf724`) · ROADMAP 0.2
-`plotforge`
+Status: built and merged 2026-12-14 · #72 (`7daf724`); label follow-up built
+2026-12-14 · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
@@ -27,8 +27,14 @@ mapped through the same norm and colour map as the mark.
   and the measured labels; the panel shrinks to make room. If the remaining
   panel would be smaller than `MIN_PANEL`, the bar is skipped and the panel
   keeps its full width. A range with no width also draws no bar.
-* Off by default. The twelve existing SVG/PDF goldens stay byte-identical; the
-  new four-panel golden pins the feature.
+* `Layer::colorbar_label()` and `Axes::colorbar_label()` add one optional
+  rotated label to the right of the tick labels. The string can include units,
+  for example `"Temperature (K)"`. A bar with no label keeps the old strip
+  exactly; an empty or whitespace-only label clears it. A label taller than the
+  panel is omitted, and a label whose extra width would leave less than
+  `MIN_PANEL` is dropped while the bar remains.
+* Off by default. The thirteen existing SVG/PDF goldens stay byte-identical; the
+  four-panel and single-panel labelled goldens pin the feature.
 
 ## Design
 
@@ -48,6 +54,15 @@ and tick positions therefore use exactly the range the mark used. For an
 automatic contour, `Layer::value_range` is the first-to-last resolved level,
 not the z data range; the lines and the bar both normalise over that span.
 
+When a label is present, the plan measures its width, ascent and descent and
+adds `6 pt` plus the text height to the reserved width. A label wider than the
+panel height is dropped before any width is reserved, and a label that would
+squeeze the panel below `MIN_PANEL` is also dropped; the bar keeps its
+unlabelled geometry in both cases. The label is rotated counter-clockwise,
+centered on the bar, and its baseline starts one ascent after the label gap, so
+the glyph body clears the tick labels and stays inside the measured strip. A
+missing label adds no width and draws nothing.
+
 ## Reference
 
 `scripts/colorbar_reference.py` builds a matplotlib 3.11.2 `imshow` panel and a
@@ -65,27 +80,36 @@ are the contract; the proposed labels are recorded in the fixture for review.
 
 ## Results
 
-* The new golden is 87,895 B SVG / 66,576 B PDF; it was rasterised with Quick
-  Look and inspected. All four bars share their panel's top and bottom, the
-  gradient is smooth, the tick labels are clear of the panel, and no label is
-  clipped.
+* The four-panel golden is 87,895 B SVG / 66,576 B PDF; it was rasterised with
+  Quick Look and inspected. All four bars share their panel's top and bottom,
+  the gradient is smooth, the tick labels are clear of the panel, and no tick
+  label is clipped.
+* The labelled golden is 16,444 B SVG / 13,916 B PDF and was rasterised and
+  inspected: the rotated `Temperature (K)` label is clear of the tick labels,
+  centered on the bar, and inside the figure.
 * Automatic contour levels use the resolved first-to-last span for both the
   lines and the bar; the existing contour golden did not move.
+* A `Temperature (K)` label was rasterised with Quick Look and inspected: it is
+  rotated on the far right, clear of the tick labels, centered on the bar, and
+  inside the figure. The bar with no label is unchanged.
 * Regression coverage: opt-in behaviour and the right-strip geometry, the
   range and map copied from the source mark, the first-layer selection for
   `Axes::colorbar`, all four supported marks, the automatic contour level span,
-  constant ranges, polar panels, the too-narrow skip, the tick reference and
+  constant ranges, polar panels, the too-narrow skip, the tick reference,
+  label placement, the long-label and narrow-panel fallbacks, clearing, and
   both backends.
-* 703 workspace tests pass (707 with `--features serde`); fmt, clippy
+* 712 workspace tests pass (716 with `--features serde`); fmt, clippy
   `-D warnings` and rustdoc `-D warnings` (default and all features) are clean.
 * Existing goldens did not change.
 
 ## Not done
 
-* No horizontal bar, no title/units label, and no multiple bars on one axes.
+* No horizontal bar and no multiple bars on one axes. The label is one string;
+  it is not wrapped or split into title and units, and a label taller than the
+  panel is omitted.
 * No bar for `GeoScatter`, even though it has a value range, or for 1D marks.
 * No discrete contour boundaries, log colour norm, `mincnt` or per-layer colour
   map for hist2d/hexbin. A constant-valued layer has no bar.
-* The strip has fixed geometry rather than matplotlib's `fraction`, `pad` and
-  `aspect` parameters; the tick values are matplotlib-compatible, not the box
-  proportions.
+* The strip has fixed geometry rather than matplotlib's `fraction`, `pad`,
+  `aspect` and `labelpad` parameters; the tick values are
+  matplotlib-compatible, not the box proportions or label padding.

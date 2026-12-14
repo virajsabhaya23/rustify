@@ -182,12 +182,16 @@ point, not another refactor of the solve.
   bar for heatmap, 2D-histogram, hexbin and contour layers; `Axes::colorbar()`
   attaches it to the first supported layer. The bar uses that layer's own value
   range and colour map, shares the panel's top and bottom, and reserves a
-  right-hand strip with its ticks and labels. The 11 ranges and 74 visible tick
-  positions match matplotlib 3.11.2's tick values and normalised positions at
-  `1e-12` (the strip geometry and label format differ;
-  `scripts/colorbar_reference.py`, run with `--check` before a merge). It is
-  off by default, so the twelve existing goldens are unchanged; the new golden
-  is 87,895 B SVG / 66,576 B PDF. 703 tests (707 with `serde`).
+  right-hand strip with its ticks and labels. `Layer::colorbar_label()` and
+  `Axes::colorbar_label()` add one rotated label outside the tick labels; units
+  are part of the string. A label that does not fit is omitted and the bar
+  remains. The 11 ranges and 74 visible tick positions match
+  matplotlib 3.11.2's tick values and normalised positions at `1e-12` (the strip
+  geometry and tick-label format differ; `scripts/colorbar_reference.py`, run
+  with `--check` before a merge). It is off by default, so the thirteen existing
+  goldens are unchanged; the four-panel golden is 87,895 B SVG / 66,576 B PDF,
+  and the labelled golden is 16,444 B SVG / 13,916 B PDF. 712 tests (716 with
+  `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.
