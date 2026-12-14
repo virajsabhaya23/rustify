@@ -184,6 +184,14 @@ opaque scatter layer is one `Path` with one closed subpath per marker, and a
 legend key uses the same shape builder, so a square key is a `Path` where 0.1
 emitted `Rect`. Both backends render the same geometry.
 
+With the optional `serde` feature, `Scene` and every contained type implement
+`serde::Serialize` and `serde::Deserialize`; field names and enum tags are
+`snake_case`. Cached scenes use `ScenePayload { version, scene }`;
+`ScenePayload::into_scene` rejects unknown versions, and unknown fields are
+`serde` errors. The wire shape is additive and does not change this contract.
+JSON parsers must round-trip `f64` exactly; callers enable
+`serde_json/float_roundtrip`, as plotforge's tests do.
+
 `plotforge::Figure` façade (used by `plotforge-live`, keep stable):
 
 ```rust

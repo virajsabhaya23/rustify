@@ -13,6 +13,8 @@ use crate::color::Color;
 
 /// An axis-aligned rectangle.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct Rect {
     /// Left edge.
     pub x: f64,
@@ -98,6 +100,8 @@ impl Rect {
 
 /// Dash pattern for a stroke.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct Dash {
     /// Alternating on/off lengths in points.
     pub pattern: Vec<f64>,
@@ -124,6 +128,8 @@ impl Dash {
 
 /// How a path or outline is stroked.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct StrokeStyle {
     /// Line width in points.
     pub width: f64,
@@ -160,6 +166,8 @@ impl Default for StrokeStyle {
 
 /// One step of a path.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum PathOp {
     /// Start a new subpath at `(x, y)`.
     MoveTo(f64, f64),
@@ -199,6 +207,8 @@ impl PathOp {
 
 /// Horizontal alignment of a text block relative to its anchor point.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Anchor {
     /// Text starts at the anchor.
     #[default]
@@ -211,6 +221,9 @@ pub enum Anchor {
 
 /// A drawing primitive in device space.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub enum Primitive {
     /// A filled and/or stroked path.
     Path {
@@ -452,6 +465,8 @@ impl Primitive {
 
 /// A complete figure ready for a backend.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct Scene {
     /// Width in points.
     pub width: f64,

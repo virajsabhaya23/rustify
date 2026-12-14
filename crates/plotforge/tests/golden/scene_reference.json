@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "scene": {
+    "width": 240.0,
+    "height": 160.0,
+    "background": null,
+    "primitives": [
+      {
+        "path": {
+          "ops": [
+            {
+              "move_to": [
+                10.0,
+                20.0
+              ]
+            },
+            {
+              "line_to": [
+                40.0,
+                20.0
+              ]
+            },
+            {
+              "cubic_to": {
+                "x1": 50.0,
+                "y1": 20.0,
+                "x2": 60.0,
+                "y2": 40.0,
+                "x": 70.0,
+                "y": 40.0
+              }
+            },
+            "close"
+          ],
+          "stroke": {
+            "width": 1.25,
+            "color": {
+              "r": 0,
+              "g": 114,
+              "b": 178,
+              "a": 255
+            },
+            "dash": {
+              "pattern": [
+                3.0,
+                2.0
+              ],
+              "offset": 0.5
+            }
+          },
+          "fill": null
+        }
+      },
+      {
+        "rect": {
+          "rect": {
+            "x": 100.0,
+            "y": 20.0,
+            "w": 30.0,
+            "h": 20.0
+          },
+          "fill": {
+            "r": 230,
+            "g": 159,
+            "b": 0,
+            "a": 128
+          },
+          "stroke": null
+        }
+      },
+      {
+        "text": {
+          "x": 120.0,
+          "y": 80.0,
+          "width": 86.5,
+          "runs": [
+            {
+              "x": 0.0,
+              "baseline": 7.0,
+              "text": "ΔT",
+              "face": "serif",
+              "size": 10.0,
+              "italic": false,
+              "bold": true
+            },
+            {
+              "x": 18.0,
+              "baseline": 7.0,
+              "text": " (K)",
+              "face": "sans_serif",
+              "size": 8.0,
+              "italic": true,
+              "bold": false
+            }
+          ],
+          "anchor": "middle",
+          "angle": 0.25,
+          "color": {
+            "r": 17,
+            "g": 20,
+            "b": 24,
+            "a": 255
+          }
+        }
+      },
+      {
+        "group": {
+          "clip": {
+            "x": 10.0,
+            "y": 100.0,
+            "w": 200.0,
+            "h": 40.0
+          },
+          "children": [
+            {
+              "rect": {
+                "rect": {
+                  "x": 20.0,
+                  "y": 110.0,
+                  "w": 50.0,
+                  "h": 20.0
+                },
+                "fill": {
+                  "r": 0,
+                  "g": 158,
+                  "b": 115,
+                  "a": 255
+                },
+                "stroke": null
+              }
+            },
+            {
+              "path": {
+                "ops": [
+                  {
+                    "move_to": [
+                      80.0,
+                      120.0
+                    ]
+                  },
+                  {
+                    "line_to": [
+                      130.0,
+                      120.0
+                    ]
+                  }
+                ],
+                "stroke": {
+                  "width": 0.75,
+                  "color": {
+                    "r": 213,
+                    "g": 94,
+                    "b": 0,
+                    "a": 255
+                  },
+                  "dash": null
+                },
+                "fill": null
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

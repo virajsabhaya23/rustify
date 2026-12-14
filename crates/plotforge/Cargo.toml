@@ -12,14 +12,19 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# `Scene: Serialize + Deserialize` for caching and remote rendering.
+serde = ["dep:serde", "mathtext/serde"]
+
 [dependencies]
 mathtext.workspace = true
 geoproj.workspace = true
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion.workspace = true
 proptest.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [[bench]]
 name = "render"

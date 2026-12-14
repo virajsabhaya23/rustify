@@ -150,7 +150,18 @@ point, not another refactor of the solve.
   (`scripts/legend_reference.py`); a labelled 100k-point line stays bounded. The
   new golden is 11,522 B SVG / 12,047 PDF; line+scatter, grouped bar, stream
   and log–log goldens moved to the new positions. 678 tests.
-* `serde` representation of `Scene` for caching and remote rendering.
+* ~~**`serde` scene representation**~~ — closed 2026-12-14. The optional
+  `serde` feature derives `Serialize`/`Deserialize` for `Scene` and every type
+  it contains, with `snake_case` tags; `mathtext/serde` covers `TextRun` and
+  `FontFace`. A cache uses the versioned `ScenePayload`; unknown versions and
+  unknown fields are errors, so a newer payload cannot be rendered without its
+  new data. A Python-built fixture with all four primitive variants, a nested
+  group and two mixed text runs round-trips exactly
+  (`scripts/scene_reference.py --check`). All eleven golden scenes keep
+  `PartialEq` and re-render byte-identical SVG and PDF after a round-trip. The
+  first run showed that `serde_json` does not preserve every `f64` bit by
+  default; plotforge's tests enable `float_roundtrip`, and callers must do the
+  same. 682 tests with the feature (678 default).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.
