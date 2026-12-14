@@ -251,6 +251,7 @@ pub(super) fn prepare(axes: &Axes, cell: Rect, theme: &Theme) -> Option<Prepared
         legend,
         marks: Vec::new(),
         polar: Some(polar),
+        colorbar: None,
     })
 }
 

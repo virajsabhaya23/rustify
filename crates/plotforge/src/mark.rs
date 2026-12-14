@@ -324,6 +324,18 @@ impl LayerKind {
             LayerKind::Line { .. } | LayerKind::Scatter { .. } | LayerKind::Step { .. }
         )
     }
+
+    /// Whether this mark has a value range that a colour bar can show.
+    #[must_use]
+    pub(crate) fn supports_colorbar(&self) -> bool {
+        matches!(
+            self,
+            LayerKind::Heatmap { .. }
+                | LayerKind::Hist2d { .. }
+                | LayerKind::HexBin { .. }
+                | LayerKind::Contour { .. }
+        )
+    }
 }
 
 /// A dataset plus its style.
@@ -332,6 +344,8 @@ pub struct Layer {
     pub(crate) kind: LayerKind,
     pub(crate) style: Style,
     pub(crate) index: usize,
+    /// Whether this layer asked for a colour bar.
+    pub(crate) colorbar: bool,
 }
 
 impl Layer {
@@ -340,6 +354,7 @@ impl Layer {
             kind,
             style: Style::default(),
             index,
+            colorbar: false,
         }
     }
 
@@ -400,6 +415,27 @@ impl Layer {
     /// Set the fill opacity.
     pub fn fill_alpha(&mut self, alpha: f64) -> &mut Self {
         self.style.fill_alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Draw a vertical colour bar for this layer's value range.
+    ///
+    /// Only heatmap, 2D-histogram, hexbin and contour layers have a colour
+    /// range; other layers ignore the flag. An axes draws one bar, from the
+    /// first flagged layer that supports it. A layer whose range has no width,
+    /// a panel too narrow for the strip, or a polar panel draws no bar. The bar
+    /// is off by default, so figures that do not ask for one are unchanged.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(&[0.0, 1.0, 2.0], &[0.0, 1.0], &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]])
+    ///     .colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn colorbar(&mut self) -> &mut Self {
+        self.colorbar = true;
         self
     }
 

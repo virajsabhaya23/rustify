@@ -72,7 +72,7 @@ Updated 2026-12-14.
   `Serialize`/`Deserialize` for `Scene` and its types, with `mathtext/serde`
   covering `TextRun` and `FontFace`. A versioned `ScenePayload` rejects unknown
   versions and unknown fields. A Python-built 3,498 B fixture with all four
-  primitive variants round-trips exactly, and all twelve golden scenes re-render
+  primitive variants round-trips exactly, and all thirteen golden scenes re-render
   byte-identical SVG and PDF after a round-trip. The first run exposed a 1 ULP
   coordinate shift from `serde_json`'s default parser; plotforge's tests enable
   `float_roundtrip`, and its docs tell callers to do the same. 691 tests with the
@@ -90,7 +90,15 @@ Updated 2026-12-14.
   `1e-12`; a scene test counts 16 minors per axis, and the new golden is
   12,964 B SVG / 10,535 B PDF. Existing goldens did not move; 690 tests (694
   with `serde`).
-* `plotforge` PDF output is pinned by twelve committed byte goldens, beside SVG.
+* `plotforge` colour bars: `Layer::colorbar()` marks a heatmap, 2D histogram,
+  hexbin or contour layer and `Axes::colorbar()` picks the first supported
+  layer with a value range. The vertical strip uses the layer's own range and
+  colour map, shares the panel's top and bottom, and reserves its tick labels
+  on the right. Eleven matplotlib 3.11.2 ranges and 74 visible tick positions
+  match within `1e-12` (`scripts/colorbar_reference.py --check`); a new
+  four-panel golden is 87,895 B SVG / 66,576 B PDF. Existing goldens did not
+  move; 700 tests (704 with `serde`).
+* `plotforge` PDF output is pinned by thirteen committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -128,9 +136,9 @@ Updated 2026-12-14.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **690 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **694 passed, 0 failed** · golden
-files committed for mathtext and twelve plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **700 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **704 passed, 0 failed** · golden
+files committed for mathtext and thirteen plotforge figures in SVG and PDF.
 
 ## Known problems
 

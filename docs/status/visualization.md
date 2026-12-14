@@ -8,7 +8,7 @@ Updated 2026-12-14.
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
-KDE), 17 marks, two-pass axes
+KDE), 17 marks, colour bars, two-pass axes
 layout with measured labels, a legend solver over a 2 pt ink grid, 5 themes,
 SVG and PDF backends, faceting, geo axes via `geoproj`, and an optional
 `serde` scene representation.
@@ -146,17 +146,17 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All twelve golden figures also survive
+it back to an equal JSON value. All thirteen golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
-primitive in those twelve scenes.
+primitive in the golden scenes.
 
 The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 690
-tests pass by default and 694 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 700
+tests pass by default and 704 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -182,6 +182,30 @@ minors per axis for a `0…10`/`0…1` figure, and the new golden is 12,964 B SV
 10,535 B PDF. It was rasterised once with Quick Look and inspected: major grid
 at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 
+## Colour bars
+
+`Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin or
+contour layer; `Axes::colorbar()` attaches it to the first supported layer that
+has a value range. The bar uses that layer's range and colour map (the layer
+override for heatmaps and contours, the theme map for count marks), shares the
+panel's top and bottom, and reserves a right-hand strip for the bar, its tick
+marks and the measured labels. The panel shrinks by that strip; if it would
+become smaller than the minimum panel, the bar is skipped and the panel keeps
+its width. A constant-valued layer draws no bar. One bar per axes is drawn,
+from the first flagged supported layer; other marks ignore the flag, and a
+polar panel has no bar.
+
+The reference (`scripts/colorbar_reference.py`, run with `--check` before a
+merge) builds matplotlib 3.11.2's default vertical `Colorbar` for 11 ranges
+from `0…1` to `1…1000`, including a negative range. The 74 visible tick
+positions match `nice_ticks(..., 8)` at `1e-12`; labels follow `fmt::tick`, so
+trailing zeros are trimmed where matplotlib prints `0.50` or `1.00`. The new
+golden is 87,895 B SVG / 66,576 B PDF, with four bars. It was rasterised once
+with Quick Look and inspected: every bar shares its panel's top and bottom, the
+gradients are smooth, and no label is clipped. The contour layer's automatic
+levels now normalise over the same value range as its bar, so line colours and
+the key agree.
+
 ## PNG spike
 
 2026-12-14: PNG export was a spike, not a feature. An in-crate writer (adaptive
@@ -199,11 +223,13 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Twelve SVG and twelve PDF goldens
-compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-violin, stream graph, 2D histogram and hexbin, polar panel, legend solver,
-heatmap, log–log, geo, minor grid). The linear minor reference matches
-matplotlib 3.11.2 within `1e-12` (`scripts/minortick_reference.py --check`).
+Unit, integration and doc tests, 0 failures. Thirteen SVG and thirteen PDF
+goldens compared byte-for-byte (line/scatter with mathtext, grouped bar,
+boxplot, violin, stream graph, 2D histogram and hexbin, polar panel, legend
+solver, heatmap, colour bars, log–log, geo, minor grid). The linear minor
+reference matches matplotlib 3.11.2 within `1e-12`
+(`scripts/minortick_reference.py --check`), and the colour-bar tick reference
+matches at the same tolerance (`scripts/colorbar_reference.py --check`).
 PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
@@ -257,7 +283,9 @@ placement is confined to the panel on a 2 pt grid; type shrinks only to 50 %,
 after which rows that do not fit are dropped, and a label can still be wider
 than the panel; linear minor ticks and the minor grid are opt-in and carry no
 labels, the minor grid uses half the major width and 55 % alpha, and polar
-panels keep their own grid;
+panels keep their own grid; colour bars are vertical, carry no title or units,
+and are limited to one per axes with fixed strip geometry (no horizontal bar,
+log norm, discrete contour boundaries or `GeoScatter` bar);
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
 reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline

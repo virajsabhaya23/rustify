@@ -299,6 +299,62 @@ fn heatmap() -> Figure {
     fig
 }
 
+fn colorbar() -> Figure {
+    let x: Vec<f64> = (0..6).map(f64::from).collect();
+    let y: Vec<f64> = (0..5).map(f64::from).collect();
+    let z: Vec<Vec<f64>> = y
+        .iter()
+        .map(|row| {
+            x.iter()
+                .map(|col| ((col * 0.7).sin() * (row * 0.5).cos() + 1.0) * 1.5)
+                .collect()
+        })
+        .collect();
+    let points_x: Vec<f64> = (0..90)
+        .map(|index| {
+            let t = f64::from(index);
+            2.5 + 1.8 * (t * 0.31).cos() + 0.4 * (t * 0.13).sin()
+        })
+        .collect();
+    let points_y: Vec<f64> = (0..90)
+        .map(|index| {
+            let t = f64::from(index);
+            2.0 + 1.6 * (t * 0.23).sin() + 0.3 * (t * 0.17).cos()
+        })
+        .collect();
+
+    let mut fig = Figure::new(7.2, 5.2)
+        .subplots(2, 2)
+        .title("Colour bars")
+        .margins(plotforge::Margins {
+            left: 14.0,
+            ..plotforge::Margins::default()
+        });
+    fig.axes(0).heatmap(&x, &y, &z).colorbar();
+    fig.axes(0)
+        .set_title("Heatmap")
+        .set_xlabel("column")
+        .set_ylabel("row");
+    fig.axes(1).hist2d(&points_x, &points_y, 7, 6).colorbar();
+    fig.axes(1)
+        .set_title("2D histogram")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$");
+    fig.axes(2).hexbin(&points_x, &points_y, 9).colorbar();
+    fig.axes(2)
+        .set_title("Hexbin")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$");
+    fig.axes(3)
+        .contour(&x, &y, &z, &[0.5, 1.0, 1.5, 2.0, 2.5])
+        .colorbar();
+    fig.axes(3)
+        .set_title("Contour")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$");
+    fig
+}
+
 fn loglog() -> Figure {
     let x: Vec<f64> = (0..40).map(|i| 10f64.powf(f64::from(i) / 10.0)).collect();
     let y: Vec<f64> = x.iter().map(|v| 2.0 * v.powf(1.5)).collect();
@@ -438,6 +494,12 @@ fn golden_heatmap() {
 }
 
 #[test]
+fn golden_colorbar() {
+    let fig = colorbar();
+    check_golden("colorbar", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_loglog() {
     let fig = loglog();
     check_golden("loglog", &fig.svg(), &fig.pdf());
@@ -469,6 +531,7 @@ fn every_golden_scene_round_trips_through_json() {
         polar(),
         boxplot(),
         heatmap(),
+        colorbar(),
         loglog(),
         geo_map(),
         minor_grid(),
@@ -503,6 +566,7 @@ fn rendering_is_byte_deterministic() {
         legend_pocket(),
         density_panels(),
         heatmap(),
+        colorbar(),
         loglog(),
         geo_map(),
         minor_grid(),

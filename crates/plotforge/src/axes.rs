@@ -10,7 +10,8 @@
 //! That is why `set_ylabel("$\\Delta T$ (K)")` never overlaps the tick labels,
 //! and why a log axis with `10^-12` ticks still lays out correctly.
 
-use crate::canvas::{Primitive, Rect, Scene, StrokeStyle};
+use crate::canvas::{Anchor, Primitive, Rect, Scene, StrokeStyle};
+use crate::color::ColorMap;
 use crate::fmt;
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, StepWhere};
@@ -29,11 +30,17 @@ pub use self::legend::LegendPos;
 use self::marks::{BarContext, draw_layer};
 use self::polar::PolarGeometry;
 pub use self::ticks::TickFormat;
-use self::ticks::{text_width, tick_text};
+use self::ticks::{text_primitive, text_width, tick_text};
 
 const TICK_PAD: f64 = 2.5;
 const LABEL_PAD: f64 = 5.0;
 const MIN_PANEL: f64 = 24.0;
+/// Width of the colour-bar strip in points.
+const COLORBAR_WIDTH: f64 = 9.0;
+/// Gap between the panel and the colour-bar strip.
+const COLORBAR_GAP: f64 = 6.0;
+/// Stacked bands that make the continuous colour ramp.
+const COLORBAR_BANDS: usize = 128;
 
 /// One axes panel: data layers plus presentation settings.
 //
@@ -138,6 +145,44 @@ impl Axes {
     #[must_use]
     pub fn layers_mut(&mut self) -> &mut [Layer] {
         &mut self.layers
+    }
+
+    /// Draw a colour bar for the first colour-mapped layer.
+    ///
+    /// A heatmap, 2D histogram, hexbin or contour layer carries the value
+    /// range and colour map. This is a convenience for the common case where
+    /// the axes has one such layer; use [`Layer::colorbar`] to choose another
+    /// layer when there are several. One bar is drawn per axes; polar panels
+    /// do not draw one, and the flag is off by default.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0).heatmap(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[0.0, 1.0],
+    ///     &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]],
+    /// );
+    /// fig.axes(0).colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn colorbar(&mut self) -> &mut Self {
+        if self
+            .layers
+            .iter()
+            .any(|layer| layer.colorbar && layer.kind.supports_colorbar())
+        {
+            return self;
+        }
+        if let Some(layer) = self.layers.iter_mut().find(|layer| {
+            layer.kind.supports_colorbar()
+                && layer
+                    .value_range()
+                    .is_some_and(|(low, high)| high - low > 1e-12)
+        }) {
+            layer.colorbar = true;
+        }
+        self
     }
 
     fn push(&mut self, kind: LayerKind) -> &mut Layer {
@@ -638,9 +683,48 @@ pub(crate) struct Prepared {
     pub marks: Vec<Primitive>,
     /// Set when the panel is drawn in polar coordinates.
     pub polar: Option<PolarGeometry>,
+    /// Colour-bar geometry and ticks, when the axes asked for one.
+    pub colorbar: Option<Colorbar>,
+}
+
+/// A colour bar attached to the right of a panel.
+#[derive(Debug)]
+pub(crate) struct Colorbar {
+    pub bar: Rect,
+    pub scale: Scale,
+    pub ticks: Vec<(f64, String)>,
+    pub cmap: ColorMap,
+}
+
+/// The colour-bar values and labels measured before the panel width is fixed.
+struct ColorbarPlan {
+    low: f64,
+    high: f64,
+    cmap: ColorMap,
+    ticks: Vec<(f64, String)>,
 }
 
 impl Axes {
+    /// The first flagged colour-mapped layer and the range it paints with.
+    fn colorbar_source(&self, theme: &Theme) -> Option<(f64, f64, ColorMap)> {
+        let layer = self
+            .layers
+            .iter()
+            .find(|layer| layer.colorbar && layer.kind.supports_colorbar())?;
+        let cmap = match &layer.kind {
+            LayerKind::Heatmap { cmap, .. } | LayerKind::Contour { cmap, .. } => {
+                cmap.unwrap_or(theme.cmap)
+            }
+            LayerKind::Hist2d { .. } | LayerKind::HexBin { .. } => theme.cmap,
+            _ => return None,
+        };
+        let (low, high) = layer.value_range()?;
+        if !(low.is_finite() && high.is_finite()) || high - low <= 1e-12 {
+            return None;
+        }
+        Some((low, high, cmap))
+    }
+
     pub(super) fn data_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         let mut acc: Option<(f64, f64, f64, f64)> = None;
         for layer in &self.layers {
@@ -851,11 +935,59 @@ impl Axes {
         let bottom = cell.bottom()
             - (theme.tick_len + TICK_PAD + x_label_height + x_axis_label_space + LABEL_PAD);
         let top = cell.y + title_space;
-        let right = cell.right() - 6.0;
+        let mut right = cell.right() - 6.0;
+        let mut colorbar_plan = None;
+        if bottom - top >= MIN_PANEL {
+            if let Some((low, high, cmap)) = self.colorbar_source(theme) {
+                let target = ((bottom - top) / (theme.tick_size * 1.8)).floor() as usize;
+                let ticks = scale::nice_ticks(low, high, target.clamp(3, 8));
+                let mut colorbar_ticks = Vec::new();
+                let mut label_width = 0.0_f64;
+                for value in ticks
+                    .values
+                    .iter()
+                    .copied()
+                    .filter(|value| *value >= low - 1e-9 && *value <= high + 1e-9)
+                {
+                    let label = tick_text(value, ticks.step, TickFormat::Auto);
+                    label_width = label_width.max(text_width(&label, face, theme.tick_size));
+                    colorbar_ticks.push((value, label));
+                }
+                let reserved =
+                    COLORBAR_GAP + COLORBAR_WIDTH + theme.tick_len + TICK_PAD + label_width;
+                if right - left - reserved >= MIN_PANEL {
+                    right -= reserved;
+                    colorbar_plan = Some(ColorbarPlan {
+                        low,
+                        high,
+                        cmap,
+                        ticks: colorbar_ticks,
+                    });
+                }
+            }
+        }
         if right - left < MIN_PANEL || bottom - top < MIN_PANEL {
             return None;
         }
         let panel = Rect::new(left, top, right - left, bottom - top);
+        let colorbar = colorbar_plan.map(|plan| {
+            let bar = Rect::new(
+                panel.right() + COLORBAR_GAP,
+                panel.y,
+                COLORBAR_WIDTH,
+                panel.h,
+            );
+            Colorbar {
+                bar,
+                scale: Scale::new(
+                    ScaleKind::Linear,
+                    (plan.low, plan.high),
+                    (bar.bottom(), bar.y),
+                ),
+                ticks: plan.ticks,
+                cmap: plan.cmap,
+            }
+        });
 
         let x = Scale::new(self.xscale, xlim, (panel.x, panel.right()));
         let y = Scale::new(self.yscale, ylim, (panel.bottom(), panel.y));
@@ -909,6 +1041,7 @@ impl Axes {
             legend: None,
             marks: Vec::new(),
             polar: None,
+            colorbar: None,
         };
         let marks = self.mark_primitives(&probe, theme);
         let legend = if self.show_legend {
@@ -930,6 +1063,7 @@ impl Axes {
             legend,
             marks,
             polar: None,
+            colorbar,
         })
     }
 
@@ -1078,6 +1212,55 @@ impl Axes {
 
         self.draw_ticks(&prepared, theme, scene);
         Self::draw_legend(&prepared, theme, scene);
+        Self::draw_colorbar(&prepared, theme, scene);
+    }
+
+    /// Paint the colour strip, its outline and right-hand ticks.
+    fn draw_colorbar(prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
+        let Some(colorbar) = &prepared.colorbar else {
+            return;
+        };
+        let band_height = colorbar.bar.h / COLORBAR_BANDS as f64;
+        let mut bands = Vec::with_capacity(COLORBAR_BANDS);
+        for index in 0..COLORBAR_BANDS {
+            let t = (index as f64 + 0.5) / COLORBAR_BANDS as f64;
+            let y = colorbar.bar.bottom() - (index + 1) as f64 * band_height;
+            bands.push(Primitive::Rect {
+                rect: Rect::new(colorbar.bar.x, y, colorbar.bar.w, band_height + 0.05),
+                fill: Some(colorbar.cmap.sample(t)),
+                stroke: None,
+            });
+        }
+        scene.push(Primitive::Group {
+            clip: Some(colorbar.bar),
+            children: bands,
+        });
+        let stroke = StrokeStyle::new(theme.spine_width.max(0.4), theme.axis_line);
+        scene.push(Primitive::Rect {
+            rect: colorbar.bar,
+            fill: None,
+            stroke: Some(stroke.clone()),
+        });
+        for (value, label) in &colorbar.ticks {
+            let Some(y) = colorbar.scale.forward(*value) else {
+                continue;
+            };
+            scene.push(Primitive::segment(
+                (colorbar.bar.right(), y),
+                (colorbar.bar.right() + theme.tick_len, y),
+                stroke.clone(),
+            ));
+            scene.push(text_primitive(
+                colorbar.bar.right() + theme.tick_len + TICK_PAD,
+                y + theme.tick_size * 0.35,
+                label,
+                theme.tick_size,
+                theme.face,
+                theme.axis_text,
+                Anchor::Start,
+                0.0,
+            ));
+        }
     }
 
     fn draw_geo_graticule(&self, prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
@@ -1199,6 +1382,132 @@ mod tests {
             .prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
             .expect("empty axes get 0..1 limits");
         assert!(prepared.panel.w > 0.0);
+    }
+
+    fn heatmap_axes() -> Axes {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+        );
+        axes
+    }
+
+    #[test]
+    fn colorbar_is_opt_in_and_reserves_the_right_strip() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 280.0);
+        let mut axes = heatmap_axes();
+        let plain = axes.prepare(cell, &theme).expect("plain panel fits");
+        assert!(plain.colorbar.is_none());
+        axes.colorbar();
+        let with = axes.prepare(cell, &theme).expect("colour-bar panel fits");
+        let colorbar = with.colorbar.as_ref().expect("colour bar is present");
+        assert!(with.panel.right() < plain.panel.right());
+        assert!((colorbar.bar.y - with.panel.y).abs() < 1e-12);
+        assert!((colorbar.bar.h - with.panel.h).abs() < 1e-12);
+        assert!(colorbar.bar.x >= with.panel.right());
+        assert!(colorbar.ticks.len() >= 4);
+        for (value, label) in &colorbar.ticks {
+            assert_ne!(label.as_str(), "");
+            let y = colorbar.scale.forward(*value).expect("tick maps");
+            assert!(y >= colorbar.bar.y - 1e-9);
+            assert!(y <= colorbar.bar.bottom() + 1e-9);
+        }
+    }
+
+    #[test]
+    fn axes_colorbar_chooses_the_first_colour_layer() {
+        let mut axes = Axes::new();
+        axes.line(&[0.0, 1.0], &[0.0, 1.0]);
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+        );
+        axes.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        axes.colorbar();
+        assert!(!axes.layers()[0].colorbar, "a line has no value range");
+        assert!(axes.layers()[1].colorbar);
+        assert!(!axes.layers()[2].colorbar);
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
+            .expect("panel fits");
+        assert!(prepared.colorbar.is_some());
+    }
+
+    #[test]
+    fn every_colour_mapped_mark_can_attach_a_colorbar() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 280.0);
+        let mut histogram = Axes::new();
+        histogram.hist2d(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 4, 4);
+        histogram.colorbar();
+        assert!(
+            histogram
+                .prepare(cell, &theme)
+                .expect("hist2d fits")
+                .colorbar
+                .is_some()
+        );
+        let mut hexbin = Axes::new();
+        hexbin.hexbin(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 6);
+        hexbin.colorbar();
+        assert!(
+            hexbin
+                .prepare(cell, &theme)
+                .expect("hexbin fits")
+                .colorbar
+                .is_some()
+        );
+        let mut contour = Axes::new();
+        contour.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        contour.colorbar();
+        assert!(
+            contour
+                .prepare(cell, &theme)
+                .expect("contour fits")
+                .colorbar
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn unsupported_layer_colorbar_is_ignored() {
+        let mut axes = Axes::new();
+        axes.line(&[0.0, 1.0], &[0.0, 1.0]).colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
+            .expect("line panel fits");
+        assert!(prepared.colorbar.is_none());
+        axes.colorbar();
+        assert!(
+            axes.prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
+                .expect("line panel still fits")
+                .colorbar
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn colorbar_is_skipped_when_the_panel_cannot_fit() {
+        let mut axes = heatmap_axes();
+        axes.colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 60.0, 200.0), &Theme::paper())
+            .expect("the panel still fits without the bar");
+        assert!(prepared.colorbar.is_none());
     }
 
     #[test]

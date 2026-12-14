@@ -341,17 +341,14 @@ pub(super) fn draw_layer(
             cmap,
         } => {
             let map = cmap.unwrap_or(theme.cmap);
+            let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
             let mut resolved = levels.clone();
             if resolved.len() < 2 {
-                if let Some((low, high)) = layer.value_range() {
-                    resolved = (0..6)
-                        .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
-                        .collect();
-                }
+                resolved = (0..6)
+                    .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
+                    .collect();
             }
             if resolved.len() >= 2 {
-                let low = resolved[0];
-                let high = resolved[resolved.len() - 1];
                 for level in resolved {
                     let t = if (high - low).abs() < 1e-15 {
                         0.5
