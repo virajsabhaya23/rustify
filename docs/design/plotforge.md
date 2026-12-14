@@ -70,7 +70,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   `axes/placement.rs` solves placement over an ink grid,
   `axes/polar.rs` owns the circular layout, polar projection and grid,
   `axes/marks.rs` turns layers into device-space primitives, and
-  `axes/colorbar.rs` owns the right-hand strip, its ticks and its gradient.
+  `axes/colorbar.rs` owns the right-hand strip, its ticks, its gradient and its
+  optional label.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
   reserve per path) instead of building a temporary string per primitive. The PDF
@@ -92,7 +93,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Thirteen committed SVG and thirteen committed
+1. **Verified, not just rendered.** Fourteen committed SVG and fourteen committed
    PDF goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -119,7 +120,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — thirteen SVG and thirteen PDF byte-compared goldens, PDF structure
+1. **Verification** — fourteen SVG and fourteen PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.

@@ -347,6 +347,8 @@ pub struct Layer {
     pub(crate) index: usize,
     /// Whether this layer asked for a colour bar.
     pub(crate) colorbar: bool,
+    /// Optional colour-bar label; units are part of the string.
+    pub(crate) colorbar_label: Option<String>,
 }
 
 impl Layer {
@@ -356,6 +358,7 @@ impl Layer {
             style: Style::default(),
             index,
             colorbar: false,
+            colorbar_label: None,
         }
     }
 
@@ -424,8 +427,9 @@ impl Layer {
     /// Only heatmap, 2D-histogram, hexbin and contour layers support a bar;
     /// other layers ignore the flag. An axes draws one bar, from the
     /// first flagged layer that supports it. A layer whose range has no width,
-    /// a panel too narrow for the strip, or a polar panel draws no bar. The bar
-    /// is off by default, so figures that do not ask for one are unchanged.
+    /// a panel too narrow for the strip, or a polar panel draws no bar. Call
+    /// [`Layer::colorbar_label`] to add a label. The bar is off by default, so
+    /// figures that do not ask for one are unchanged.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -437,6 +441,35 @@ impl Layer {
     /// ```
     pub fn colorbar(&mut self) -> &mut Self {
         self.colorbar = true;
+        self
+    }
+
+    /// Whether this layer contributes the axes colour bar.
+    pub(crate) fn colorbar_active(&self) -> bool {
+        self.colorbar && self.kind.supports_colorbar()
+    }
+
+    /// Draw a vertical colour bar with an optional label.
+    ///
+    /// The label may include units, for example `"Temperature (K)"`. It is
+    /// rotated and placed to the right of the tick labels, inside the same
+    /// measured strip as the bar. Calling this method turns the bar on; an
+    /// empty or whitespace-only label clears the label but keeps the bar. A
+    /// label that does not fit is omitted; the bar remains when it fits without
+    /// the label.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(&[0.0, 1.0, 2.0], &[0.0, 1.0], &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]])
+    ///     .colorbar_label("Temperature (K)");
+    /// assert!(fig.svg().contains("Temperature"));
+    /// ```
+    pub fn colorbar_label(&mut self, label: impl Into<String>) -> &mut Self {
+        let label = label.into();
+        self.colorbar = true;
+        self.colorbar_label = (!label.trim().is_empty()).then_some(label);
         self
     }
 

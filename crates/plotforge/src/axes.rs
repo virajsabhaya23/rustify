@@ -142,14 +142,14 @@ impl Axes {
         &mut self.layers
     }
 
-    /// Draw a colour bar for the first colour-mapped layer.
+    /// Draw a colour bar for the first supported layer.
     ///
     /// A heatmap, 2D histogram, hexbin or contour layer carries the value
     /// range and colour map. This is a convenience for the common case where
     /// the axes has one such layer; use [`Layer::colorbar`] to choose another
     /// layer when there are several. One bar is drawn per axes; polar panels,
-    /// degenerate ranges and panels too narrow for the strip draw none. The
-    /// flag is off by default.
+    /// degenerate ranges and panels too narrow for the strip draw none. Call
+    /// [`Axes::colorbar_label`] to add a label. The flag is off by default.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -163,11 +163,7 @@ impl Axes {
     /// assert!(fig.svg().contains("<svg"));
     /// ```
     pub fn colorbar(&mut self) -> &mut Self {
-        if self
-            .layers
-            .iter()
-            .any(|layer| layer.colorbar && layer.kind.supports_colorbar())
-        {
+        if self.layers.iter().any(Layer::colorbar_active) {
             return self;
         }
         if let Some(layer) = self
@@ -176,6 +172,35 @@ impl Axes {
             .find(|layer| layer.kind.supports_colorbar())
         {
             layer.colorbar = true;
+        }
+        self
+    }
+
+    /// Draw a colour bar with an optional label for the first supported layer.
+    ///
+    /// The label may include units, for example `"Temperature (K)"`. It is
+    /// rotated and placed to the right of the bar's tick labels. This is the
+    /// same shortcut as [`Axes::colorbar`]: it uses the first flagged layer
+    /// when one exists, otherwise the first supported layer. An empty or
+    /// whitespace-only label clears the label but keeps the bar. A label that
+    /// does not fit is omitted; the bar remains when it fits without the label.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0).heatmap(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[0.0, 1.0],
+    ///     &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]],
+    /// );
+    /// fig.axes(0).colorbar_label("Temperature (K)");
+    /// assert!(fig.svg().contains("Temperature"));
+    /// ```
+    pub fn colorbar_label(&mut self, label: impl Into<String>) -> &mut Self {
+        let label = label.into();
+        self.colorbar();
+        if let Some(index) = self.layers.iter().position(Layer::colorbar_active) {
+            self.layers[index].colorbar_label(label);
         }
         self
     }
@@ -899,7 +924,7 @@ impl Axes {
             return None;
         }
         let panel = Rect::new(left, top, right - left, bottom - top);
-        let colorbar = colorbar_plan.map(|plan| plan.build(panel));
+        let colorbar = colorbar_plan.map(|plan| plan.build(panel, theme));
 
         let x = Scale::new(self.xscale, xlim, (panel.x, panel.right()));
         let y = Scale::new(self.yscale, ylim, (panel.bottom(), panel.y));
@@ -1154,6 +1179,7 @@ impl Axes {
 
 #[cfg(test)]
 mod tests {
+    use super::ticks::text_metrics;
     use super::*;
 
     fn axes_with_line() -> Axes {
@@ -1287,6 +1313,144 @@ mod tests {
     }
 
     #[test]
+    fn colorbar_label_widens_the_strip_and_clears_the_ticks() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 440.0, 300.0);
+        let mut bare_axes = heatmap_axes();
+        bare_axes.colorbar();
+        let bare = bare_axes
+            .prepare(cell, &theme)
+            .expect("bare colour bar fits");
+
+        let mut axes = heatmap_axes();
+        axes.colorbar_label("Temperature (K)");
+        let prepared = axes.prepare(cell, &theme).expect("labelled bar fits");
+        let colorbar = prepared.colorbar.as_ref().expect("colour bar");
+        let label = colorbar.label.as_ref().expect("label");
+        assert_eq!(label.text, "Temperature (K)");
+        assert!(
+            prepared.panel.right() < bare.panel.right(),
+            "the label must claim width"
+        );
+        assert!((colorbar.bar.h - bare.colorbar.as_ref().unwrap().bar.h).abs() < 1e-12);
+
+        let tick_right = colorbar
+            .ticks
+            .iter()
+            .map(|(_, text)| text_width(text, theme.face, theme.tick_size))
+            .fold(0.0_f64, f64::max)
+            + colorbar.bar.right()
+            + theme.tick_len
+            + TICK_PAD;
+        let (_, ascent, descent) = text_metrics(&label.text, theme.face, theme.label_size);
+        assert!(
+            label.x - ascent > tick_right,
+            "the label must clear the tick labels"
+        );
+        assert!(
+            label.x + descent <= cell.right() - 6.0 + 1e-9,
+            "the label must stay in the strip"
+        );
+        assert!((label.y - colorbar.bar.center_y()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn colorbar_label_taller_than_the_panel_is_dropped() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 280.0);
+        let mut bare_axes = heatmap_axes();
+        bare_axes.colorbar();
+        let bare = bare_axes.prepare(cell, &theme).expect("bare bar fits");
+
+        let mut axes = heatmap_axes();
+        axes.colorbar_label("Long label ".repeat(30));
+        let prepared = axes.prepare(cell, &theme).expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("bar still fits");
+        assert!(colorbar.label.is_none(), "the long label must be dropped");
+        assert_eq!(prepared.panel, bare.panel);
+        assert_eq!(colorbar.bar, bare.colorbar.as_ref().unwrap().bar);
+    }
+
+    #[test]
+    fn narrow_panel_falls_back_to_an_unlabelled_bar() {
+        let theme = Theme::paper();
+        let mut found = false;
+        for width in 60..200 {
+            let cell = Rect::new(0.0, 0.0, f64::from(width), 200.0);
+            let mut bare_axes = heatmap_axes();
+            bare_axes.colorbar();
+            let bare = bare_axes.prepare(cell, &theme);
+            let mut labelled_axes = heatmap_axes();
+            labelled_axes.colorbar_label("Temperature (K)");
+            let labelled = labelled_axes.prepare(cell, &theme);
+            if let (Some(bare), Some(labelled)) = (bare, labelled) {
+                if bare.colorbar.is_some()
+                    && labelled
+                        .colorbar
+                        .as_ref()
+                        .is_some_and(|bar| bar.label.is_none())
+                {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            found,
+            "a label that no longer fits must fall back to the bar"
+        );
+    }
+
+    #[test]
+    fn colorbar_label_is_optional_and_empty_clears_it() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 280.0);
+        let mut bare_axes = heatmap_axes();
+        bare_axes.colorbar();
+        let bare = bare_axes.prepare(cell, &theme).expect("bare bar fits");
+
+        let mut empty_axes = heatmap_axes();
+        empty_axes.colorbar_label("Counts");
+        empty_axes.colorbar_label("   ");
+        let empty = empty_axes.prepare(cell, &theme).expect("empty bar fits");
+        assert!(bare.colorbar.as_ref().unwrap().label.is_none());
+        assert!(empty.colorbar.as_ref().unwrap().label.is_none());
+        assert_eq!(empty.panel, bare.panel);
+        assert_eq!(
+            empty.colorbar.as_ref().unwrap().bar,
+            bare.colorbar.as_ref().unwrap().bar
+        );
+        assert_eq!(
+            empty.colorbar.as_ref().unwrap().ticks,
+            bare.colorbar.as_ref().unwrap().ticks
+        );
+    }
+
+    #[test]
+    fn axes_colorbar_label_targets_the_first_flagged_layer() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+        );
+        axes.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        axes.layers_mut()[1].colorbar();
+        axes.colorbar_label("Counts");
+        assert!(axes.layers()[0].colorbar_label.is_none());
+        assert_eq!(axes.layers()[1].colorbar_label.as_deref(), Some("Counts"));
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
+            .expect("panel fits");
+        assert_eq!(prepared.colorbar.unwrap().label.unwrap().text, "Counts");
+    }
+
+    #[test]
     fn axes_colorbar_chooses_the_first_colour_layer() {
         let mut axes = Axes::new();
         axes.line(&[0.0, 1.0], &[0.0, 1.0]);
@@ -1382,24 +1546,14 @@ mod tests {
         let cell = Rect::new(0.0, 0.0, 400.0, 280.0);
         let mut histogram = Axes::new();
         histogram.hist2d(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 4, 4);
-        histogram.colorbar();
-        assert!(
-            histogram
-                .prepare(cell, &theme)
-                .expect("hist2d fits")
-                .colorbar
-                .is_some()
-        );
+        histogram.colorbar_label("Count");
+        let histogram = histogram.prepare(cell, &theme).expect("hist2d fits");
+        assert_eq!(histogram.colorbar.unwrap().label.unwrap().text, "Count");
         let mut hexbin = Axes::new();
         hexbin.hexbin(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 6);
-        hexbin.colorbar();
-        assert!(
-            hexbin
-                .prepare(cell, &theme)
-                .expect("hexbin fits")
-                .colorbar
-                .is_some()
-        );
+        hexbin.colorbar_label("Count");
+        let hexbin = hexbin.prepare(cell, &theme).expect("hexbin fits");
+        assert_eq!(hexbin.colorbar.unwrap().label.unwrap().text, "Count");
         let mut contour = Axes::new();
         contour.contour(
             &[0.0, 1.0, 2.0],
@@ -1407,20 +1561,15 @@ mod tests {
             &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
             &[1.0, 3.0],
         );
-        contour.colorbar();
-        assert!(
-            contour
-                .prepare(cell, &theme)
-                .expect("contour fits")
-                .colorbar
-                .is_some()
-        );
+        contour.colorbar_label("Level");
+        let contour = contour.prepare(cell, &theme).expect("contour fits");
+        assert_eq!(contour.colorbar.unwrap().label.unwrap().text, "Level");
     }
 
     #[test]
     fn unsupported_layer_colorbar_is_ignored() {
         let mut axes = Axes::new();
-        axes.line(&[0.0, 1.0], &[0.0, 1.0]).colorbar();
+        axes.line(&[0.0, 1.0], &[0.0, 1.0]).colorbar_label("Counts");
         let prepared = axes
             .prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
             .expect("line panel fits");
