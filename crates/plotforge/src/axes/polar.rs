@@ -249,6 +249,7 @@ pub(super) fn prepare(axes: &Axes, cell: Rect, theme: &Theme) -> Option<Prepared
         x_minor: Vec::new(),
         y_minor: Vec::new(),
         legend,
+        marks: Vec::new(),
         polar: Some(polar),
     })
 }

@@ -9,8 +9,8 @@ viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
 KDE), 17 marks, two-pass axes
-layout with measured labels, legend placement by data density, 5 themes, SVG and
-PDF backends, faceting, geo axes via `geoproj`.
+layout with measured labels, a legend solver over a 2 pt ink grid, 5 themes,
+SVG and PDF backends, faceting, geo axes via `geoproj`.
 
 2026-12-07: `fmt::push_num` formats a coordinate with exact integer arithmetic
 on the mantissa instead of `format!`, and the SVG writer streams path data and
@@ -31,8 +31,8 @@ blend. The shape builder lives in `marker.rs`.
 2026-12-09: `axes.rs` is split along its responsibilities. The 1,840-line file
 became `axes.rs` (933 lines: the `Axes` façade, two-pass layout, grid, spines)
 plus `axes/marks.rs` (527: mark geometry and its helpers), `axes/legend.rs`
-(223: placement, density heuristic and drawing) and `axes/ticks.rs` (207:
-labels, major and minor ticks). The 50 extra lines are module headers and
+(223: measurement, placement and drawing) and `axes/ticks.rs` (207: labels,
+major and minor ticks). The 50 extra lines are module headers and
 re-exports. Only imports and `pub(super)` visibility changed; all twelve goldens
 are byte-identical and the tests are untouched.
 
@@ -109,12 +109,35 @@ a labelled bar with a value of 100 is skipped in both. The new golden is
 13,721 B SVG / 14,271 B PDF and was rasterised once with Quick Look and
 inspected: labels clear of the legend and y label.
 
+## Legend solver
+
+`LegendPos::Best` no longer samples four corners. The solver takes the same
+device-space primitives `draw_layer` builds, paints every mark into a 2 pt ink
+grid (small pieces by their bounding box, large fills by scanline), and builds a
+summed-area table. One candidate rectangle then costs one lookup. It tries the
+ten positions matplotlib 3.11.2's `loc="best"` tries, in the same order, and
+takes the first with no ink. If every position covers a mark, it scans every fit
+position in the panel and takes the least-ink rectangle, preferring the highest
+and then the right-most one. On Cartesian panels a tall legend wraps into
+columns; if a long label caps the column count before the height fits, the
+legend type shrinks in 10 % steps to 50 %, and rows that still do not fit are
+not drawn.
+
+The reference (`scripts/legend_reference.py`, run with `--check` before a merge)
+fixes eight line patterns that leave one anchor free; matplotlib and the solver
+choose the same anchor for each. A frame of data around an empty centre chooses
+the centre in both. A central cross blocks all ten matplotlib positions, and
+the dense scan finds an empty quadrant that matplotlib cannot use. The new
+golden is 11,522 B SVG / 12,047 B PDF; the line+scatter, grouped-bar, stream and
+log–log goldens moved to their new positions. A labelled 100k-point line stays
+bounded, and a 24-entry legend in a short panel wraps without leaving the panel.
+
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Ten SVG and ten PDF goldens
+Unit, integration and doc tests, 0 failures. Eleven SVG and eleven PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
-violin, stream graph, 2D histogram and hexbin, polar panel, heatmap, log–log,
-geo). PDF structural assertions (header, xref offsets, page
+violin, stream graph, 2D histogram and hexbin, polar panel, legend solver,
+heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -153,11 +176,16 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 5. PDF `45°` lost its digits: a mixed run switched to Symbol at the degree sign
    and cleared the text before it. WinAnsi is now preferred, so `45°` stays in
    the text font.
+6. `Scale::forward` could return an infinite device coordinate for a finite but
+   extreme value, so an overflowing stream band drew `-inf`. It now rejects
+   non-finite input and output; the proptest seed is committed.
 
 ## Limitations (also in crate docs)
 
-No raster output; base-14 fonts only; legend placement is a heuristic; minor
-ticks are log-axis only (no minor ticks on linear axes, no minor grid lines);
+No raster output; base-14 fonts only; legend placement is confined to the panel
+on a 2 pt grid; type shrinks only to 50 %, after which rows that do not fit are
+dropped, and a label can still be wider than the panel; minor ticks are
+log-axis only (no minor ticks on linear axes, no minor grid lines);
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
 reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline

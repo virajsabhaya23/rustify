@@ -36,12 +36,12 @@
 <text x="37.080" y="113.605" font-family="Times New Roman, Times, serif" font-size="9.000" font-style="italic" fill="#282828" transform="rotate(-90.000 6.364 113.605)">t</text>
 <text x="39.582" y="113.605" font-family="Times New Roman, Times, serif" font-size="9.000" fill="#282828" transform="rotate(-90.000 6.364 113.605)">)</text>
 <g>
-<rect x="302.624" y="160.100" width="51.776" height="30.800" fill="#ffffff" fill-opacity="0.878"/>
-<path d="M 306.624 169.300 L 317.624 169.300" fill="none" stroke="#0072b2" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 314.324 169.300 C 314.324 170.515 313.339 171.500 312.124 171.500 C 310.909 171.500 309.924 170.515 309.924 169.300 C 309.924 168.085 310.909 167.100 312.124 167.100 C 313.339 167.100 314.324 168.085 314.324 169.300 Z" fill="#0072b2"/>
-<text x="321.624" y="172.100" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">\sin t</text>
-<path d="M 306.624 181.700 L 317.624 181.700" fill="none" stroke="#d55e00" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 314.324 181.700 C 314.324 182.915 313.339 183.900 312.124 183.900 C 310.909 183.900 309.924 182.915 309.924 181.700 C 309.924 180.485 310.909 179.500 312.124 179.500 C 313.339 179.500 314.324 180.485 314.324 181.700 Z" fill="#d55e00"/>
-<text x="321.624" y="184.500" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">samples</text>
+<rect x="40.664" y="160.310" width="52.000" height="32.000" fill="#ffffff" fill-opacity="0.878"/>
+<path d="M 44.664 169.510 L 55.664 169.510" fill="none" stroke="#0072b2" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 52.364 169.510 C 52.364 170.725 51.379 171.710 50.164 171.710 C 48.949 171.710 47.964 170.725 47.964 169.510 C 47.964 168.295 48.949 167.310 50.164 167.310 C 51.379 167.310 52.364 168.295 52.364 169.510 Z" fill="#0072b2"/>
+<text x="59.664" y="172.310" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">\sin t</text>
+<path d="M 44.664 181.910 L 55.664 181.910" fill="none" stroke="#d55e00" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 52.364 181.910 C 52.364 183.125 51.379 184.110 50.164 184.110 C 48.949 184.110 47.964 183.125 47.964 181.910 C 47.964 180.695 48.949 179.710 50.164 179.710 C 51.379 179.710 52.364 180.695 52.364 181.910 Z" fill="#d55e00"/>
+<text x="59.664" y="184.710" font-family="Times New Roman, Times, serif" font-size="8.000" fill="#282828">samples</text>
 </g>
 </svg>

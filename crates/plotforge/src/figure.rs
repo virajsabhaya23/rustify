@@ -259,7 +259,7 @@ impl Figure {
                 cell_h,
             );
             if let Some(prepared) = axes.prepare(cell, &self.theme) {
-                axes.draw(&prepared, &mut scene, &self.theme);
+                axes.draw(prepared, &mut scene, &self.theme);
             }
         }
 

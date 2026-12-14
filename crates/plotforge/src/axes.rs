@@ -20,6 +20,7 @@ use crate::theme::Theme;
 
 mod legend;
 mod marks;
+mod placement;
 mod polar;
 mod ticks;
 
@@ -578,7 +579,7 @@ impl Axes {
 }
 
 /// Everything needed to paint one axes.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Prepared {
     pub panel: Rect,
     pub x: Scale,
@@ -590,6 +591,8 @@ pub(crate) struct Prepared {
     pub x_minor: Vec<f64>,
     pub y_minor: Vec<f64>,
     pub legend: Option<LegendBox>,
+    /// Device-space mark geometry, built once and moved into the scene.
+    pub marks: Vec<Primitive>,
     /// Set when the panel is drawn in polar coordinates.
     pub polar: Option<PolarGeometry>,
 }
@@ -825,8 +828,25 @@ impl Axes {
         clip(&mut x_minor, &x, panel.x, panel.right());
         clip(&mut y_minor, &y, panel.y, panel.bottom());
 
+        // Build the marks once. The legend solver measures the ink from the
+        // same geometry the renderer will paint.
+        let probe = Prepared {
+            panel,
+            x,
+            y,
+            x_positions: Vec::new(),
+            y_positions: Vec::new(),
+            x_labels: Vec::new(),
+            y_labels: Vec::new(),
+            x_minor: Vec::new(),
+            y_minor: Vec::new(),
+            legend: None,
+            marks: Vec::new(),
+            polar: None,
+        };
+        let marks = self.mark_primitives(&probe, theme);
         let legend = if self.show_legend {
-            self.place_legend(&panel, &x, &y, theme)
+            self.place_legend(&panel, theme, &marks)
         } else {
             None
         };
@@ -842,6 +862,7 @@ impl Axes {
             x_minor,
             y_minor,
             legend,
+            marks,
             polar: None,
         })
     }
@@ -864,11 +885,41 @@ impl Axes {
         None
     }
 
+    /// Every visible mark as device-space primitives, in paint order.
+    fn mark_primitives(&self, prepared: &Prepared, theme: &Theme) -> Vec<Primitive> {
+        let geo = self.geo.as_ref();
+        let grouped: Vec<usize> = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| {
+                matches!(
+                    layer.kind,
+                    LayerKind::Bar {
+                        kind: BarKind::Grouped,
+                        ..
+                    }
+                )
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let mut marks = Vec::new();
+        for (index, layer) in self.layers.iter().enumerate() {
+            let ordinal = grouped.iter().position(|g| *g == index).unwrap_or(0);
+            let bars = BarContext {
+                count: grouped.len().max(1),
+                ordinal,
+            };
+            draw_layer(layer, prepared, theme, geo, bars, &mut marks);
+        }
+        marks
+    }
+
     /// Paint this axes into `scene` using a [`Prepared`] layout.
-    pub(crate) fn draw(&self, prepared: &Prepared, scene: &mut Scene, theme: &Theme) {
+    pub(crate) fn draw(&self, mut prepared: Prepared, scene: &mut Scene, theme: &Theme) {
         let panel = prepared.panel;
         if let Some(polar) = prepared.polar {
-            polar::draw(self, prepared, polar, scene, theme);
+            polar::draw(self, &prepared, polar, scene, theme);
             return;
         }
         scene.push(Primitive::Rect {
@@ -901,37 +952,12 @@ impl Axes {
             }
         }
 
-        let geo = self.geo.as_ref();
-        let grouped: Vec<usize> = self
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, layer)| {
-                matches!(
-                    layer.kind,
-                    LayerKind::Bar {
-                        kind: BarKind::Grouped,
-                        ..
-                    }
-                )
-            })
-            .map(|(index, _)| index)
-            .collect();
-        let mut marks = Vec::new();
-        for (index, layer) in self.layers.iter().enumerate() {
-            let ordinal = grouped.iter().position(|g| *g == index).unwrap_or(0);
-            let bars = BarContext {
-                count: grouped.len().max(1),
-                ordinal,
-            };
-            draw_layer(layer, prepared, theme, geo, bars, &mut marks);
-        }
         scene.push(Primitive::Group {
             clip: Some(panel),
-            children: marks,
+            children: std::mem::take(&mut prepared.marks),
         });
 
-        self.draw_geo_graticule(prepared, theme, scene);
+        self.draw_geo_graticule(&prepared, theme, scene);
 
         let spine = StrokeStyle::new(theme.spine_width, theme.axis_line);
         if theme.spine_width > 0.0 {
@@ -959,8 +985,8 @@ impl Axes {
             }
         }
 
-        self.draw_ticks(prepared, theme, scene);
-        Self::draw_legend(prepared, theme, scene);
+        self.draw_ticks(&prepared, theme, scene);
+        Self::draw_legend(&prepared, theme, scene);
     }
 
     fn draw_geo_graticule(&self, prepared: &Prepared, theme: &Theme, scene: &mut Scene) {
@@ -1071,7 +1097,7 @@ mod tests {
             .prepare(Rect::new(0.0, 0.0, 320.0, 200.0), &Theme::paper())
             .unwrap();
         let mut scene = Scene::new(320.0, 200.0);
-        axes.draw(&prepared, &mut scene, &Theme::paper());
+        axes.draw(prepared, &mut scene, &Theme::paper());
         assert!(!scene.has_non_finite());
     }
 
@@ -1098,7 +1124,7 @@ mod tests {
             .prepare(Rect::new(0.0, 0.0, 320.0, 220.0), &theme)
             .unwrap();
         let mut scene = Scene::new(320.0, 220.0);
-        axes.draw(&prepared, &mut scene, &theme);
+        axes.draw(prepared, &mut scene, &theme);
         assert!(scene.op_count() > 10);
     }
 }
