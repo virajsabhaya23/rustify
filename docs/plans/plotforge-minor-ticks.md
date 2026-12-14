@@ -1,10 +1,12 @@
 # Plan — `plotforge`: linear minor ticks and minor grid lines
 
-Status: built 2026-12-14 · ROADMAP 0.2 `plotforge` · PR TBD
+Status: built 2026-12-14 · ROADMAP 0.2 `plotforge` · PR #70
 
 ## Problem
 
-The 2026-12-09 minor-log-tick item left two gaps, recorded in
+Every bullet in the ROADMAP 0.2 `plotforge` list was already closed; this
+closes the remaining documented limitation, not a queued bullet. The 2026-12-09
+minor-log-tick item left two gaps, recorded in
 `docs/status/visualization.md`: linear axes had no minor ticks, and no axis had
 a minor grid. A publication figure that uses a fine grid could not draw one.
 matplotlib's `AutoMinorLocator` is the reference users know.
@@ -51,7 +53,10 @@ figure and prove that the minor grid adds one line per minor x position.
 * The new golden is 12,964 B SVG / 10,535 B PDF; it was rasterised with Quick
   Look and inspected: major grid at 2.5 (x) and 0.25 (y), minor grid at 0.5 and
   0.05, minor tick marks visible on both spines.
-* 687 workspace tests pass (691 with `--features serde`); fmt, clippy
+* Regression coverage: a four-bar categorical axis draws zero numeric x
+  minors, a `1…1000` log axis draws its 24 minor-grid lines, and a sqrt axis
+  draws none.
+* 690 workspace tests pass (694 with `--features serde`); fmt, clippy
   `-D warnings`, rustdoc `-D warnings` (default and all features) are clean.
 * Existing goldens did not change.
 

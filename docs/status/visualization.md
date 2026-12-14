@@ -155,8 +155,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 687
-tests pass by default and 691 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 690
+tests pass by default and 694 with `--features serde`.
 
 ## Minor ticks and grid
 

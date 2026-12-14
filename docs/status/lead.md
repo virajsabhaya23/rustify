@@ -88,7 +88,7 @@ Updated 2026-12-14.
   those positions at half the major width and 55 % alpha, enabling the ticks on
   a linear axis. 11 major sets and 193 positions match matplotlib within
   `1e-12`; a scene test counts 16 minors per axis, and the new golden is
-  12,964 B SVG / 10,535 B PDF. Existing goldens did not move; 687 tests (691
+  12,964 B SVG / 10,535 B PDF. Existing goldens did not move; 690 tests (694
   with `serde`).
 * `plotforge` PDF output is pinned by twelve committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
@@ -128,8 +128,8 @@ Updated 2026-12-14.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **687 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **691 passed, 0 failed** · golden
+clean · `cargo test --workspace` = **690 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **694 passed, 0 failed** · golden
 files committed for mathtext and twelve plotforge figures in SVG and PDF.
 
 ## Known problems

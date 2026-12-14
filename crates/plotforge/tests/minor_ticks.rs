@@ -12,7 +12,7 @@
 
 use plotforge::canvas::{PathOp, Primitive, Scene};
 use plotforge::scale::{Ticks, minor_ticks};
-use plotforge::{Figure, Theme};
+use plotforge::{Figure, ScaleKind, Theme};
 
 fn fixture() -> serde_json::Value {
     let path = concat!(
@@ -117,6 +117,13 @@ fn figure(minor_ticks: bool, minor_grid: bool) -> Figure {
     fig
 }
 
+fn long_vertical(fig: &Figure) -> usize {
+    segments(&fig.scene())
+        .into_iter()
+        .filter(|((x0, y0), (x1, y1))| (x1 - x0).abs() < 1e-9 && (y1 - y0).abs() > 50.0)
+        .count()
+}
+
 #[test]
 fn minor_ticks_are_drawn_on_both_linear_axes() {
     let scene = figure(true, false).scene();
@@ -139,19 +146,74 @@ fn minor_ticks_are_drawn_on_both_linear_axes() {
 
 #[test]
 fn minor_grid_draws_at_the_minor_positions() {
-    let count_long_vertical = |fig: &Figure| {
-        segments(&fig.scene())
-            .into_iter()
-            .filter(|((x0, y0), (x1, y1))| (x1 - x0).abs() < 1e-9 && (y1 - y0).abs() > 50.0)
-            .count()
-    };
-    let base = count_long_vertical(&figure(false, false));
-    let with = count_long_vertical(&figure(false, true));
+    let base = long_vertical(&figure(false, false));
+    let with = long_vertical(&figure(false, true));
     assert_eq!(
         with - base,
         16,
         "the minor grid should add one vertical line per minor x position"
     );
+}
+
+#[test]
+fn log_minor_grid_draws_at_the_log_minor_positions() {
+    let log_figure = |minor_grid: bool| {
+        let mut fig = Figure::new(4.0, 3.0).theme(Theme::ggplot());
+        fig.axes(0).line(&[1.0, 1000.0], &[1.0, 1000.0]);
+        fig.axes(0)
+            .set_xscale(ScaleKind::Log10)
+            .set_yscale(ScaleKind::Log10)
+            .set_xlim(1.0, 1000.0)
+            .set_ylim(1.0, 1000.0)
+            .grid(true)
+            .minor_grid(minor_grid);
+        fig
+    };
+    let base = long_vertical(&log_figure(false));
+    let with = long_vertical(&log_figure(true));
+    assert_eq!(with - base, 24, "one line per log minor on x");
+}
+
+#[test]
+fn categorical_axes_draw_no_numeric_x_minors() {
+    let labels: Vec<String> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|label| (*label).to_string())
+        .collect();
+    let mut fig = Figure::new(4.0, 3.0).theme(Theme::ggplot());
+    fig.axes(0).bar(&labels, &[1.0, 2.0, 3.0, 4.0]);
+    fig.axes(0).minor_ticks(true);
+    let mut x = 0usize;
+    let mut y = 0usize;
+    for ((x0, y0), (x1, y1)) in segments(&fig.scene()) {
+        let dx = (x1 - x0).abs();
+        let dy = (y1 - y0).abs();
+        if dx < 1e-9 && (dy - 1.6).abs() < 1e-9 {
+            x += 1;
+        } else if dy < 1e-9 && (dx - 1.6).abs() < 1e-9 {
+            y += 1;
+        }
+    }
+    assert_eq!(x, 0, "categories have no numeric x minors");
+    assert!(y > 0, "the numeric y axis still has minors");
+}
+
+#[test]
+fn non_linear_scales_do_not_get_linear_minors() {
+    let mut fig = Figure::new(4.0, 3.0).theme(Theme::ggplot());
+    fig.axes(0).line(&[0.0, 1.0, 4.0], &[0.0, 1.0, 4.0]);
+    fig.axes(0)
+        .set_xscale(ScaleKind::Sqrt)
+        .set_xlim(0.0, 4.0)
+        .set_ylim(0.0, 4.0)
+        .minor_ticks(true);
+    let x_minors = segments(&fig.scene())
+        .into_iter()
+        .filter(|((x0, y0), (x1, y1))| {
+            (x1 - x0).abs() < 1e-9 && ((y1 - y0).abs() - 1.6).abs() < 1e-9
+        })
+        .count();
+    assert_eq!(x_minors, 0);
 }
 
 #[test]

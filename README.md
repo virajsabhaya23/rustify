@@ -4,7 +4,7 @@ Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
 Six release crates plus one experimental, **35.3k source lines** (42.9k with
-tests and examples), **687 passing tests** (691 with the optional `serde`
+tests and examples), **690 passing tests** (694 with the optional `serde`
 feature), no `unsafe`, no Python, no JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 35,326 lines of library source (42,864 including tests,
+commit. The tree is 35,333 lines of library source (42,933 including tests,
 benches and examples);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
@@ -157,7 +157,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **687 tests** (691 with `--features serde`): unit, integration, property
+* **690 tests** (694 with `--features serde`): unit, integration, property
   (`proptest`), doc tests.
 * **Golden images**: twelve committed SVG and twelve committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D

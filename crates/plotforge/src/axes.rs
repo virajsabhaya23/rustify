@@ -763,17 +763,20 @@ impl Axes {
         };
 
         // Linear minor ticks are opt-in; log ticks arrive with their minors
-        // and explicit ticks opt out.
+        // and explicit ticks opt out. Sqrt and symlog axes are not linear in
+        // data space, so they do not get these positions.
+        let x_is_linear = matches!(self.xscale, ScaleKind::Linear | ScaleKind::Reverse);
+        let y_is_linear = matches!(self.yscale, ScaleKind::Linear | ScaleKind::Reverse);
         let mut x_minor = x_minor;
         let mut y_minor = y_minor;
-        if !self.xscale.is_log()
+        if x_is_linear
             && self.geo.is_none()
             && self.xticks.is_none()
             && (self.show_minor_ticks || self.show_minor_grid)
         {
             x_minor = scale::minor_ticks(&x_ticks, xlim.0, xlim.1);
         }
-        if !self.yscale.is_log()
+        if y_is_linear
             && self.geo.is_none()
             && self.yticks.is_none()
             && (self.show_minor_ticks || self.show_minor_grid)
@@ -811,6 +814,9 @@ impl Axes {
             if let Some(labels) = self.categorical_labels() {
                 x_positions = (0..labels.len()).map(|i| i as f64).collect();
                 x_labels = labels;
+                // Slot indices are not on the data scale; a numeric minor
+                // position would fall between categories.
+                x_minor.clear();
             }
         }
 
