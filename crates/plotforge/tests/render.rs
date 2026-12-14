@@ -428,6 +428,41 @@ fn golden_geo() {
     check_golden("geo", &fig.svg(), &fig.pdf());
 }
 
+#[cfg(feature = "serde")]
+#[test]
+fn every_golden_scene_round_trips_through_json() {
+    use plotforge::ScenePayload;
+
+    for fig in [
+        line_scatter(),
+        grouped_bar(),
+        violin(),
+        density_panels(),
+        stream_graph(),
+        polar(),
+        boxplot(),
+        heatmap(),
+        loglog(),
+        geo_map(),
+        legend_pocket(),
+    ] {
+        let scene = fig.scene();
+        let payload = ScenePayload::new(scene.clone());
+        let json = serde_json::to_string(&payload).expect("serialize scene");
+        let read: ScenePayload = serde_json::from_str(&json).expect("deserialize scene");
+        let back = read.into_scene().expect("supported version");
+        assert_eq!(back, scene);
+        assert_eq!(
+            plotforge::svg::render(&back),
+            plotforge::svg::render(&scene)
+        );
+        assert_eq!(
+            plotforge::pdf::render(&back),
+            plotforge::pdf::render(&scene)
+        );
+    }
+}
+
 #[test]
 fn rendering_is_byte_deterministic() {
     for fig in [

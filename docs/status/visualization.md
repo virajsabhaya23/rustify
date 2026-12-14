@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-11.
+Updated 2026-12-14.
 
 ## Landed
 
@@ -10,7 +10,8 @@ categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
 KDE), 17 marks, two-pass axes
 layout with measured labels, a legend solver over a 2 pt ink grid, 5 themes,
-SVG and PDF backends, faceting, geo axes via `geoproj`.
+SVG and PDF backends, faceting, geo axes via `geoproj`, and an optional
+`serde` scene representation.
 
 2026-12-07: `fmt::push_num` formats a coordinate with exact integer arithmetic
 on the mantissa instead of `format!`, and the SVG writer streams path data and
@@ -132,6 +133,30 @@ golden is 11,522 B SVG / 12,047 B PDF; the line+scatter, grouped-bar, stream and
 log–log goldens moved to their new positions. A labelled 100k-point line stays
 bounded, and a 24-entry legend in a short panel wraps without leaving the panel.
 
+## Scene serialization
+
+The optional `serde` feature derives `Serialize`/`Deserialize` for `Scene`,
+`Primitive`, `PathOp`, `Rect`, `Dash`, `StrokeStyle`, `Color` and `Anchor`, and
+enables `mathtext/serde` for `TextRun` and `FontFace`. Enum tags and field names
+are `snake_case`; unknown fields are errors. A cached scene sits in a versioned
+`ScenePayload` (`version: 1`), and `ScenePayload::into_scene` rejects a version
+this build does not know.
+
+A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
+cubic path, a translucent rect, two mixed text runs and a clipped group with two
+children; the Rust test deserializes it, checks the typed values and serializes
+it back to an equal JSON value. All eleven golden figures also survive
+`ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
+both backends produce byte-identical SVG and PDF. That test covers every
+primitive in those eleven scenes.
+
+The first run failed by one least-significant bit in a path coordinate because
+`serde_json` does not preserve every `f64` by default. Plotforge's tests enable
+`serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
+the byte goldens fail. Callers that parse scene JSON need the same feature. The
+`serde` feature is off by default, so the normal build gains no dependency. 678
+tests pass by default and 682 with `--features serde`.
+
 ## Verification
 
 Unit, integration and doc tests, 0 failures. Eleven SVG and eleven PDF goldens
@@ -142,7 +167,9 @@ count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
 differs from the previous render by 24 pixels of at most one channel step.
-`cargo clippy --all-targets --no-deps -- -D warnings` clean.
+`cargo clippy --all-targets --no-deps -- -D warnings` clean. The serde tests run
+with `cargo test -p plotforge --features serde`; the Python fixture check runs
+with `scripts/scene_reference.py --check`.
 
 Gallery: 10 figures, both formats, 2.41–2.90 ms total across six runs (median
 2.55 ms), 115,204 B SVG / 116,098 B PDF — identical bytes on every run.

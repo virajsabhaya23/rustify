@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-11.
+Updated 2026-12-14.
 
 ## Landed
 
@@ -68,6 +68,15 @@ Updated 2026-12-11.
   inside a short panel, and a labelled 100k-point line stays bounded. The new
   golden is 11,522 B SVG / 12,047 PDF; line+scatter, grouped bar, stream and
   log–log goldens moved. 678 tests.
+* `plotforge` scene caching: the optional `serde` feature derives
+  `Serialize`/`Deserialize` for `Scene` and its types, with `mathtext/serde`
+  covering `TextRun` and `FontFace`. A versioned `ScenePayload` rejects unknown
+  versions and unknown fields. A Python-built 3,498 B fixture with all four
+  primitive variants round-trips exactly, and all eleven golden scenes re-render
+  byte-identical SVG and PDF after a round-trip. The first run exposed a 1 ULP
+  coordinate shift from `serde_json`'s default parser; plotforge's tests enable
+  `float_roundtrip`, and its docs tell callers to do the same. 682 tests with the
+  feature, 678 default.
 * `plotforge` PDF output is pinned by eleven committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
@@ -106,8 +115,9 @@ Updated 2026-12-11.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **678 passed, 0 failed** · golden files
-committed for mathtext and eleven plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **678 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **682 passed, 0 failed** · golden
+files committed for mathtext and eleven plotforge figures in SVG and PDF.
 
 ## Known problems
 

@@ -3,8 +3,9 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **35.0k source lines** (40.9k with
-tests), **678 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **35.0k source lines** (41.0k with
+tests), **678 passing tests** (682 with the optional `serde` feature), no
+`unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +77,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 35,033 lines of library source (40,898 including tests);
+commit. The tree is 35,135 lines of library source (41,128 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -87,6 +88,10 @@ set**: the gap analysis ranked it last (gap 3.5, differentiation 4/10) because
 work is not lost and can be judged on real code; it can be promoted or dropped
 in 0.2. `crates/benchcmp` is the cross-language timing harness; it is not a
 library.
+
+`plotforge` has an optional `serde` feature: `Scene` and every type it contains
+derive `Serialize`/`Deserialize` for caching and remote rendering. It is off by
+default, so the default build gains no dependency.
 
 ### Server-rendered dashboards
 
@@ -152,12 +157,17 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **678 tests**: unit, integration, property (`proptest`), doc tests.
+* **678 tests** (682 with `--features serde`): unit, integration, property
+  (`proptest`), doc tests.
 * **Golden images**: eleven committed SVG and eleven committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
   histogram and hexbin, polar panel, legend solver, heatmap, log–log, geo map),
   both backends compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
+* **Scene JSON**: a Python-built fixture with every primitive variant
+  round-trips exactly through the versioned `ScenePayload` (unknown versions and
+  fields are errors), and all eleven golden scenes re-render byte-identically
+  after a round-trip (`--features serde`).
 * **Local checks**: the GitHub Actions workflow is manual-only since
   2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the
   reference-script `--check` runs) are run locally before each merge.
@@ -177,6 +187,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p plotforge --features serde
 cargo deny check
 ```
 

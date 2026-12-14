@@ -486,6 +486,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "proptest",
+ "serde",
  "serde_json",
 ]
 
@@ -630,6 +631,7 @@ dependencies = [
  "geoproj",
  "mathtext",
  "proptest",
+ "serde",
  "serde_json",
 ]
 

@@ -76,6 +76,15 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   vector paths, clipping and text matrices, with a real xref table. Greek letters
   are mapped to the Symbol font; anything outside WinAnsi becomes `?` and is
   documented.
+* **`serde` feature** — off by default. It derives `Serialize`/`Deserialize`
+  on `Scene` and its types, and enables `mathtext/serde` for `TextRun` and
+  `FontFace`. A cache uses the versioned `ScenePayload`; `into_scene` rejects an
+  unknown `version`, and `deny_unknown_fields` rejects an added field rather
+  than rendering without it. The JSON shape is checked against a Python-built
+  fixture that uses all four primitive variants, and every golden scene must
+  re-render to byte-identical SVG and PDF after a round-trip. JSON parsers must
+  preserve `f64` bits; callers enable `serde_json/float_roundtrip`, as
+  plotforge's own tests do.
 * **`geo`** — `LonLat` data with a `geoproj::Projection`: great-circle
   densification, antimeridian splitting, graticules.
 

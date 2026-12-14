@@ -47,6 +47,18 @@
 //! are serialised from `u8` channels, and no layer iterates a hash map. Two
 //! renders of the same figure are byte-identical.
 //!
+//! # Scene caching
+//!
+//! With the optional `serde` feature, [`Scene`] and every type it contains
+//! implement `serde::Serialize` and `serde::Deserialize`. Cache a scene inside
+//! a [`ScenePayload`], which carries [`SCENE_FORMAT_VERSION`]:
+//! `ScenePayload::into_scene` rejects a version it does not know. Field names
+//! and enum tags are `snake_case`, and unknown fields are errors. The shape is
+//! checked against a JSON fixture built by `scripts/scene_reference.py`, and
+//! every golden scene re-renders byte-identically after a round-trip. Floats
+//! must round-trip exactly: enable `serde_json`'s `float_roundtrip` feature.
+//! Non-finite coordinates have no JSON number and do not survive a round-trip.
+//!
 //! # Honest limitations (0.1)
 //!
 //! * **No raster output.** PNG/JPEG need a text rasteriser; use `resvg` on the
@@ -95,6 +107,8 @@ pub mod mark;
 mod marker;
 pub mod pdf;
 pub mod scale;
+#[cfg(feature = "serde")]
+pub mod scene_payload;
 pub mod stats;
 pub mod svg;
 pub mod theme;
@@ -106,6 +120,8 @@ pub use figure::{Figure, Margins};
 pub use geo::GeoProjection;
 pub use mark::{BarKind, Layer, Marker, Style};
 pub use scale::{Scale, ScaleKind, Ticks};
+#[cfg(feature = "serde")]
+pub use scene_payload::{SCENE_FORMAT_VERSION, ScenePayload};
 pub use theme::Theme;
 
 use std::fmt as stdfmt;
@@ -118,6 +134,8 @@ pub enum Error {
     Io(io::Error),
     /// Input that cannot be rendered as given.
     InvalidInput(String),
+    /// A cached scene uses a format version this build does not support.
+    UnsupportedSceneVersion(u32),
 }
 
 impl stdfmt::Display for Error {
@@ -125,6 +143,9 @@ impl stdfmt::Display for Error {
         match self {
             Error::Io(error) => write!(f, "io error: {error}"),
             Error::InvalidInput(message) => write!(f, "invalid input: {message}"),
+            Error::UnsupportedSceneVersion(version) => {
+                write!(f, "unsupported scene format version {version}")
+            }
         }
     }
 }
@@ -133,7 +154,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Io(error) => Some(error),
-            Error::InvalidInput(_) => None,
+            Error::InvalidInput(_) | Error::UnsupportedSceneVersion(_) => None,
         }
     }
 }

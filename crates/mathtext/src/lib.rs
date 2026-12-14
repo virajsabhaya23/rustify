@@ -71,6 +71,8 @@ use std::fmt;
 
 /// Typeface family used for a run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FontFace {
     /// Serif face (Times metrics): the default for math.
     #[default]
@@ -126,6 +128,8 @@ impl Default for LayoutOptions {
 
 /// One positioned run of text.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct TextRun {
     /// Left edge, in points, relative to the layout origin.
     pub x: f64,
