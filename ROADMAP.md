@@ -180,11 +180,12 @@ point, not another refactor of the solve.
   10,535 B PDF. 690 tests (694 with `serde`).
 * ~~**Colour bars**~~ — closed 2026-12-14. `Layer::colorbar()` draws a vertical
   bar for heatmap, 2D-histogram, hexbin and contour layers; `Axes::colorbar()`
-  attaches it to the first colour-mapped layer. The bar uses that layer's own
-  value range and colour map, shares the panel's top and bottom, and reserves a
-  right-hand strip with its ticks and labels. 11 ranges and 74 visible tick
-  positions match matplotlib 3.11.2's default vertical colour bar at `1e-12`
-  (`scripts/colorbar_reference.py`, run with `--check` before a merge). It is
+  attaches it to the first supported layer. The bar uses that layer's own value
+  range and colour map, shares the panel's top and bottom, and reserves a
+  right-hand strip with its ticks and labels. The 11 ranges and 74 visible tick
+  positions match matplotlib 3.11.2's tick values and normalised positions at
+  `1e-12` (the strip geometry and label format differ;
+  `scripts/colorbar_reference.py`, run with `--check` before a merge). It is
   off by default, so the twelve existing goldens are unchanged; the new golden
   is 87,895 B SVG / 66,576 B PDF. 703 tests (707 with `serde`).
 
