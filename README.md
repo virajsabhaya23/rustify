@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **35.3k source lines** (42.9k with
-tests and examples), **690 passing tests** (694 with the optional `serde`
+Six release crates plus one experimental, **35.8k source lines** (43.6k with
+tests and examples), **703 passing tests** (707 with the optional `serde`
 feature), no `unsafe`, no Python, no JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 35,333 lines of library source (42,933 including tests,
+commit. The tree is 35,810 lines of library source (43,573 including tests,
 benches and examples);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
@@ -157,16 +157,16 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **690 tests** (694 with `--features serde`): unit, integration, property
+* **703 tests** (707 with `--features serde`): unit, integration, property
   (`proptest`), doc tests.
-* **Golden images**: twelve committed SVG and twelve committed PDF goldens
+* **Golden images**: thirteen committed SVG and thirteen committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
-  histogram and hexbin, polar panel, legend solver, heatmap, log–log, geo map,
-  minor grid), both backends compared byte-for-byte;
+  histogram and hexbin, polar panel, legend solver, heatmap, colour bars,
+  log–log, geo map, minor grid), both backends compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
 * **Scene JSON**: a Python-built fixture with every primitive variant
   round-trips exactly through the versioned `ScenePayload` (unknown versions and
-  fields are errors), and all twelve golden scenes re-render byte-identically
+  fields are errors), and all thirteen golden scenes re-render byte-identically
   after a round-trip (`--features serde`).
 * **Local checks**: the GitHub Actions workflow is manual-only since
   2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the

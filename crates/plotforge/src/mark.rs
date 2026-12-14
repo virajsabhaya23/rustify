@@ -13,6 +13,7 @@ use geoproj::LonLat;
 
 use crate::canvas::Dash;
 use crate::color::{Color, ColorMap};
+use crate::theme::Theme;
 
 /// Marker shape for scatter layers and legend keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -324,6 +325,18 @@ impl LayerKind {
             LayerKind::Line { .. } | LayerKind::Scatter { .. } | LayerKind::Step { .. }
         )
     }
+
+    /// Whether a colour bar can be attached to this mark.
+    #[must_use]
+    pub(crate) fn supports_colorbar(&self) -> bool {
+        matches!(
+            self,
+            LayerKind::Heatmap { .. }
+                | LayerKind::Hist2d { .. }
+                | LayerKind::HexBin { .. }
+                | LayerKind::Contour { .. }
+        )
+    }
 }
 
 /// A dataset plus its style.
@@ -332,6 +345,8 @@ pub struct Layer {
     pub(crate) kind: LayerKind,
     pub(crate) style: Style,
     pub(crate) index: usize,
+    /// Whether this layer asked for a colour bar.
+    pub(crate) colorbar: bool,
 }
 
 impl Layer {
@@ -340,6 +355,7 @@ impl Layer {
             kind,
             style: Style::default(),
             index,
+            colorbar: false,
         }
     }
 
@@ -400,6 +416,27 @@ impl Layer {
     /// Set the fill opacity.
     pub fn fill_alpha(&mut self, alpha: f64) -> &mut Self {
         self.style.fill_alpha = Some(alpha.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Draw a vertical colour bar for this layer's value range.
+    ///
+    /// Only heatmap, 2D-histogram, hexbin and contour layers support a bar;
+    /// other layers ignore the flag. An axes draws one bar, from the
+    /// first flagged layer that supports it. A layer whose range has no width,
+    /// a panel too narrow for the strip, or a polar panel draws no bar. The bar
+    /// is off by default, so figures that do not ask for one are unchanged.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(&[0.0, 1.0, 2.0], &[0.0, 1.0], &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]])
+    ///     .colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn colorbar(&mut self) -> &mut Self {
+        self.colorbar = true;
         self
     }
 
@@ -573,37 +610,19 @@ impl Layer {
     }
 
     /// Value range for colour-mapped layers.
+    ///
+    /// For a contour, this is the first-to-last level span; automatic levels
+    /// are resolved from the z range first.
     #[must_use]
     pub fn value_range(&self) -> Option<(f64, f64)> {
         match &self.kind {
             LayerKind::Heatmap { z, vmin, vmax, .. } => {
-                let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-                for row in z {
-                    for value in row.iter().filter(|v| v.is_finite()) {
-                        low = low.min(*value);
-                        high = high.max(*value);
-                    }
-                }
-                if !(low.is_finite() && high.is_finite()) {
-                    return None;
-                }
+                let (low, high) = z_range(z)?;
                 Some((vmin.unwrap_or(low), vmax.unwrap_or(high)))
             }
-            LayerKind::Contour { z, levels, .. } => {
-                let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-                for row in z {
-                    for value in row.iter().filter(|v| v.is_finite()) {
-                        low = low.min(*value);
-                        high = high.max(*value);
-                    }
-                }
-                if levels.len() >= 2 {
-                    Some((levels[0], levels[levels.len() - 1]))
-                } else if low.is_finite() && high.is_finite() {
-                    Some((low, high))
-                } else {
-                    None
-                }
+            LayerKind::Contour { .. } => {
+                let levels = self.contour_levels()?;
+                (levels.len() >= 2).then(|| (levels[0], levels[levels.len() - 1]))
             }
             LayerKind::GeoScatter { values, .. } => {
                 let mut low = f64::INFINITY;
@@ -631,6 +650,64 @@ impl Layer {
             _ => None,
         }
     }
+
+    /// The colour map this layer paints with, when it supports a bar.
+    #[must_use]
+    pub(crate) fn color_map(&self, theme: &Theme) -> Option<ColorMap> {
+        match &self.kind {
+            LayerKind::Heatmap { cmap, .. } | LayerKind::Contour { cmap, .. } => {
+                Some(cmap.unwrap_or(theme.cmap))
+            }
+            LayerKind::Hist2d { .. } | LayerKind::HexBin { .. } => Some(theme.cmap),
+            _ => None,
+        }
+    }
+
+    /// The range this layer normalises colour over.
+    ///
+    /// A contour line and its bar must agree, so the range is the first-to-last
+    /// resolved level, not the z data range.
+    #[must_use]
+    pub(crate) fn color_range(&self) -> Option<(f64, f64)> {
+        match &self.kind {
+            LayerKind::Heatmap { .. }
+            | LayerKind::Hist2d { .. }
+            | LayerKind::HexBin { .. }
+            | LayerKind::Contour { .. } => self.value_range(),
+            _ => None,
+        }
+    }
+
+    /// Resolve contour levels: explicit ones verbatim, or six even levels
+    /// inside the z range when fewer than two were given.
+    #[must_use]
+    pub(crate) fn contour_levels(&self) -> Option<Vec<f64>> {
+        let LayerKind::Contour { z, levels, .. } = &self.kind else {
+            return None;
+        };
+        if levels.len() >= 2 {
+            return Some(levels.clone());
+        }
+        let (low, high) = z_range(z)?;
+        Some(
+            (0..6)
+                .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
+                .collect(),
+        )
+    }
+}
+
+/// The finite minimum and maximum of a grid's z values.
+fn z_range(z: &[Vec<f64>]) -> Option<(f64, f64)> {
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    for row in z {
+        for value in row.iter().filter(|v| v.is_finite()) {
+            low = low.min(*value);
+            high = high.max(*value);
+        }
+    }
+    (low.is_finite() && high.is_finite()).then_some((low, high))
 }
 
 /// The finite minimum and maximum of a colour-mapped count field.

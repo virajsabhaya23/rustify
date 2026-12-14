@@ -79,6 +79,10 @@
 //!   between decades by default. Call `Axes::minor_ticks(true)` for linear
 //!   minors and `Axes::minor_grid(true)` for grid lines at those positions;
 //!   explicit ticks suppress minors, and polar panels keep their own grid.
+//! * **Colour bars are opt-in and one per axes.** `Layer::colorbar()` supports
+//!   heatmaps, 2D histograms, hexbins and contours; the bar is vertical, has no
+//!   title or units, and uses a fixed strip. Polar and unsupported layers draw
+//!   none.
 //! * **Polar panels draw line, scatter and step marks only**, join samples
 //!   with straight device segments (like matplotlib), omit samples outside the
 //!   radial range, and clip to the panel square rather than the circle.

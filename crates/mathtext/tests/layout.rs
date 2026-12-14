@@ -228,7 +228,11 @@ proptest! {
     fn math_is_never_narrower_than_its_longest_atom(a in "\\PC{1,20}", b in "\\PC{1,20}") {
         let opts = LayoutOptions::default();
         let single = render_math(&a, &opts).width;
-        let pair = render_math(&format!("{a}{b}"), &opts).width;
+        // Separate the generated pieces: a trailing backslash followed by the
+        // next character is a control sequence (for example `\!`), not two
+        // layout atoms. The width of that command is a parser property, not a
+        // failure of additive layout.
+        let pair = render_math(&format!("{a} {b}"), &opts).width;
         prop_assert!(pair >= single - 1e-9);
     }
 }
