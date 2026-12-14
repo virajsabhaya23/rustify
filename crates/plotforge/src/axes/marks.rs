@@ -333,21 +333,10 @@ pub(super) fn draw_layer(
                 }
             }
         }
-        LayerKind::Contour {
-            x,
-            y,
-            z,
-            levels,
-            cmap,
-        } => {
+        LayerKind::Contour { x, y, z, cmap, .. } => {
             let map = cmap.unwrap_or(theme.cmap);
-            let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
-            let mut resolved = levels.clone();
-            if resolved.len() < 2 {
-                resolved = (0..6)
-                    .map(|k| low + (high - low) * (f64::from(k) + 0.5) / 6.0)
-                    .collect();
-            }
+            let (low, high) = layer.color_range().unwrap_or((0.0, 1.0));
+            let resolved = layer.contour_levels().unwrap_or_default();
             if resolved.len() >= 2 {
                 for level in resolved {
                     let t = if (high - low).abs() < 1e-15 {

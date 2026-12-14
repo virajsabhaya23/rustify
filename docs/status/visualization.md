@@ -155,8 +155,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 700
-tests pass by default and 704 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 703
+tests pass by default and 707 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -185,9 +185,9 @@ at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 ## Colour bars
 
 `Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin or
-contour layer; `Axes::colorbar()` attaches it to the first supported layer that
-has a value range. The bar uses that layer's range and colour map (the layer
-override for heatmaps and contours, the theme map for count marks), shares the
+contour layer; `Axes::colorbar()` attaches it to the first supported layer. The
+bar uses that layer's range and colour map (the theme map; the layer fields
+support an override, but the public builders do not expose one yet), shares the
 panel's top and bottom, and reserves a right-hand strip for the bar, its tick
 marks and the measured labels. The panel shrinks by that strip; if it would
 become smaller than the minimum panel, the bar is skipped and the panel keeps
@@ -202,9 +202,9 @@ positions match `nice_ticks(..., 8)` at `1e-12`; labels follow `fmt::tick`, so
 trailing zeros are trimmed where matplotlib prints `0.50` or `1.00`. The new
 golden is 87,895 B SVG / 66,576 B PDF, with four bars. It was rasterised once
 with Quick Look and inspected: every bar shares its panel's top and bottom, the
-gradients are smooth, and no label is clipped. The contour layer's automatic
-levels now normalise over the same value range as its bar, so line colours and
-the key agree.
+gradients are smooth, and no label is clipped. An automatic contour's value
+range is the first-to-last resolved level, so its line colours and the key use
+the same span (the z range is not used as the colour range).
 
 ## PNG spike
 

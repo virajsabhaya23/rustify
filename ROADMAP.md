@@ -186,7 +186,7 @@ point, not another refactor of the solve.
   positions match matplotlib 3.11.2's default vertical colour bar at `1e-12`
   (`scripts/colorbar_reference.py`, run with `--check` before a merge). It is
   off by default, so the twelve existing goldens are unchanged; the new golden
-  is 87,895 B SVG / 66,576 B PDF. 700 tests (704 with `serde`).
+  is 87,895 B SVG / 66,576 B PDF. 703 tests (707 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

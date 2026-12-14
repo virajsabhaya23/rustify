@@ -69,8 +69,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   formats and draws ticks, `axes/legend.rs` owns measurement and drawing,
   `axes/placement.rs` solves placement over an ink grid,
   `axes/polar.rs` owns the circular layout, polar projection and grid,
-  `axes/marks.rs` turns layers into device-space primitives, and the colour
-  bar reserves its right-hand strip during the same pass.
+  `axes/marks.rs` turns layers into device-space primitives, and
+  `axes/colorbar.rs` owns the right-hand strip, its ticks and its gradient.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
   reserve per path) instead of building a temporary string per primitive. The PDF

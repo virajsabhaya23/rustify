@@ -97,7 +97,7 @@ Updated 2026-12-14.
   on the right. Eleven matplotlib 3.11.2 ranges and 74 visible tick positions
   match within `1e-12` (`scripts/colorbar_reference.py --check`); a new
   four-panel golden is 87,895 B SVG / 66,576 B PDF. Existing goldens did not
-  move; 700 tests (704 with `serde`).
+  move; 703 tests (707 with `serde`).
 * `plotforge` PDF output is pinned by thirteen committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
@@ -136,8 +136,8 @@ Updated 2026-12-14.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **700 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **704 passed, 0 failed** · golden
+clean · `cargo test --workspace` = **703 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **707 passed, 0 failed** · golden
 files committed for mathtext and thirteen plotforge figures in SVG and PDF.
 
 ## Known problems
