@@ -1,7 +1,7 @@
 # Plan — `plotforge`: colour bars for colour-mapped marks
 
-Status: built and merged 2026-12-14 · #72 (`7daf724`); label follow-up built
-2026-12-14 · ROADMAP 0.2 `plotforge`
+Status: built and merged 2026-12-14 · #72 (`7daf724`); label follow-up merged
+2026-12-14 · #74 (`ee7dee6`) · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
