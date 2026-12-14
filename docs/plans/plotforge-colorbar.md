@@ -1,6 +1,7 @@
 # Plan — `plotforge`: colour bars for colour-mapped marks
 
-Status: built 2026-12-14 · ROADMAP 0.2 `plotforge`
+Status: built and merged 2026-12-14 · #72 (`7daf724`) · ROADMAP 0.2
+`plotforge`
 
 ## Problem
 
