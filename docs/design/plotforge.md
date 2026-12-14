@@ -103,9 +103,9 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
    w}$` is laid out, not approximated.
 4. **One scene, two backends.** SVG and PDF cannot drift because they consume
    identical primitives.
-5. **Honest limits.** No raster output, base-14 fonts only, legend placement
-   confined to the panel on a 2 pt grid, spherical projections — all stated in
-   the crate docs.
+5. **Honest limits.** No built-in raster output (the documented `resvg` bridge
+   is the supported path), base-14 fonts only, legend placement confined to the
+   panel on a 2 pt grid, spherical projections — all stated in the crate docs.
 
 ## Meets the competition where it is
 
@@ -151,6 +151,16 @@ closed on 2026-12-09: opaque markers share one path with a subpath each, which
 takes a 10k-point figure from 10,008 to 9 `<path>` elements and 2,398,269 to
 2,128,296 B (−11.3%). It is a file-size item, not a speed one. Translucent
 layers stay per-marker so overlapping points blend as before.
+
+## PNG
+
+A 2026-12-14 spike compared an in-crate PNG writer with an 8×8 bitmap font
+against a `resvg` bridge. The bitmap font failed: at 300 DPI the text is
+blocky, it cannot honour the measured Times/Helvetica advances, and it has no
+glyph for 11 of 19 probed math symbols. The bridge gives clean text, but it
+needs system fonts and adds 62 crates and 3.4 MB, so it stays outside the crate
+as a documented recipe (`docs/png-bridge.md`). The crate keeps byte-stable SVG
+and PDF backends; the measurements are in `docs/plans/plotforge-png.md`.
 
 ## Test plan (as built)
 

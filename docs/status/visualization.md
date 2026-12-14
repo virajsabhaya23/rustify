@@ -157,6 +157,21 @@ the byte goldens fail. Callers that parse scene JSON need the same feature. The
 `serde` feature is off by default, so the normal build gains no dependency. 678
 tests pass by default and 682 with `--features serde`.
 
+## PNG spike
+
+2026-12-14: PNG export was a spike, not a feature. An in-crate writer (adaptive
+PNG filters, fixed-Huffman deflate, 2× scanline rasteriser) with an 8×8 bitmap
+font was compared with a `resvg` 0.51 bridge on one 5.2 × 3.3 in figure. The
+bitmap path was rejected: the text is blocky at 300 DPI, the layout's
+Times/Helvetica advances cannot be honoured, and 11 of 19 probed math symbols
+(`∑ ∫ √ ≠ ≈ ∂ ∇ ∞ → ← ∏`) have no glyph. The bridge renders clean text, but it
+needs system fonts (an empty font database silently drops all text) and adds 62
+crates, 3.4 MB and 9.3 s to a clean build. It stays a documented recipe
+(`docs/png-bridge.md`); `plotforge` gains no dependency and no PNG API.
+Measured: 300 DPI PNG 65,252 B in 19.7 ms warm; the same pixels re-encoded with
+the own deflate were 98,374 B. Full method and numbers:
+`docs/plans/plotforge-png.md`.
+
 ## Verification
 
 Unit, integration and doc tests, 0 failures. Eleven SVG and eleven PDF goldens
@@ -209,10 +224,12 @@ cross-language table, with matplotlib's side, is `docs/benchmarks.md`.
 
 ## Limitations (also in crate docs)
 
-No raster output; base-14 fonts only; legend placement is confined to the panel
-on a 2 pt grid; type shrinks only to 50 %, after which rows that do not fit are
-dropped, and a label can still be wider than the panel; minor ticks are
-log-axis only (no minor ticks on linear axes, no minor grid lines);
+No built-in raster output; the documented `resvg` bridge is the supported path
+(system fonts required, output font-dependent); base-14 fonts only; legend
+placement is confined to the panel on a 2 pt grid; type shrinks only to 50 %,
+after which rows that do not fit are dropped, and a label can still be wider
+than the panel; minor ticks are log-axis only (no minor ticks on linear axes,
+no minor grid lines);
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
 reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline
