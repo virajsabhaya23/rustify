@@ -36,6 +36,10 @@ const LABEL_PAD: f64 = 5.0;
 const MIN_PANEL: f64 = 24.0;
 
 /// One axes panel: data layers plus presentation settings.
+//
+// The bools are independent display switches, not a state machine; a
+// two-variant enum per switch would make the public surface harder to read.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug)]
 pub struct Axes {
     /// Panel title, with `$…$` math allowed.
@@ -58,6 +62,13 @@ pub struct Axes {
     pub legend_pos: LegendPos,
     /// Whether to draw the grid.
     pub show_grid: bool,
+    /// Draw minor ticks on a linear axis. Log axes always draw their `2…9`
+    /// minors, and explicit ticks suppress minors. Off by default.
+    pub show_minor_ticks: bool,
+    /// Draw grid lines at minor tick positions. On a linear axis this also
+    /// enables the minor ticks, and the theme must define a grid colour. Off
+    /// by default.
+    pub show_minor_grid: bool,
     /// X tick label format.
     pub x_format: TickFormat,
     /// Y tick label format.
@@ -100,6 +111,8 @@ impl Axes {
             show_legend: true,
             legend_pos: LegendPos::Best,
             show_grid: false,
+            show_minor_ticks: false,
+            show_minor_grid: false,
             x_format: TickFormat::Auto,
             y_format: TickFormat::Auto,
             xticks: None,
@@ -500,6 +513,36 @@ impl Axes {
         self
     }
 
+    /// Draw minor ticks on a linear axis.
+    ///
+    /// The positions follow matplotlib's `AutoMinorLocator`: 5 subdivisions
+    /// between major ticks when the step is 1, 2.5, 5 or 10 times a power of
+    /// ten, and 4 otherwise. Log axes always draw their `2…9` minors, and an
+    /// explicit [`Axes::set_xticks`]/[`Axes::set_yticks`] suppresses minors.
+    /// Off by default.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.6, 2.4);
+    /// fig.axes(0).line(&[0.0, 10.0], &[0.0, 1.0]);
+    /// fig.axes(0).set_xlim(0.0, 10.0).minor_ticks(true);
+    /// assert!(fig.svg().contains("<path"));
+    /// ```
+    pub fn minor_ticks(&mut self, on: bool) -> &mut Self {
+        self.show_minor_ticks = on;
+        self
+    }
+
+    /// Draw grid lines at minor tick positions.
+    ///
+    /// The lines use half the major grid width, and the theme must set a grid
+    /// colour. On a linear axis this also enables the minor ticks, because the
+    /// grid has no other positions to use. Polar panels draw their own grid.
+    pub fn minor_grid(&mut self, on: bool) -> &mut Self {
+        self.show_minor_grid = on;
+        self
+    }
+
     /// Set explicit x ticks.
     pub fn set_xticks(&mut self, values: Vec<f64>) -> &mut Self {
         self.xticks = Some(values);
@@ -719,6 +762,28 @@ impl Axes {
             (scale::nice_ticks(ylim.0, ylim.1, 5), Vec::new())
         };
 
+        // Linear minor ticks are opt-in; log ticks arrive with their minors
+        // and explicit ticks opt out. Sqrt and symlog axes are not linear in
+        // data space, so they do not get these positions.
+        let x_is_linear = matches!(self.xscale, ScaleKind::Linear | ScaleKind::Reverse);
+        let y_is_linear = matches!(self.yscale, ScaleKind::Linear | ScaleKind::Reverse);
+        let mut x_minor = x_minor;
+        let mut y_minor = y_minor;
+        if x_is_linear
+            && self.geo.is_none()
+            && self.xticks.is_none()
+            && (self.show_minor_ticks || self.show_minor_grid)
+        {
+            x_minor = scale::minor_ticks(&x_ticks, xlim.0, xlim.1);
+        }
+        if y_is_linear
+            && self.geo.is_none()
+            && self.yticks.is_none()
+            && (self.show_minor_ticks || self.show_minor_grid)
+        {
+            y_minor = scale::minor_ticks(&y_ticks, ylim.0, ylim.1);
+        }
+
         // Categorical bars and boxes substitute slot indices and their labels.
         let mut x_positions = x_ticks.values.clone();
         let mut x_labels: Vec<String> = x_ticks
@@ -749,6 +814,9 @@ impl Axes {
             if let Some(labels) = self.categorical_labels() {
                 x_positions = (0..labels.len()).map(|i| i as f64).collect();
                 x_labels = labels;
+                // Slot indices are not on the data scale; a numeric minor
+                // position would fall between categories.
+                x_minor.clear();
             }
         }
 
@@ -814,8 +882,8 @@ impl Axes {
         keep(&mut x_positions, &mut x_labels, &x, panel.x, panel.right());
         keep(&mut y_positions, &mut y_labels, &y, panel.y, panel.bottom());
 
-        // Minor ticks are log-only and carry no labels, so they only need the
-        // panel clip (projection bounds can still put one outside the view).
+        // Minor ticks carry no labels, so they only need the panel clip
+        // (projection bounds can still put one outside the view).
         let clip = |values: &mut Vec<f64>, scale: &Scale, lo: f64, hi: f64| {
             values.retain(|value| {
                 scale
@@ -823,8 +891,6 @@ impl Axes {
                     .is_some_and(|p| p >= lo - 1.0 && p <= hi + 1.0)
             });
         };
-        let mut x_minor = x_minor;
-        let mut y_minor = y_minor;
         clip(&mut x_minor, &x, panel.x, panel.right());
         clip(&mut y_minor, &y, panel.y, panel.bottom());
 
@@ -941,6 +1007,31 @@ impl Axes {
                     }
                 }
                 for value in &prepared.y_positions {
+                    if let Some(py) = prepared.y.forward(*value) {
+                        scene.push(Primitive::segment(
+                            (panel.x, py),
+                            (panel.right(), py),
+                            stroke.clone(),
+                        ));
+                    }
+                }
+            }
+        }
+
+        if self.show_minor_grid {
+            if let Some(grid_color) = theme.grid {
+                let stroke =
+                    StrokeStyle::new((theme.grid_width * 0.5).max(0.2), grid_color.fade(0.55));
+                for value in &prepared.x_minor {
+                    if let Some(px) = prepared.x.forward(*value) {
+                        scene.push(Primitive::segment(
+                            (px, panel.y),
+                            (px, panel.bottom()),
+                            stroke.clone(),
+                        ));
+                    }
+                }
+                for value in &prepared.y_minor {
                     if let Some(py) = prepared.y.forward(*value) {
                         scene.push(Primitive::segment(
                             (panel.x, py),

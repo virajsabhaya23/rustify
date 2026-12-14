@@ -75,14 +75,15 @@
 //!   no mark ink when one exists and otherwise the least-ink one. It stays in
 //!   the panel. Type shrinks to 50 % to fit many rows; rows that still do not
 //!   fit are not drawn, and a single label can be wider than the panel.
-//! * **Minor ticks are log-axis only.** A log axis draws `2…9` ticks between
-//!   decades; linear axes have no minor ticks and there are no minor grid lines.
+//! * **Minor ticks are opt-in on linear axes.** A log axis draws `2…9` ticks
+//!   between decades by default. Call `Axes::minor_ticks(true)` for linear
+//!   minors and `Axes::minor_grid(true)` for grid lines at those positions;
+//!   explicit ticks suppress minors, and polar panels keep their own grid.
 //! * **Polar panels draw line, scatter and step marks only**, join samples
 //!   with straight device segments (like matplotlib), omit samples outside the
 //!   radial range, and clip to the panel square rather than the circle.
 //! * **Projections are spherical**, not ellipsoidal (see [`geoproj`]).
-//! * **Mathtext is a subset.** No `\begin{align}`, no `\left…\right` sizing, no
-//!   colour commands.
+//! * **Mathtext is a subset.** No `\begin{align}`, no colour commands.
 //! * **No automatic text collision avoidance** for annotations.
 // Numeric and graphics code: casts are deliberate and bounded by the call site,
 // dispatch tables read better as separate arms, and error conditions are

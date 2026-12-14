@@ -308,6 +308,75 @@ pub fn log_ticks(min: f64, max: f64) -> (Ticks, Vec<f64>) {
     )
 }
 
+/// Minor tick positions for a linear axis, following matplotlib's
+/// `AutoMinorLocator`.
+///
+/// The major ticks must be evenly spaced. The number of subdivisions is 5 when
+/// the major step is 1, 2.5, 5 or 10 times a power of ten, and 4 otherwise;
+/// matplotlib uses the same rule. Positions that coincide with a major tick
+/// are omitted, and only positions inside `min..=max` are returned.
+///
+/// ```
+/// use plotforge::scale::{minor_ticks, Ticks};
+/// let major = Ticks::explicit(vec![0.0, 2.0, 4.0]);
+/// let minor = minor_ticks(&major, 0.0, 4.0);
+/// assert!(minor.contains(&1.0));
+/// assert!(!minor.contains(&2.0), "a major position is not repeated");
+/// ```
+#[must_use]
+pub fn minor_ticks(major: &Ticks, min: f64, max: f64) -> Vec<f64> {
+    if major.values.len() < 2
+        || !major.step.is_finite()
+        || major.step <= 0.0
+        || !min.is_finite()
+        || !max.is_finite()
+    {
+        return Vec::new();
+    }
+    let (low, high) = if min <= max { (min, max) } else { (max, min) };
+    let step = major.step;
+    // Matplotlib compares the mantissa with 1, 2.5, 5 and 10 using
+    // `np.isclose` (rtol 1e-5, atol 1e-8). Steps such as 2 or 2.5 get 4 or 5
+    // equal parts, so a minor tick lands on a round decimal.
+    let mantissa = 10f64.powf(step.log10().rem_euclid(1.0));
+    let isclose = |value: f64, target: f64| (value - target).abs() <= 1e-8 + 1e-5 * target.abs();
+    let divisions = if [1.0, 2.5, 5.0, 10.0]
+        .iter()
+        .any(|target| isclose(mantissa, *target))
+    {
+        5
+    } else {
+        4
+    };
+    let minor_step = step / f64::from(divisions);
+    if !minor_step.is_finite() || minor_step <= 0.0 {
+        return Vec::new();
+    }
+    let anchor = major.values[0];
+    let start = ((low - anchor) / minor_step).round();
+    let end = ((high - anchor) / minor_step).round();
+    if !start.is_finite() || !end.is_finite() || end < start || end - start > 10_000.0 {
+        return Vec::new();
+    }
+    let count = (end - start) as i64;
+    let tolerance = 1e-9 * step.max(1.0);
+    let mut out = Vec::new();
+    for index in 0..=count {
+        let value = anchor + (start + index as f64) * minor_step;
+        if value < low - tolerance || value > high + tolerance {
+            continue;
+        }
+        let on_major = major
+            .values
+            .iter()
+            .any(|major| (value - major).abs() <= tolerance);
+        if !on_major {
+            out.push(fmt::normalize_zero(value));
+        }
+    }
+    out
+}
+
 /// Tick positions for `n` categorical slots (`0..n`).
 #[must_use]
 pub fn categorical_ticks(n: usize) -> Ticks {
@@ -407,6 +476,41 @@ mod tests {
     fn log_ticks_partial_decade() {
         let (major, _) = log_ticks(3.0, 40.0);
         assert_eq!(major.values, vec![10.0]);
+    }
+
+    #[test]
+    fn linear_minor_ticks_use_four_or_five_parts() {
+        let step_two = Ticks::explicit(vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
+        assert_eq!(step_two.step, 2.0);
+        let minor = minor_ticks(&step_two, 0.0, 10.0);
+        assert_eq!(minor.len(), 15);
+        assert!((minor[0] - 0.5).abs() < 1e-12);
+        assert!((minor[1] - 1.0).abs() < 1e-12);
+        assert!(!minor.contains(&2.0));
+
+        let step_five = Ticks {
+            values: vec![0.0, 5.0, 10.0],
+            step: 5.0,
+        };
+        let minor = minor_ticks(&step_five, 0.0, 10.0);
+        assert_eq!(minor.len(), 8);
+        assert!((minor[0] - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn linear_minor_ticks_are_clipped_and_need_two_majors() {
+        let major = Ticks {
+            values: vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
+            step: 2.0,
+        };
+        let minor = minor_ticks(&major, 0.3, 9.7);
+        assert!(minor.iter().all(|value| (0.3..=9.7).contains(value)));
+        assert_eq!(minor.len(), 15);
+        assert_eq!(
+            minor_ticks(&Ticks::explicit(vec![1.0]), 0.0, 2.0),
+            Vec::<f64>::new()
+        );
+        assert_eq!(minor_ticks(&major, f64::NAN, 2.0), Vec::<f64>::new());
     }
 
     #[test]
