@@ -51,7 +51,7 @@
 //!
 //! With the optional `serde` feature, [`Scene`] and every type it contains
 //! implement `serde::Serialize` and `serde::Deserialize`. Cache a scene inside
-//! a [`ScenePayload`], which carries [`SCENE_FORMAT_VERSION`]:
+//! a `ScenePayload`, which carries `SCENE_FORMAT_VERSION`:
 //! `ScenePayload::into_scene` rejects a version it does not know. Field names
 //! and enum tags are `snake_case`, and unknown fields are errors. The shape is
 //! checked against a JSON fixture built by `scripts/scene_reference.py`, and
@@ -61,9 +61,11 @@
 //!
 //! # Honest limitations (0.1)
 //!
-//! * **No raster output.** PNG/JPEG need a text rasteriser; use `resvg` on the
-//!   SVG if you need one. This crate deliberately does not ship a half-quality
-//!   rasteriser.
+//! * **No built-in raster output.** A built-in 8×8 bitmap font failed the text
+//!   bar: blocky at 300 DPI and missing 11 of 19 probed math glyphs. Rasterise
+//!   the SVG with `resvg`; the [PNG bridge
+//!   recipe](https://github.com/virajsabhaya23/rustify/blob/main/docs/png-bridge.md)
+//!   is tested. Text there needs installed system fonts.
 //! * **Base-14 fonts only in PDF.** Text uses the reader's Times/Helvetica/
 //!   Courier; no font embedding, so PDF glyph metrics can differ slightly from
 //!   SVG.

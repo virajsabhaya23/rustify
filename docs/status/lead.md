@@ -77,6 +77,11 @@ Updated 2026-12-14.
   coordinate shift from `serde_json`'s default parser; plotforge's tests enable
   `float_roundtrip`, and its docs tell callers to do the same. 682 tests with the
   feature, 678 default.
+* `plotforge` PNG spike: an in-crate deflate + 8×8 bitmap font was compared
+  with a `resvg` 0.51 bridge on one figure. The bitmap path is blocky at 300
+  DPI and misses 11 of 19 probed math glyphs; the bridge is clean but adds 62
+  crates and needs system fonts, so it is documented (`docs/png-bridge.md`) and
+  not a dependency. The roadmap item is closed as a decision.
 * `plotforge` PDF output is pinned by eleven committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
@@ -141,6 +146,8 @@ files committed for mathtext and eleven plotforge figures in SVG and PDF.
 * `learnforge` differentiation is thin per the gap analysis. Decision requested
   from the user; options are in `ROADMAP.md`.
 * PDF is base-14 only; Greek maps to Symbol, non-WinAnsi becomes `?` (documented).
+* No built-in PNG. The documented `resvg` bridge needs system fonts and is not
+  byte-stable across machines; it is a recipe, not a crate feature.
 
 ## Next
 

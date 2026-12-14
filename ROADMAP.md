@@ -104,8 +104,13 @@ point, not another refactor of the solve.
 ## 0.2 — API and feature work
 
 ### `plotforge`
-* PNG export via an optional `raster` feature (own deflate + bitmap font, or a
-  documented `resvg` bridge — decide with a spike, do not ship half-quality text).
+* ~~**PNG export**~~ — decided 2026-12-14: no built-in raster backend. An
+  in-crate PNG writer with an 8×8 bitmap font produced blocky text at 300 DPI
+  and had no glyph for 11 of 19 probed math symbols; a `resvg` 0.51 bridge
+  gives clean text but adds 62 crates, needs system fonts and is not
+  byte-stable across machines.
+  The bridge is documented with a tested recipe in `docs/png-bridge.md`;
+  measurements are in `docs/plans/plotforge-png.md`.
 * ~~**Violin plots**~~ — closed 2026-12-09. `Axes::violin` draws one Gaussian
   kernel-density estimate per `(label, samples)` group on a 64-point grid, with
   Scott's bandwidth and a median tick, scaled to each violin's own peak. Values

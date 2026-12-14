@@ -195,7 +195,10 @@ cargo deny check
 
 Honest list, also in each crate's docs:
 
-* **No PNG/raster export.** Needs a text rasteriser; use `resvg` on the SVG.
+* **No built-in PNG/raster export.** An 8×8 bitmap font failed the text bar:
+  blocky at 300 DPI, and 11 of 19 probed math glyphs missing. Rasterise the SVG
+  with `resvg` using the tested recipe in
+  [`docs/png-bridge.md`](docs/png-bridge.md).
 * **PDF uses base-14 fonts only** — no font embedding, so PDF text metrics can
   differ slightly from SVG.
 * **Mathtext is a subset**: no `\begin{align}`, no `\left…\right` sizing, no
