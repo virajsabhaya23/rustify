@@ -57,8 +57,10 @@
 //!   SVG.
 //! * **No 3D, no animations, no interactive widgets** (see `plotforge-live` for
 //!   server-rendered interactivity).
-//! * **Legend placement is heuristic.** It avoids the densest data corner; it
-//!   does not solve the exact non-overlap problem.
+//! * **Legend placement works on a 2 pt ink grid.** It finds a rectangle with
+//!   no mark ink when one exists and otherwise the least-ink one. It stays in
+//!   the panel. Type shrinks to 50 % to fit many rows; rows that still do not
+//!   fit are not drawn, and a single label can be wider than the panel.
 //! * **Minor ticks are log-axis only.** A log axis draws `2…9` ticks between
 //!   decades; linear axes have no minor ticks and there are no minor grid lines.
 //! * **Polar panels draw line, scatter and step marks only**, join samples

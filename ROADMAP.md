@@ -140,7 +140,16 @@ point, not another refactor of the solve.
   explicit ticks are labelled in whole degrees (`57°`, `360°`). The legend
   sits in its own right-hand column, clear of the theta labels. The new golden
   is 13,721 B SVG / 14,271 B PDF.
-* A proper legend solver (current placement is a density heuristic).
+* ~~**Legend solver**~~ — closed 2026-12-14. `LegendPos::Best` rasterizes the
+  exact mark primitives the renderer paints into a 2 pt ink grid and builds a
+  summed-area table, so one rectangle costs one lookup. It tries matplotlib
+  3.11.2's ten `loc="best"` positions in order and takes the first with no ink;
+  when all are covered it scans every fit position and takes the least-ink
+  rectangle. Tall legends wrap into columns. Eight matplotlib anchor cases, the
+  centred frame case and an off-anchor pocket match the reference
+  (`scripts/legend_reference.py`); a labelled 100k-point line stays bounded. The
+  new golden is 11,522 B SVG / 12,047 PDF; line+scatter, grouped bar, stream
+  and log–log goldens moved to the new positions. 678 tests.
 * `serde` representation of `Scene` for caching and remote rendering.
 
 ### `mathtext`

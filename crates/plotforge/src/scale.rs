@@ -110,6 +110,9 @@ impl Scale {
     /// ```
     #[must_use]
     pub fn forward(&self, value: f64) -> Option<f64> {
+        if !value.is_finite() {
+            return None;
+        }
         let (mut low, mut high) = self.domain;
         if matches!(self.kind, ScaleKind::Reverse) {
             std::mem::swap(&mut low, &mut high);
@@ -122,7 +125,8 @@ impl Scale {
             return None;
         }
         let frac = (t - t0) / span;
-        Some(self.range.0 + frac * (self.range.1 - self.range.0))
+        let out = self.range.0 + frac * (self.range.1 - self.range.0);
+        out.is_finite().then_some(out)
     }
 
     /// Map a device coordinate back to a data value.
@@ -416,5 +420,14 @@ mod tests {
         let ticks = nice_ticks(0.0, 1.0, 4);
         assert!(ticks.values.len() >= 3);
         assert!(ticks.values.contains(&0.0));
+    }
+
+    #[test]
+    fn forward_rejects_non_finite_input_and_overflow() {
+        let scale = Scale::new(ScaleKind::Linear, (0.0, 1.0), (0.0, 100.0));
+        assert_eq!(scale.forward(f64::NAN), None);
+        assert_eq!(scale.forward(f64::INFINITY), None);
+        let overflow = Scale::new(ScaleKind::Linear, (0.0, 0.5), (0.0, f64::MAX));
+        assert_eq!(overflow.forward(1.0), None);
     }
 }

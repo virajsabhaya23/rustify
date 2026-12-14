@@ -65,7 +65,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   *measure* the resulting labels, then size the panel. Single-pass layout is why
   many Rust charts clip their y-axis labels. The module is split by
   responsibility: `axes.rs` is the layout and `Axes` façade, `axes/ticks.rs`
-  formats and draws ticks, `axes/legend.rs` owns placement and drawing,
+  formats and draws ticks, `axes/legend.rs` owns measurement and drawing,
+  `axes/placement.rs` solves placement over an ink grid,
   `axes/polar.rs` owns the circular layout, polar projection and grid, and
   `axes/marks.rs` turns layers into device-space primitives.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
@@ -80,8 +81,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Ten committed SVG and ten committed PDF
-   goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
+1. **Verified, not just rendered.** Eleven committed SVG and eleven committed
+   PDF goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
 2. **Determinism by construction.** Coordinates round through `fmt::push_num` to
@@ -93,8 +94,9 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
    w}$` is laid out, not approximated.
 4. **One scene, two backends.** SVG and PDF cannot drift because they consume
    identical primitives.
-5. **Honest limits.** No raster output, base-14 fonts only, heuristic legend
-   placement, spherical projections — all stated in the crate docs.
+5. **Honest limits.** No raster output, base-14 fonts only, legend placement
+   confined to the panel on a 2 pt grid, spherical projections — all stated in
+   the crate docs.
 
 ## Meets the competition where it is
 
@@ -105,7 +107,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — ten SVG and ten PDF byte-compared goldens, PDF structure
+1. **Verification** — eleven SVG and eleven PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.

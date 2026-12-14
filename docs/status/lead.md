@@ -58,7 +58,17 @@ Updated 2026-12-11.
   its own column clear of the labels. A mixed `45°` text run no longer loses
   its digits in PDF: WinAnsi is tried before Symbol. The new golden is
   13,721 B SVG / 14,271 B PDF.
-* `plotforge` PDF output is pinned by ten committed byte goldens, beside SVG.
+* `plotforge` legend solver: `LegendPos::Best` rasterizes the exact primitives
+  the renderer paints into a 2 pt ink grid, then scores candidates from a
+  summed-area table. It tries matplotlib 3.11.2's ten `loc="best"` positions in
+  order and takes the first with no ink; if all are covered it scans the panel
+  and takes the least-ink position. Tall legends wrap into columns. Eight
+  anchor cases, the centred frame and an off-anchor pocket match the matplotlib
+  reference (`scripts/legend_reference.py`); a 24-entry legend wraps
+  inside a short panel, and a labelled 100k-point line stays bounded. The new
+  golden is 11,522 B SVG / 12,047 PDF; line+scatter, grouped bar, stream and
+  log–log goldens moved. 678 tests.
+* `plotforge` PDF output is pinned by eleven committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -96,8 +106,8 @@ Updated 2026-12-11.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **666 passed, 0 failed** · golden files
-committed for mathtext and ten plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **678 passed, 0 failed** · golden files
+committed for mathtext and eleven plotforge figures in SVG and PDF.
 
 ## Known problems
 

@@ -353,6 +353,27 @@ fn golden_line_scatter() {
     check_golden("line_scatter", &fig.svg(), &fig.pdf());
 }
 
+#[allow(clippy::cast_precision_loss)]
+fn legend_pocket() -> Figure {
+    let edge: Vec<f64> = (0..90)
+        .map(|index| 0.05 + 0.9 * f64::from(index) / 89.0)
+        .collect();
+    let constant = |value: f64| vec![value; edge.len()];
+    let mut fig = Figure::new(4.4, 3.4).title("Legend in the empty centre");
+    fig.axes(0).line(&edge, &constant(0.95)).label("top");
+    fig.axes(0).line(&edge, &constant(0.05)).label("bottom");
+    fig.axes(0).line(&constant(0.05), &edge).label("left");
+    fig.axes(0).line(&constant(0.95), &edge).label("right");
+    fig.axes(0).set_xlabel("$x$").set_ylabel("$y$");
+    fig
+}
+
+#[test]
+fn golden_legend_solver() {
+    let fig = legend_pocket();
+    check_golden("legend_solver", &fig.svg(), &fig.pdf());
+}
+
 #[test]
 fn golden_grouped_bar() {
     let fig = grouped_bar();
@@ -416,6 +437,7 @@ fn rendering_is_byte_deterministic() {
         violin(),
         stream_graph(),
         polar(),
+        legend_pocket(),
         density_panels(),
         heatmap(),
         loglog(),

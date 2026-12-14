@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **32.2k source lines** (37.3k with
-tests), **610 passing tests**, no `unsafe`, no Python, no
+Six release crates plus one experimental, **35.0k source lines** (40.9k with
+tests), **678 passing tests**, no `unsafe`, no Python, no
 JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 32,211 lines of library source (37,324 including tests);
+commit. The tree is 35,033 lines of library source (40,898 including tests);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
 **Release set (0.1):** four products — `plotforge`, `plotforge-live`,
@@ -152,11 +152,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **666 tests**: unit, integration, property (`proptest`), doc tests.
-* **Golden images**: ten committed SVG and ten committed PDF goldens
+* **678 tests**: unit, integration, property (`proptest`), doc tests.
+* **Golden images**: eleven committed SVG and eleven committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
-  histogram and hexbin, polar panel, heatmap, log–log, geo map), both backends
-  compared byte-for-byte;
+  histogram and hexbin, polar panel, legend solver, heatmap, log–log, geo map),
+  both backends compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
 * **Local checks**: the GitHub Actions workflow is manual-only since
   2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the
