@@ -72,17 +72,25 @@ Updated 2026-12-14.
   `Serialize`/`Deserialize` for `Scene` and its types, with `mathtext/serde`
   covering `TextRun` and `FontFace`. A versioned `ScenePayload` rejects unknown
   versions and unknown fields. A Python-built 3,498 B fixture with all four
-  primitive variants round-trips exactly, and all eleven golden scenes re-render
+  primitive variants round-trips exactly, and all twelve golden scenes re-render
   byte-identical SVG and PDF after a round-trip. The first run exposed a 1 ULP
   coordinate shift from `serde_json`'s default parser; plotforge's tests enable
-  `float_roundtrip`, and its docs tell callers to do the same. 682 tests with the
-  feature, 678 default.
+  `float_roundtrip`, and its docs tell callers to do the same. 691 tests with the
+  feature, 687 default.
 * `plotforge` PNG spike: an in-crate deflate + 8×8 bitmap font was compared
   with a `resvg` 0.51 bridge on one figure. The bitmap path is blocky at 300
   DPI and misses 11 of 19 probed math glyphs; the bridge is clean but adds 62
   crates and needs system fonts, so it is documented (`docs/png-bridge.md`) and
   not a dependency. The roadmap item is closed as a decision.
-* `plotforge` PDF output is pinned by eleven committed byte goldens, beside SVG.
+* `plotforge` linear minor ticks and minor grid: `Axes::minor_ticks(true)` uses
+  matplotlib 3.11.2's `AutoMinorLocator` rule (5 subdivisions for a step with
+  mantissa 1, 2.5, 5 or 10, otherwise 4), and `Axes::minor_grid(true)` draws
+  those positions at half the major width and 55 % alpha, enabling the ticks on
+  a linear axis. 11 major sets and 193 positions match matplotlib within
+  `1e-12`; a scene test counts 16 minors per axis, and the new golden is
+  12,964 B SVG / 10,535 B PDF. Existing goldens did not move; 687 tests (691
+  with `serde`).
+* `plotforge` PDF output is pinned by twelve committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -120,9 +128,9 @@ Updated 2026-12-14.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **678 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **682 passed, 0 failed** · golden
-files committed for mathtext and eleven plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **687 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **691 passed, 0 failed** · golden
+files committed for mathtext and twelve plotforge figures in SVG and PDF.
 
 ## Known problems
 

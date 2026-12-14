@@ -42,8 +42,9 @@ positions and discard them, leaving a `3…40` axis with one tick at 10. Both
 spines now draw them at `Theme::minor_tick_len`, one path per axis with a
 subpath per tick. Eight view intervals match matplotlib 3.11.2's own axis to
 `1e-12`; the log–log golden gains two batched paths for 72 ticks and goes
-5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. Explicit ticks, linear axes and geo
-axes still get no minors, and there are no minor grid lines.
+5,758 → 8,682 B SVG, 6,105 → 8,833 B PDF. At that point explicit ticks, linear
+axes and geo axes still got no minors, and there were no minor grid lines; the
+2026-12-14 item below closes the linear and grid part.
 
 ## Violin marks
 
@@ -145,17 +146,41 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All eleven golden figures also survive
+it back to an equal JSON value. All twelve golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
-primitive in those eleven scenes.
+primitive in those twelve scenes.
 
 The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 678
-tests pass by default and 682 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 687
+tests pass by default and 691 with `--features serde`.
+
+## Minor ticks and grid
+
+`Axes::minor_ticks(true)` places minor ticks on a linear axis. The positions
+follow matplotlib 3.11.2's `AutoMinorLocator`: 5 subdivisions when the major
+step is 1, 2.5, 5 or 10 times a power of ten, and 4 otherwise. The helper is
+`scale::minor_ticks`; it anchors at the first major, excludes positions that
+coincide with a major, and returns only positions inside the view. Log axes
+keep their default `2…9` minors; explicit ticks suppress minors; geo and polar
+panels are unchanged.
+
+`Axes::minor_grid(true)` draws grid lines at the minor positions, after the
+major grid and before the marks. The lines use half the major grid width and
+55 % alpha of `Theme::grid`; on a linear axis the switch also enables the minor
+ticks. Both switches are off by default, so the eleven existing goldens did not
+change.
+
+The reference (`scripts/minortick_reference.py`, run with `--check` before a
+merge) fixes 11 major sets with steps from 0.1 to 50, including a negative
+range, a view between majors and majors beyond the view; all 193 minor
+positions match matplotlib 3.11.2 within `1e-12`. A scene test counts 16
+minors per axis for a `0…10`/`0…1` figure, and the new golden is 12,964 B SVG /
+10,535 B PDF. It was rasterised once with Quick Look and inspected: major grid
+at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 
 ## PNG spike
 
@@ -174,10 +199,12 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Eleven SVG and eleven PDF goldens
+Unit, integration and doc tests, 0 failures. Twelve SVG and twelve PDF goldens
 compared byte-for-byte (line/scatter with mathtext, grouped bar, boxplot,
 violin, stream graph, 2D histogram and hexbin, polar panel, legend solver,
-heatmap, log–log, geo). PDF structural assertions (header, xref offsets, page
+heatmap, log–log, geo, minor grid). The linear minor reference matches
+matplotlib 3.11.2 within `1e-12` (`scripts/minortick_reference.py --check`).
+PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
 ops bit-for-bit for all seven shapes, and the rasterised line+scatter golden
@@ -228,8 +255,9 @@ No built-in raster output; the documented `resvg` bridge is the supported path
 (system fonts required, output font-dependent); base-14 fonts only; legend
 placement is confined to the panel on a 2 pt grid; type shrinks only to 50 %,
 after which rows that do not fit are dropped, and a label can still be wider
-than the panel; minor ticks are log-axis only (no minor ticks on linear axes,
-no minor grid lines);
+than the panel; linear minor ticks and the minor grid are opt-in and carry no
+labels, the minor grid uses half the major width and 55 % alpha, and polar
+panels keep their own grid;
 bar category labels come from the first bar layer only. Histograms and hexbins
 use the theme colour map only: there is no per-layer map, `mincnt`, `C`
 reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline

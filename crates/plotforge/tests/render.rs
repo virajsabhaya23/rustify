@@ -318,6 +318,27 @@ fn loglog() -> Figure {
     fig
 }
 
+fn minor_grid() -> Figure {
+    let x: Vec<f64> = (0..41).map(|i| f64::from(i) * 0.25).collect();
+    let y: Vec<f64> = x.iter().map(|v| 0.5 + 0.4 * (v * 1.3).sin()).collect();
+    let mut fig = Figure::new(4.8, 3.0)
+        .theme(Theme::ggplot())
+        .title("Minor grid");
+    fig.axes(0)
+        .line(&x, &y)
+        .color(Color::hex("#0072B2"))
+        .width(1.6)
+        .label("signal");
+    fig.axes(0)
+        .set_xlim(0.0, 10.0)
+        .set_ylim(0.0, 1.0)
+        .set_xlabel("$x$")
+        .set_ylabel("$y$")
+        .grid(true)
+        .minor_grid(true);
+    fig
+}
+
 fn geo_map() -> Figure {
     // A deliberately synthetic closed "landmass": this test asserts projection
     // and layout behaviour, not cartographic accuracy.
@@ -428,6 +449,12 @@ fn golden_geo() {
     check_golden("geo", &fig.svg(), &fig.pdf());
 }
 
+#[test]
+fn golden_minor_grid() {
+    let fig = minor_grid();
+    check_golden("minor_grid", &fig.svg(), &fig.pdf());
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn every_golden_scene_round_trips_through_json() {
@@ -444,6 +471,7 @@ fn every_golden_scene_round_trips_through_json() {
         heatmap(),
         loglog(),
         geo_map(),
+        minor_grid(),
         legend_pocket(),
     ] {
         let scene = fig.scene();
@@ -477,6 +505,7 @@ fn rendering_is_byte_deterministic() {
         heatmap(),
         loglog(),
         geo_map(),
+        minor_grid(),
     ] {
         assert_eq!(fig.svg(), fig.svg());
         assert_eq!(fig.pdf(), fig.pdf());

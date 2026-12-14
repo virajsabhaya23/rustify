@@ -167,6 +167,16 @@ point, not another refactor of the solve.
   first run showed that `serde_json` does not preserve every `f64` bit by
   default; plotforge's tests enable `float_roundtrip`, and callers must do the
   same. 682 tests with the feature (678 default).
+* ~~**Linear minor ticks and minor grid lines**~~ — closed 2026-12-14.
+  `Axes::minor_ticks(true)` places minor ticks on a linear axis with
+  matplotlib 3.11.2's `AutoMinorLocator` rule: 5 subdivisions when the major
+  step is 1, 2.5, 5 or 10 times a power of ten, and 4 otherwise.
+  `Axes::minor_grid(true)` draws those positions (and the log minors) at half
+  the major grid width and 55 % alpha, and enables linear minors. Explicit
+  ticks suppress minors; both switches are off by default, so existing output
+  is unchanged. 11 cases and 193 positions match matplotlib at `1e-12`
+  (`scripts/minortick_reference.py`); the new golden is 12,964 B SVG /
+  10,535 B PDF. 687 tests (691 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

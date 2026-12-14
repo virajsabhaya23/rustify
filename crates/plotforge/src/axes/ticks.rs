@@ -162,7 +162,7 @@ impl Axes {
         scene.extend(g);
     }
 
-    /// One batched path per log axis, with one subpath per minor tick: 32 ticks
+    /// One batched path per axis, with one subpath per minor tick: 32 ticks
     /// cost two elements, not 32.
     pub(super) fn minor_tick_paths(prepared: &Prepared, theme: &Theme) -> Vec<Primitive> {
         let panel = prepared.panel;
