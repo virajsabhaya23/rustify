@@ -35,8 +35,8 @@ fig.save_svg("residuals.svg")?;   // or fig.svg() / fig.pdf() / fig.save_pdf()
 Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
 `hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
 `errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`,
-`set_xticks`/`set_yticks`, `minor_ticks`/`minor_grid`, `colorbar`,
-`Axes::geo`, `Axes::polar`.
+`set_xticks`/`set_yticks`, `minor_ticks`/`minor_grid`, `colorbar`/colour-bar
+labels, `cmap`/`color_norm`/`color_range`, `Axes::geo`, `Axes::polar`.
 
 ## Architecture
 
@@ -93,7 +93,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Fourteen committed SVG and fourteen committed
+1. **Verified, not just rendered.** Fifteen committed SVG and fifteen committed
    PDF goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -108,8 +108,9 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
    identical primitives.
 5. **Honest limits.** No built-in raster output (the documented `resvg` bridge
    is the supported path), base-14 fonts only, legend placement confined to the
-   panel on a 2 pt grid, vertical colour bars with one bar per axes, spherical
-   projections — all stated in the crate docs.
+   panel on a 2 pt grid, vertical colour bars with one bar per axes, linear and
+   log10 colour norms (log omits non-positive values), spherical projections —
+   all stated in the crate docs.
 
 ## Meets the competition where it is
 
@@ -120,7 +121,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — fourteen SVG and fourteen PDF byte-compared goldens, PDF structure
+1. **Verification** — fifteen SVG and fifteen PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
@@ -170,7 +171,8 @@ and PDF backends; the measurements are in `docs/plans/plotforge-png.md`.
 
 Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
 for line/scatter with mathtext, grouped bar, boxplot, violin, 2D histogram and
-hexbin, polar axes, heatmap, colour bars, log–log, a geo map and a minor grid;
+hexbin, polar axes, heatmap, colour bars and labels, colour norms, log–log, a
+geo map and a minor grid;
 PDF structural tests; determinism test (two renders, identical bytes);
 proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
 both formats.

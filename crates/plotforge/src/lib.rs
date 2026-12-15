@@ -84,6 +84,11 @@
 //!   fixed strip, and takes an optional rotated label with units in the string;
 //!   a label that does not fit is omitted and the bar remains. Polar and
 //!   unsupported layers draw none.
+//! * **Colour norms are linear or log10.** `Layer::cmap()` and
+//!   `Layer::color_norm()` apply to the same four colour-mapped layers; a log
+//!   norm omits non-positive values and has no white/patch treatment for masked
+//!   cells, so they are left blank. `GeoScatter` uses the theme map linearly, and
+//!   there are no discrete colour boundaries or norm clipping controls.
 //! * **Polar panels draw line, scatter and step marks only**, join samples
 //!   with straight device segments (like matplotlib), omit samples outside the
 //!   radial range, and clip to the panel square rather than the circle.
@@ -123,7 +128,7 @@ pub mod theme;
 
 pub use axes::{Axes, LegendPos, TickFormat};
 pub use canvas::{Anchor, Dash, PathOp, Primitive, Rect, Scene, StrokeStyle};
-pub use color::{Color, ColorMap, OKABE_ITO};
+pub use color::{Color, ColorMap, ColorNorm, OKABE_ITO};
 pub use figure::{Figure, Margins};
 pub use geo::GeoProjection;
 pub use mark::{BarKind, Layer, Marker, Style};
@@ -188,7 +193,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub mod prelude {
     pub use crate::axes::{Axes, LegendPos, TickFormat};
     pub use crate::canvas::{Anchor, Dash, PathOp, Primitive, Rect, Scene, StrokeStyle};
-    pub use crate::color::{Color, ColorMap, OKABE_ITO};
+    pub use crate::color::{Color, ColorMap, ColorNorm, OKABE_ITO};
     pub use crate::figure::Figure;
     pub use crate::geo::GeoProjection;
     pub use crate::mark::{BarKind, Layer, Marker, Style};

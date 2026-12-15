@@ -404,7 +404,9 @@ impl Axes {
     /// Add a 2D histogram; `0` on either axis selects Freedman–Diaconis.
     ///
     /// Cells are coloured by count through the theme's colour map, empty cells
-    /// included, as matplotlib's `hist2d` does.
+    /// included, as matplotlib's `hist2d` does. [`Layer::cmap`] overrides the
+    /// map for one layer, and [`Layer::color_norm`] with [`crate::ColorNorm::Log`]
+    /// omits empty cells and colours by the positive count range.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -426,7 +428,9 @@ impl Axes {
     ///
     /// The row count is `floor(gridsize / sqrt(3))`, so the hexagons are
     /// approximately regular, and empty cells are coloured like the lowest
-    /// count, matching matplotlib's `hexbin`.
+    /// count, matching matplotlib's `hexbin`. [`Layer::cmap`] overrides the map,
+    /// and [`Layer::color_norm`] with [`crate::ColorNorm::Log`] omits empty
+    /// cells.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -1591,6 +1595,92 @@ mod tests {
             .prepare(Rect::new(0.0, 0.0, 60.0, 200.0), &Theme::paper())
             .expect("the panel still fits without the bar");
         assert!(prepared.colorbar.is_none());
+    }
+
+    #[test]
+    fn log_colorbar_uses_log_scale_and_decade_ticks() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![1.0, 10.0, 100.0], vec![10.0, 100.0, 1000.0]],
+        );
+        axes.layers_mut()[0]
+            .cmap(crate::ColorMap::Magma)
+            .color_norm(crate::ColorNorm::Log);
+        axes.colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
+            .expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("log colour bar");
+        assert_eq!(colorbar.cmap, crate::ColorMap::Magma);
+        assert_eq!(colorbar.scale.kind, ScaleKind::Log10);
+        assert_eq!(colorbar.scale.domain, (1.0, 1000.0));
+        let values: Vec<f64> = colorbar.ticks.iter().map(|(value, _)| *value).collect();
+        assert_eq!(values, vec![1.0, 10.0, 100.0, 1000.0]);
+        let labels: Vec<&str> = colorbar
+            .ticks
+            .iter()
+            .map(|(_, label)| label.as_str())
+            .collect();
+        assert_eq!(labels, vec!["1", "10", "100", "1000"]);
+        for value in values {
+            let y = colorbar.scale.forward(value).expect("tick maps");
+            assert!(
+                (y - (colorbar.bar.bottom() - (value.log10() / 3.0) * colorbar.bar.h)).abs() < 1e-9
+            );
+        }
+    }
+
+    #[test]
+    fn log_colorbar_skips_a_layer_without_positive_values() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0],
+            &[0.0, 1.0],
+            &[vec![0.0, -1.0], vec![-2.0, 0.0]],
+        );
+        axes.layers_mut()[0].color_norm(crate::ColorNorm::Log);
+        axes.colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
+            .expect("panel still fits");
+        assert!(prepared.colorbar.is_none());
+    }
+
+    #[test]
+    fn wide_log_colorbar_thins_decades_to_the_tick_budget() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0],
+            &[0.0, 1.0],
+            &[vec![1.0e-8, 1.0e8], vec![1.0, 100.0]],
+        );
+        axes.layers_mut()[0].color_norm(crate::ColorNorm::Log);
+        axes.colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 200.0), &Theme::paper())
+            .expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("log colour bar");
+        let values: Vec<f64> = colorbar.ticks.iter().map(|(value, _)| *value).collect();
+        assert!(
+            (3..=8).contains(&values.len()),
+            "wide range must thin to the tick budget: {values:?}"
+        );
+        let gaps: Vec<f64> = values
+            .windows(2)
+            .map(|pair| (pair[1] / pair[0]).log10().round())
+            .collect();
+        assert!(gaps.iter().all(|gap| *gap >= 2.0), "{values:?}");
+        assert!(
+            gaps.iter().all(|gap| (gap - gaps[0]).abs() < 1e-9),
+            "decade spacing must be uniform: {values:?}"
+        );
+        assert!(*values.first().unwrap() >= 1.0e-8 * (1.0 - 1e-9));
+        assert!(*values.last().unwrap() <= 1.0e8 * (1.0 + 1e-9));
+        for value in &values {
+            assert!(colorbar.scale.forward(*value).is_some());
+        }
     }
 
     #[test]

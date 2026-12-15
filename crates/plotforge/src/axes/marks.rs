@@ -1,7 +1,7 @@
 //! Mark geometry: turns a layer's data into device-space primitives.
 
 use crate::canvas::{Anchor, Primitive, Rect, StrokeStyle};
-use crate::color::{Color, ColorMap};
+use crate::color::{Color, ColorMap, ColorNorm};
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, Marker, StepWhere};
 use crate::marker::{push_marker, push_markers};
@@ -206,11 +206,13 @@ pub(super) fn draw_layer(
             bins_y,
         } => {
             let hist = stats::histogram2d(x, y, *bins_x, *bins_y);
-            draw_hist2d(out, prepared, layer, &hist, theme.cmap);
+            let map = layer.color_map(theme).unwrap_or(theme.cmap);
+            draw_hist2d(out, prepared, layer, &hist, map);
         }
         LayerKind::HexBin { x, y, gridsize } => {
             let bins = stats::hexbin(x, y, *gridsize);
-            draw_hexbin(out, prepared, layer, &bins, theme.cmap);
+            let map = layer.color_map(theme).unwrap_or(theme.cmap);
+            draw_hexbin(out, prepared, layer, &bins, map);
         }
         LayerKind::Box { groups } => {
             for (index, (_, samples)) in groups.iter().enumerate() {
@@ -285,18 +287,9 @@ pub(super) fn draw_layer(
             width,
             layer.style.fill_alpha,
         ),
-        LayerKind::Heatmap {
-            x,
-            y,
-            z,
-            vmin,
-            vmax,
-            cmap,
-        } => {
-            let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
-            let low = vmin.unwrap_or(low);
-            let high = vmax.unwrap_or(high);
-            let map = cmap.unwrap_or(theme.cmap);
+        LayerKind::Heatmap { x, y, z, .. } => {
+            let (low, high) = layer.color_range().unwrap_or((0.0, 1.0));
+            let map = layer.color_map(theme).unwrap_or(theme.cmap);
             let x_edges = edges(x);
             let y_edges = edges(y);
             for (row, values) in z.iter().enumerate() {
@@ -315,10 +308,8 @@ pub(super) fn draw_layer(
                     ) else {
                         continue;
                     };
-                    let t = if (high - low).abs() < 1e-15 {
-                        0.5
-                    } else {
-                        (value - low) / (high - low)
+                    let Some(t) = layer.color_norm.normalize(*value, low, high) else {
+                        continue;
                     };
                     out.push(Primitive::Rect {
                         rect: Rect::new(
@@ -333,30 +324,29 @@ pub(super) fn draw_layer(
                 }
             }
         }
-        LayerKind::Contour { x, y, z, cmap, .. } => {
-            let map = cmap.unwrap_or(theme.cmap);
-            let (low, high) = layer.color_range().unwrap_or((0.0, 1.0));
-            let resolved = layer.contour_levels().unwrap_or_default();
-            if resolved.len() >= 2 {
-                for level in resolved {
-                    let t = if (high - low).abs() < 1e-15 {
-                        0.5
-                    } else {
-                        (level - low) / (high - low)
-                    };
-                    let contour_color = map.sample(t);
-                    for line in stats::contour(x, y, z, level) {
-                        let points: Vec<(f64, f64)> = line
-                            .iter()
-                            .filter_map(|(cx, cy)| {
-                                Some((prepared.x.forward(*cx)?, prepared.y.forward(*cy)?))
-                            })
-                            .collect();
-                        if points.len() >= 2 {
-                            out.push(Primitive::polyline(
-                                &points,
-                                StrokeStyle::new(width * 0.9, contour_color),
-                            ));
+        LayerKind::Contour { x, y, z, .. } => {
+            let map = layer.color_map(theme).unwrap_or(theme.cmap);
+            if let Some((low, high)) = layer.color_range() {
+                let resolved = layer.contour_levels().unwrap_or_default();
+                if resolved.len() >= 2 {
+                    for level in resolved {
+                        let Some(t) = layer.color_norm.normalize(level, low, high) else {
+                            continue;
+                        };
+                        let contour_color = map.sample(t);
+                        for line in stats::contour(x, y, z, level) {
+                            let points: Vec<(f64, f64)> = line
+                                .iter()
+                                .filter_map(|(cx, cy)| {
+                                    Some((prepared.x.forward(*cx)?, prepared.y.forward(*cy)?))
+                                })
+                                .collect();
+                            if points.len() >= 2 {
+                                out.push(Primitive::polyline(
+                                    &points,
+                                    StrokeStyle::new(width * 0.9, contour_color),
+                                ));
+                            }
                         }
                     }
                 }
@@ -449,14 +439,10 @@ pub(super) fn draw_layer(
     }
 }
 
-/// Colour for a count cell, normalized over the count range like matplotlib.
-fn count_color(map: ColorMap, value: f64, low: f64, high: f64) -> Color {
-    let t = if high > low {
-        (value - low) / (high - low)
-    } else {
-        0.5
-    };
-    map.sample(t)
+/// Colour for a count cell, normalised over the count range like matplotlib.
+/// A log norm has no colour for a non-positive cell, so it returns `None`.
+fn count_color(norm: ColorNorm, map: ColorMap, value: f64, low: f64, high: f64) -> Option<Color> {
+    norm.normalize(value, low, high).map(|t| map.sample(t))
 }
 
 fn draw_hist2d(
@@ -466,7 +452,7 @@ fn draw_hist2d(
     hist: &stats::Histogram2d,
     map: ColorMap,
 ) {
-    let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
+    let (low, high) = layer.color_range().unwrap_or((0.0, 1.0));
     for (col, counts) in hist.counts.iter().enumerate() {
         let (Some(x0), Some(x1)) = (
             prepared.x.forward(hist.x_edges[col]),
@@ -481,6 +467,9 @@ fn draw_hist2d(
             ) else {
                 continue;
             };
+            let Some(fill) = count_color(layer.color_norm, map, *value, low, high) else {
+                continue;
+            };
             out.push(Primitive::Rect {
                 rect: Rect::new(
                     x0.min(x1),
@@ -488,7 +477,7 @@ fn draw_hist2d(
                     (x1 - x0).abs() + 0.05,
                     (y1 - y0).abs() + 0.05,
                 ),
-                fill: Some(count_color(map, *value, low, high)),
+                fill: Some(fill),
                 stroke: None,
             });
         }
@@ -502,10 +491,12 @@ fn draw_hexbin(
     bins: &stats::HexBin,
     map: ColorMap,
 ) {
-    let (low, high) = layer.value_range().unwrap_or((0.0, 1.0));
+    let (low, high) = layer.color_range().unwrap_or((0.0, 1.0));
     let corners = bins.corners();
     for (center, count) in bins.centers.iter().zip(&bins.counts) {
-        let fill = count_color(map, *count, low, high);
+        let Some(fill) = count_color(layer.color_norm, map, *count, low, high) else {
+            continue;
+        };
         let points: Vec<(f64, f64)> = corners
             .iter()
             .filter_map(|(dx, dy)| {

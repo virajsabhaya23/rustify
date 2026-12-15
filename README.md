@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **36.1k source lines** (43.9k with
-tests and examples), **712 passing tests** (716 with the optional `serde`
+Six release crates plus one experimental, **36.5k source lines** (44.8k with
+tests and examples), **734 passing tests** (738 with the optional `serde`
 feature), no `unsafe`, no Python, no JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 36,075 lines of library source (43,884 including tests,
+commit. The tree is 36,494 lines of library source (44,808 including tests,
 benches and examples);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
@@ -157,17 +157,17 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **712 tests** (716 with `--features serde`): unit, integration, property
+* **734 tests** (738 with `--features serde`): unit, integration, property
   (`proptest`), doc tests.
-* **Golden images**: fourteen committed SVG and fourteen committed PDF goldens
+* **Golden images**: fifteen committed SVG and fifteen committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
   histogram and hexbin, polar panel, legend solver, heatmap, colour bars,
-  labelled colour bar, log–log, geo map, minor grid), both backends compared
-  byte-for-byte;
+  labelled colour bar, colour norms, log–log, geo map, minor grid), both
+  backends compared byte-for-byte;
   regenerate explicitly with `UPDATE_GOLDEN=1`.
 * **Scene JSON**: a Python-built fixture with every primitive variant
   round-trips exactly through the versioned `ScenePayload` (unknown versions and
-  fields are errors), and all fourteen golden scenes re-render byte-identically
+  fields are errors), and all fifteen golden scenes re-render byte-identically
   after a round-trip (`--features serde`).
 * **Local checks**: the GitHub Actions workflow is manual-only since
   2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the
@@ -203,6 +203,10 @@ Honest list, also in each crate's docs:
 * **PDF uses base-14 fonts only** — no font embedding, so PDF text metrics can
   differ slightly from SVG.
 * **Mathtext is a subset**: no `\begin{align}`, no colour commands.
+* **Colour norms are linear or log10 only.** The log norm omits non-positive
+  values (empty bins are left blank), `GeoScatter` stays on the theme colour
+  map, wide log colour bars thin major decades to the tick budget, and discrete
+  boundaries, `mincnt` and `C` reduction are not implemented.
 * **Projections are spherical**, not PROJ/EPSG-exact.
 * **Dashboards are request/response**, not websockets; one document per process.
   The server caps request heads at 16 KiB, bodies at 1 MiB, 64 concurrent

@@ -377,6 +377,52 @@ fn colorbar_label() -> Figure {
     fig
 }
 
+fn colornorm() -> Figure {
+    let x: Vec<f64> = (0..4).map(f64::from).collect();
+    let y: Vec<f64> = (0..3).map(f64::from).collect();
+    let z: Vec<Vec<f64>> = vec![
+        vec![0.1, 1.0, 10.0, 100.0],
+        vec![1.0, 10.0, 100.0, 1000.0],
+        vec![0.0, 5.0, 50.0, 500.0],
+    ];
+    let points_x: Vec<f64> = (0..80)
+        .map(|index| {
+            let t = f64::from(index);
+            1.0 + 0.8 * (t * 0.37).cos() + if index % 8 == 0 { 3.2 } else { 0.0 }
+        })
+        .collect();
+    let points_y: Vec<f64> = (0..80)
+        .map(|index| {
+            let t = f64::from(index);
+            1.0 + 0.8 * (t * 0.53).sin() + if index % 11 == 0 { 2.6 } else { 0.0 }
+        })
+        .collect();
+
+    let mut fig = Figure::new(7.2, 3.2)
+        .subplots(1, 2)
+        .theme(Theme::paper())
+        .title("Colour norms");
+    fig.axes(0)
+        .hist2d(&points_x, &points_y, 7, 6)
+        .cmap(ColorMap::Magma)
+        .color_norm(ColorNorm::Log)
+        .colorbar_label("Count");
+    fig.axes(0)
+        .set_title("2D histogram (log)")
+        .set_xlabel("$x$")
+        .set_ylabel("$y$");
+    fig.axes(1)
+        .heatmap(&x, &y, &z)
+        .cmap(ColorMap::Plasma)
+        .color_norm(ColorNorm::Log)
+        .colorbar_label("Level");
+    fig.axes(1)
+        .set_title("Heatmap (log)")
+        .set_xlabel("column")
+        .set_ylabel("row");
+    fig
+}
+
 fn loglog() -> Figure {
     let x: Vec<f64> = (0..40).map(|i| 10f64.powf(f64::from(i) / 10.0)).collect();
     let y: Vec<f64> = x.iter().map(|v| 2.0 * v.powf(1.5)).collect();
@@ -528,6 +574,12 @@ fn golden_colorbar_label() {
 }
 
 #[test]
+fn golden_colornorm() {
+    let fig = colornorm();
+    check_golden("colornorm", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_loglog() {
     let fig = loglog();
     check_golden("loglog", &fig.svg(), &fig.pdf());
@@ -561,6 +613,7 @@ fn every_golden_scene_round_trips_through_json() {
         heatmap(),
         colorbar(),
         colorbar_label(),
+        colornorm(),
         loglog(),
         geo_map(),
         minor_grid(),
@@ -597,6 +650,7 @@ fn rendering_is_byte_deterministic() {
         heatmap(),
         colorbar(),
         colorbar_label(),
+        colornorm(),
         loglog(),
         geo_map(),
         minor_grid(),

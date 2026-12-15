@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-14.
+Updated 2026-12-15.
 
 ## Landed
 
@@ -8,7 +8,7 @@ Updated 2026-12-14.
 viridis/magma/inferno/plasma), scales (linear/log/symlog/sqrt/reverse/
 categorical), extended-Wilkinson ticks, `fmt` (fixed/scientific/SI/percent),
 stats (1D, 2D and hexagonal binning, quartiles, marching squares, Gaussian
-KDE), 17 marks, colour bars, two-pass axes
+KDE), 17 marks, colour bars, per-layer colour maps and norms, two-pass axes
 layout with measured labels, a legend solver over a 2 pt ink grid, 5 themes,
 SVG and PDF backends, faceting, geo axes via `geoproj`, and an optional
 `serde` scene representation.
@@ -146,7 +146,7 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All fourteen golden figures also survive
+it back to an equal JSON value. All fifteen golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
 primitive in the golden scenes.
@@ -155,8 +155,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 712
-tests pass by default and 716 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 734
+tests pass by default and 738 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -186,9 +186,8 @@ at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 
 `Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin or
 contour layer; `Axes::colorbar()` attaches it to the first supported layer. The
-bar uses that layer's range and colour map (the theme map; the layer fields
-support an override, but the public builders do not expose one yet), shares the
-panel's top and bottom, and reserves a right-hand strip for the bar, its tick
+bar uses that layer's range and colour map (the theme map unless `Layer::cmap`
+overrides it), shares the panel's top and bottom, and reserves a right-hand strip for the bar, its tick
 marks and the measured labels. The panel shrinks by that strip; if it would
 become smaller than the minimum panel, the bar is skipped and the panel keeps
 its width. A constant-valued layer draws no bar. One bar per axes is drawn,
@@ -221,6 +220,46 @@ panel and bar geometry unchanged. A label taller than the panel is dropped, and
 a label that would squeeze the panel below the minimum falls back to the
 unlabelled bar.
 
+## Colour norms and per-layer maps
+
+`Layer::cmap(ColorMap)` sets the colour map for one heatmap, 2D-histogram,
+hexbin or contour layer; `Layer::color_norm(ColorNorm)` selects `Linear` (the
+default) or `Log`. The existing public `LayerKind::Heatmap`/`Contour` `cmap`
+fields stay and are honoured with lower priority than `Layer::cmap`; public
+`Layer::color_range()` returns the effective painted range. A colour bar
+attached to the layer uses the same map and norm. Linear output is unchanged,
+so the fourteen existing goldens did not move. Other marks ignore both settings;
+`GeoScatter` keeps the theme map.
+
+`ColorNorm::Log` maps values through `log10` and clamps to `0..1`. It omits
+non-positive values: a heatmap cell with `z <= 0`, a zero-count histogram or
+hexbin cell, and a non-positive contour level draw nothing, leaving the panel
+background visible. The colour range is the positive part of the data, so
+hist2d and hexbin autoscale from their smallest positive count and contour
+levels ignore non-positive blocks; positive explicit `vmin`/`vmax` overrides
+still win, while non-positive overrides are ignored. This matches matplotlib's
+`LogNorm` autoscale and masking. The log colour bar uses a `Log10` scale and
+major decade ticks labelled through `fmt::general`; a sub-decade range with no
+decade inside it draws no tick labels, as matplotlib's default log bar does.
+Wide ranges thin the decades with a uniform stride to the same height-based
+tick budget as linear bars (`clamp(3, 8)` labels), so labels do not overlap.
+The wide-range checks also exposed `fmt::general`/`fmt::scientific` snapping
+positive values below `5e-13` to zero; both now preserve finite small values,
+so `1e-18` labels print correctly.
+
+The reference (`scripts/colornorm_reference.py`, run with `--check` before a
+merge) records 31 `LogNorm` mapping outputs over four ranges, five
+`autoscale_None` grids with zeros or negatives, the visible decade ticks on
+twelve narrow log colour bars (36 ticks), and eight wide ranges (`1e-8..1e8` to
+`1e-18..1e18`). `ColorNorm::Log::normalize`, public `Layer::color_range()` and
+`scale::log_ticks` match matplotlib 3.11.2 within `1e-12`; wide log bars show
+at most eight labels, at least two decades apart, and never more labels than
+matplotlib's short default bar (`tests/colornorm.rs`). The new two-panel golden
+is 30,192 B SVG / 23,873 B PDF and was rasterised with Quick Look and
+inspected: the empty histogram bins and the zero heatmap cell are blank, the log
+gradients cover their decades evenly, the bar ticks sit at `0.1`…`1000` and
+`1`, `10`, and both rotated labels clear the ticks.
+
 ## PNG spike
 
 2026-12-14: PNG export was a spike, not a feature. An in-crate writer (adaptive
@@ -238,10 +277,11 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 0 failures. Fourteen SVG and fourteen PDF
-goldens compared byte-for-byte (line/scatter with mathtext, grouped bar,
-boxplot, violin, stream graph, 2D histogram and hexbin, polar panel, legend
-solver, heatmap, colour bars, log–log, geo, minor grid). The linear minor
+Unit, integration and doc tests, 734 tests (738 with `serde`), 0 failures.
+Fifteen SVG and fifteen PDF goldens compared byte-for-byte (line/scatter with
+mathtext, grouped bar, boxplot, violin, stream graph, 2D histogram and hexbin,
+polar panel, legend solver, heatmap, colour bars, labelled colour bar, colour
+norms, log–log, geo, minor grid). The linear minor
 reference matches matplotlib 3.11.2 within `1e-12`
 (`scripts/minortick_reference.py --check`), and the colour-bar tick reference
 matches at the same tolerance (`scripts/colorbar_reference.py --check`).
@@ -300,11 +340,14 @@ than the panel; linear minor ticks and the minor grid are opt-in and carry no
 labels, the minor grid uses half the major width and 55 % alpha, and polar
 panels keep their own grid; colour bars are vertical, carry one optional label
 string (units included; not wrapped, and omitted if it does not fit), and are
-limited to one per axes with fixed strip geometry (no horizontal bar, log norm,
-discrete contour boundaries or `GeoScatter` bar);
+limited to one per axes with fixed strip geometry (no horizontal bar, discrete
+colour boundaries, log minor ticks or `GeoScatter` bar);
 bar category labels come from the first bar layer only. Histograms and hexbins
-use the theme colour map only: there is no per-layer map, `mincnt`, `C`
-reduction or log colour norm. Stream graphs use matplotlib's `wiggle` baseline
+support a per-layer map and a log colour norm, but there is no `mincnt`, `C`
+reduction, discrete colour boundaries, or per-layer map/norm on `GeoScatter`;
+the log norm omits non-positive values and has no separate masked-cell colour,
+and wide log colour bars thin major decades with a uniform stride instead of
+minor log ticks. Stream graphs use matplotlib's `wiggle` baseline
 only; `zero`, `sym` and weighted-wiggle layouts are not implemented. Polar
 panels support line, scatter and step only: samples join with straight chords,
 partial theta wedges and bar sectors are not implemented, samples outside the

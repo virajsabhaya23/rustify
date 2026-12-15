@@ -442,9 +442,88 @@ impl ColorMap {
     }
 }
 
+/// How a value maps onto a colour map.
+///
+/// The norm turns a value inside a range into the `0.0..=1.0` coordinate that
+/// [`ColorMap::sample`] expects. The default is linear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ColorNorm {
+    /// Straight linear mapping.
+    #[default]
+    Linear,
+    /// Base-10 logarithmic mapping.
+    ///
+    /// Equal ratios in value give equal steps in colour. The range limits must
+    /// be positive, and a non-positive value has no colour (matching
+    /// matplotlib's `LogNorm`, which masks it).
+    Log,
+}
+
+impl ColorNorm {
+    /// Normalise `value` to `0.0..=1.0` over the range `low..=high`.
+    ///
+    /// Values outside the range clamp to `0.0` or `1.0`. A zero-width range
+    /// maps to `0.5`, which is what the marks have always drawn for a constant
+    /// field. A log norm returns `None` for a non-positive value or limit, and
+    /// for non-finite input.
+    ///
+    /// ```
+    /// use plotforge::ColorNorm;
+    /// assert_eq!(ColorNorm::Linear.normalize(5.0, 0.0, 10.0), Some(0.5));
+    /// assert_eq!(ColorNorm::Log.normalize(10.0, 1.0, 100.0), Some(0.5));
+    /// assert_eq!(ColorNorm::Log.normalize(0.0, 1.0, 100.0), None);
+    /// ```
+    #[must_use]
+    pub fn normalize(self, value: f64, low: f64, high: f64) -> Option<f64> {
+        if !(value.is_finite() && low.is_finite() && high.is_finite()) {
+            return None;
+        }
+        match self {
+            ColorNorm::Linear => {
+                let span = high - low;
+                let t = if span.abs() < 1e-15 {
+                    0.5
+                } else {
+                    (value - low) / span
+                };
+                Some(t.clamp(0.0, 1.0))
+            }
+            ColorNorm::Log => {
+                if value <= 0.0 || low <= 0.0 || high <= 0.0 {
+                    return None;
+                }
+                let t0 = low.log10();
+                let t1 = high.log10();
+                let span = t1 - t0;
+                let t = if span.abs() < 1e-15 {
+                    0.5
+                } else {
+                    (value.log10() - t0) / span
+                };
+                Some(t.clamp(0.0, 1.0))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn color_norm_maps_linear_and_log() {
+        assert_eq!(ColorNorm::Linear.normalize(5.0, 0.0, 10.0), Some(0.5));
+        assert_eq!(ColorNorm::Linear.normalize(-5.0, 0.0, 10.0), Some(0.0));
+        assert_eq!(ColorNorm::Linear.normalize(15.0, 0.0, 10.0), Some(1.0));
+        assert_eq!(ColorNorm::Linear.normalize(3.0, 3.0, 3.0), Some(0.5));
+        let t = ColorNorm::Log.normalize(10.0, 1.0, 1000.0).unwrap();
+        assert!((t - 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(ColorNorm::Log.normalize(0.0, 1.0, 1000.0), None);
+        assert_eq!(ColorNorm::Log.normalize(-2.0, 1.0, 1000.0), None);
+        assert_eq!(ColorNorm::Log.normalize(10.0, 0.0, 10.0), None);
+        assert_eq!(ColorNorm::Log.normalize(f64::NAN, 1.0, 10.0), None);
+        assert_eq!(ColorNorm::Log.normalize(5.0, 5.0, 5.0), Some(0.5));
+    }
 
     #[test]
     fn hex_parsing() {
