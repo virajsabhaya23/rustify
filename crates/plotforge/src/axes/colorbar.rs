@@ -6,7 +6,8 @@
 //! stays the source of truth for the value range and colour map.
 
 use crate::canvas::{Anchor, Primitive, Rect, Scene, StrokeStyle};
-use crate::color::ColorMap;
+use crate::color::{ColorMap, ColorNorm};
+use crate::fmt;
 use crate::scale::{self, Scale, ScaleKind};
 use crate::theme::Theme;
 
@@ -47,6 +48,7 @@ pub(super) struct Plan {
     cmap: ColorMap,
     ticks: Vec<(f64, String)>,
     tick_width: f64,
+    norm: ColorNorm,
     label: Option<String>,
     label_ascent: f64,
 }
@@ -60,6 +62,7 @@ impl Plan {
             cmap,
             ticks,
             tick_width,
+            norm,
             label,
             label_ascent,
         } = self;
@@ -71,9 +74,13 @@ impl Plan {
             x: bar.right() + theme.tick_len + TICK_PAD + tick_width + LABEL_GAP + label_ascent,
             y: bar.center_y(),
         });
+        let kind = match norm {
+            ColorNorm::Linear => ScaleKind::Linear,
+            ColorNorm::Log => ScaleKind::Log10,
+        };
         Colorbar {
             bar,
-            scale: Scale::new(ScaleKind::Linear, (low, high), (bar.bottom(), bar.y)),
+            scale: Scale::new(kind, (low, high), (bar.bottom(), bar.y)),
             ticks,
             cmap,
             label,
@@ -85,6 +92,7 @@ struct Source {
     low: f64,
     high: f64,
     cmap: ColorMap,
+    norm: ColorNorm,
     label: Option<String>,
 }
 
@@ -96,10 +104,14 @@ fn source(axes: &Axes, theme: &Theme) -> Option<Source> {
     if !(low.is_finite() && high.is_finite()) || high - low <= 1e-12 {
         return None;
     }
+    if layer.color_norm == ColorNorm::Log && (low <= 0.0 || high <= 0.0) {
+        return None;
+    }
     Some(Source {
         low,
         high,
         cmap,
+        norm: layer.color_norm,
         label: layer.colorbar_label.clone(),
     })
 }
@@ -122,20 +134,35 @@ pub(super) fn plan(
     let Some(source) = source(axes, theme) else {
         return (right, None);
     };
-    let target = ((bottom - top) / (theme.tick_size * 1.8)).floor() as usize;
-    let ticks = scale::nice_ticks(source.low, source.high, target.clamp(3, 8));
     let mut colorbar_ticks = Vec::new();
     let mut tick_width = 0.0_f64;
-    for value in ticks
-        .values
-        .iter()
-        .copied()
-        .filter(|value| *value >= source.low - 1e-9 && *value <= source.high + 1e-9)
-    {
-        let label = tick_text(value, ticks.step, TickFormat::Auto);
-        let (width, _, _) = text_metrics(&label, theme.face, theme.tick_size);
-        tick_width = tick_width.max(width);
-        colorbar_ticks.push((value, label));
+    match source.norm {
+        ColorNorm::Linear => {
+            let target = ((bottom - top) / (theme.tick_size * 1.8)).floor() as usize;
+            let ticks = scale::nice_ticks(source.low, source.high, target.clamp(3, 8));
+            for value in ticks
+                .values
+                .iter()
+                .copied()
+                .filter(|value| *value >= source.low - 1e-9 && *value <= source.high + 1e-9)
+            {
+                let label = tick_text(value, ticks.step, TickFormat::Auto);
+                let (width, _, _) = text_metrics(&label, theme.face, theme.tick_size);
+                tick_width = tick_width.max(width);
+                colorbar_ticks.push((value, label));
+            }
+        }
+        ColorNorm::Log => {
+            let (ticks, _) = scale::log_ticks(source.low, source.high);
+            for value in ticks.values.iter().copied().filter(|value| {
+                *value >= source.low * (1.0 - 1e-9) && *value <= source.high * (1.0 + 1e-9)
+            }) {
+                let label = fmt::general(value);
+                let (width, _, _) = text_metrics(&label, theme.face, theme.tick_size);
+                tick_width = tick_width.max(width);
+                colorbar_ticks.push((value, label));
+            }
+        }
     }
     let label = source
         .label
@@ -177,6 +204,7 @@ pub(super) fn plan(
             cmap: source.cmap,
             ticks: colorbar_ticks,
             tick_width,
+            norm: source.norm,
             label: label.map(str::to_owned),
             label_ascent,
         }),

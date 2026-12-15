@@ -192,6 +192,17 @@ point, not another refactor of the solve.
   goldens are unchanged; the four-panel golden is 87,895 B SVG / 66,576 B PDF,
   and the labelled golden is 16,444 B SVG / 13,916 B PDF. 712 tests (716 with
   `serde`).
+* ~~**Per-layer colour maps and log colour norm**~~ — closed 2026-12-15.
+  `Layer::cmap(ColorMap)` and `Layer::color_norm(ColorNorm)` set the map and
+  norm for heatmap, 2D-histogram, hexbin and contour layers, and a colour bar
+  uses the same pair. `ColorNorm::Log` maps over `log10`, omits non-positive
+  values (empty histogram bins are left blank), autoscales from the smallest
+  positive value and draws decade colour-bar ticks. 31 mapping outputs over
+  four ranges and 36 visible decade ticks over twelve colour-bar ranges match
+  matplotlib 3.11.2 at `1e-12` (`scripts/colornorm_reference.py`, run with
+  `--check` before a merge). The defaults do not move, so the fourteen existing
+  goldens are unchanged; the new golden is 30,192 B SVG / 23,873 B PDF. 728
+  tests (732 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

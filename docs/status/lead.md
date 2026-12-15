@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-14.
+Updated 2026-12-15.
 
 ## Landed
 
@@ -72,7 +72,7 @@ Updated 2026-12-14.
   `Serialize`/`Deserialize` for `Scene` and its types, with `mathtext/serde`
   covering `TextRun` and `FontFace`. A versioned `ScenePayload` rejects unknown
   versions and unknown fields. A Python-built 3,498 B fixture with all four
-  primitive variants round-trips exactly, and all fourteen golden scenes re-render
+  primitive variants round-trips exactly, and all fifteen golden scenes re-render
   byte-identical SVG and PDF after a round-trip. The first run exposed a 1 ULP
   coordinate shift from `serde_json`'s default parser; plotforge's tests enable
   `float_roundtrip`, and its docs tell callers to do the same. 691 tests with the
@@ -101,7 +101,16 @@ Updated 2026-12-14.
   (`scripts/colorbar_reference.py --check`); the four-panel golden is
   87,895 B SVG / 66,576 B PDF and the labelled golden is 16,444 B SVG /
   13,916 B PDF. Existing goldens did not move; 712 tests (716 with `serde`).
-* `plotforge` PDF output is pinned by fourteen committed byte goldens, beside SVG.
+* `plotforge` per-layer colour maps and log colour norm: `Layer::cmap(ColorMap)`
+  and `Layer::color_norm(ColorNorm)` set the map and norm for heatmap, 2D
+  histogram, hexbin and contour layers; a colour bar uses the same pair.
+  `ColorNorm::Log` maps over `log10`, omits non-positive values (empty histogram
+  bins are left blank), autoscales from the smallest positive value and draws
+  decade colour-bar ticks. 31 mapping outputs over four ranges and 36 visible
+  decade ticks over twelve ranges match matplotlib 3.11.2 at `1e-12`
+  (`scripts/colornorm_reference.py`); the new golden is 30,192 B SVG / 23,873 B
+  PDF. Existing goldens did not move; 728 tests (732 with `serde`).
+* `plotforge` PDF output is pinned by fifteen committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -139,9 +148,9 @@ Updated 2026-12-14.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **712 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **716 passed, 0 failed** · golden
-files committed for mathtext and fourteen plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **728 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **732 passed, 0 failed** · golden
+files committed for mathtext and fifteen plotforge figures in SVG and PDF.
 
 ## Known problems
 

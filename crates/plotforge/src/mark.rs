@@ -12,7 +12,7 @@
 use geoproj::LonLat;
 
 use crate::canvas::Dash;
-use crate::color::{Color, ColorMap};
+use crate::color::{Color, ColorMap, ColorNorm};
 use crate::theme::Theme;
 
 /// Marker shape for scatter layers and legend keys.
@@ -262,8 +262,6 @@ pub enum LayerKind {
         vmin: Option<f64>,
         /// Upper colour limit; `None` uses the data maximum.
         vmax: Option<f64>,
-        /// Colour map override.
-        cmap: Option<ColorMap>,
     },
     /// Marching-squares contours of a grid.
     Contour {
@@ -275,8 +273,6 @@ pub enum LayerKind {
         z: Vec<Vec<f64>>,
         /// Explicit levels; empty selects six evenly spaced levels.
         levels: Vec<f64>,
-        /// Colour map override.
-        cmap: Option<ColorMap>,
     },
     /// A horizontal reference line at `y`.
     HLine {
@@ -349,6 +345,10 @@ pub struct Layer {
     pub(crate) colorbar: bool,
     /// Optional colour-bar label; units are part of the string.
     pub(crate) colorbar_label: Option<String>,
+    /// Optional per-layer colour map override.
+    pub(crate) cmap: Option<ColorMap>,
+    /// How this layer maps values to colour.
+    pub(crate) color_norm: ColorNorm,
 }
 
 impl Layer {
@@ -359,6 +359,8 @@ impl Layer {
             index,
             colorbar: false,
             colorbar_label: None,
+            cmap: None,
+            color_norm: ColorNorm::Linear,
         }
     }
 
@@ -470,6 +472,56 @@ impl Layer {
         let label = label.into();
         self.colorbar = true;
         self.colorbar_label = (!label.trim().is_empty()).then_some(label);
+        self
+    }
+
+    /// Set the colour map for this layer's colour-mapped data.
+    ///
+    /// Applies to heatmap, 2D-histogram, hexbin and contour layers; other
+    /// marks ignore it. A colour bar attached to the layer uses the same map.
+    ///
+    /// ```
+    /// use plotforge::{ColorMap, Figure};
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(
+    ///         &[0.0, 1.0, 2.0],
+    ///         &[0.0, 1.0],
+    ///         &[vec![1.0, 2.0, 3.0], vec![4.0, 5.0, 6.0]],
+    ///     )
+    ///     .cmap(ColorMap::Magma)
+    ///     .colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn cmap(&mut self, map: ColorMap) -> &mut Self {
+        self.cmap = Some(map);
+        self
+    }
+
+    /// Set how this layer maps values to colour.
+    ///
+    /// Applies to heatmap, 2D-histogram, hexbin and contour layers; other
+    /// marks ignore it. [`ColorNorm::Log`] spaces colour by `log10`, skips
+    /// non-positive values and uses the smallest positive value as the low
+    /// limit, matching matplotlib's `LogNorm`. A colour bar attached to the
+    /// layer uses the same norm and draws decade ticks. The default is
+    /// [`ColorNorm::Linear`].
+    ///
+    /// ```
+    /// use plotforge::{ColorNorm, Figure};
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(
+    ///         &[0.0, 1.0, 2.0],
+    ///         &[0.0, 1.0],
+    ///         &[vec![1.0, 10.0, 100.0], vec![10.0, 100.0, 1000.0]],
+    ///     )
+    ///     .color_norm(ColorNorm::Log)
+    ///     .colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn color_norm(&mut self, norm: ColorNorm) -> &mut Self {
+        self.color_norm = norm;
         self
     }
 
@@ -688,10 +740,10 @@ impl Layer {
     #[must_use]
     pub(crate) fn color_map(&self, theme: &Theme) -> Option<ColorMap> {
         match &self.kind {
-            LayerKind::Heatmap { cmap, .. } | LayerKind::Contour { cmap, .. } => {
-                Some(cmap.unwrap_or(theme.cmap))
-            }
-            LayerKind::Hist2d { .. } | LayerKind::HexBin { .. } => Some(theme.cmap),
+            LayerKind::Heatmap { .. }
+            | LayerKind::Hist2d { .. }
+            | LayerKind::HexBin { .. }
+            | LayerKind::Contour { .. } => Some(self.cmap.unwrap_or(theme.cmap)),
             _ => None,
         }
     }
@@ -699,14 +751,53 @@ impl Layer {
     /// The range this layer normalises colour over.
     ///
     /// A contour line and its bar must agree, so the range is the first-to-last
-    /// resolved level, not the z data range.
+    /// resolved level, not the z data range. Under a log norm the range is the
+    /// positive part of the data: non-positive values are not drawn.
     #[must_use]
     pub(crate) fn color_range(&self) -> Option<(f64, f64)> {
-        match &self.kind {
+        let supported = matches!(
+            self.kind,
             LayerKind::Heatmap { .. }
-            | LayerKind::Hist2d { .. }
-            | LayerKind::HexBin { .. }
-            | LayerKind::Contour { .. } => self.value_range(),
+                | LayerKind::Hist2d { .. }
+                | LayerKind::HexBin { .. }
+                | LayerKind::Contour { .. }
+        );
+        if !supported {
+            return None;
+        }
+        if self.color_norm == ColorNorm::Linear {
+            return self.value_range();
+        }
+        match &self.kind {
+            LayerKind::Heatmap { z, vmin, vmax, .. } => {
+                let positive = positive_z_range(z);
+                let low = vmin
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .or_else(|| positive.map(|range| range.0))?;
+                let high = vmax
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .or_else(|| positive.map(|range| range.1))?;
+                Some((low, high))
+            }
+            LayerKind::Hist2d {
+                x,
+                y,
+                bins_x,
+                bins_y,
+            } => positive_range(
+                crate::stats::histogram2d(x, y, *bins_x, *bins_y)
+                    .counts
+                    .iter()
+                    .flatten()
+                    .copied(),
+            ),
+            LayerKind::HexBin { x, y, gridsize } => {
+                positive_range(crate::stats::hexbin(x, y, *gridsize).counts.iter().copied())
+            }
+            LayerKind::Contour { .. } => {
+                let levels = self.contour_levels()?;
+                positive_range(levels.into_iter())
+            }
             _ => None,
         }
     }
@@ -728,6 +819,24 @@ impl Layer {
                 .collect(),
         )
     }
+}
+
+/// The finite positive minimum and maximum of a grid's z values.
+fn positive_z_range(z: &[Vec<f64>]) -> Option<(f64, f64)> {
+    positive_range(z.iter().flatten().copied())
+}
+
+/// The finite positive minimum and maximum of a value stream.
+fn positive_range(values: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    let mut seen = false;
+    for value in values.filter(|v| v.is_finite() && *v > 0.0) {
+        low = low.min(value);
+        high = high.max(value);
+        seen = true;
+    }
+    seen.then_some((low, high))
 }
 
 /// The finite minimum and maximum of a grid's z values.
@@ -845,9 +954,49 @@ mod tests {
             z: vec![vec![1.0, 2.0], vec![3.0, 4.0]],
             vmin: Some(0.0),
             vmax: None,
-            cmap: None,
         });
         assert_eq!(l.value_range(), Some((0.0, 4.0)));
+    }
+
+    #[test]
+    fn log_color_range_uses_only_positive_values() {
+        let mut l = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![0.0, -2.0], vec![10.0, 100.0]],
+            vmin: None,
+            vmax: None,
+        });
+        assert_eq!(l.value_range(), Some((-2.0, 100.0)));
+        assert_eq!(l.color_range(), Some((-2.0, 100.0)));
+        l.color_norm(ColorNorm::Log);
+        assert_eq!(l.color_range(), Some((10.0, 100.0)));
+    }
+
+    #[test]
+    fn cmap_and_norm_are_per_layer_and_ignored_by_other_marks() {
+        let mut line = layer(LayerKind::Line {
+            x: vec![0.0],
+            y: vec![0.0],
+        });
+        line.cmap(ColorMap::Magma).color_norm(ColorNorm::Log);
+        assert_eq!(line.color_map(&Theme::paper()), None);
+        assert_eq!(line.color_range(), None);
+
+        let mut heatmap = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![1.0, 10.0], vec![100.0, 1000.0]],
+            vmin: None,
+            vmax: None,
+        });
+        assert_eq!(
+            heatmap.color_map(&Theme::paper()),
+            Some(Theme::paper().cmap)
+        );
+        heatmap.cmap(ColorMap::Magma).color_norm(ColorNorm::Log);
+        assert_eq!(heatmap.color_map(&Theme::paper()), Some(ColorMap::Magma));
+        assert_eq!(heatmap.color_range(), Some((1.0, 1000.0)));
     }
 
     #[test]
