@@ -1,6 +1,6 @@
 # Plan — `plotforge`: per-layer colour maps and log colour norm
 
-Status: built 2026-12-15 · ROADMAP 0.2 `plotforge` · PR #76
+Status: built and merged 2026-12-15 · #76 (`3020f2c`) · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
