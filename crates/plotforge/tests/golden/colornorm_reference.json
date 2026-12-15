@@ -1,5 +1,5 @@
 {
-  "source": "matplotlib 3.11.2 LogNorm mapping (clipped to 0..1) and default vertical Colorbar with LogNorm, get_ticks() filtered to the bar view interval",
+  "source": "matplotlib 3.11.2 LogNorm mapping (clipped to 0..1), autoscale_None, and default vertical Colorbar with LogNorm (get_ticks() filtered to the bar view interval)",
   "log_norm": [
     {
       "name": "unit_to_thousand",
@@ -325,6 +325,342 @@
         0.15051499783199057,
         0.6505149978319906
       ]
+    }
+  ],
+  "wide_log_colorbars": [
+    {
+      "vmin": 1e-08,
+      "vmax": 100000000.0,
+      "ticks": [
+        1e-07,
+        1e-05,
+        0.001,
+        0.1,
+        10.0,
+        1000.0,
+        100000.0,
+        10000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-7}}$",
+        "$\\mathdefault{10^{-5}}$",
+        "$\\mathdefault{10^{-3}}$",
+        "$\\mathdefault{10^{-1}}$",
+        "$\\mathdefault{10^{1}}$",
+        "$\\mathdefault{10^{3}}$",
+        "$\\mathdefault{10^{5}}$",
+        "$\\mathdefault{10^{7}}$"
+      ],
+      "positions": [
+        0.0625,
+        0.1875,
+        0.3125,
+        0.4375,
+        0.5625,
+        0.6875,
+        0.8125,
+        0.9375
+      ]
+    },
+    {
+      "vmin": 1e-10,
+      "vmax": 10000000000.0,
+      "ticks": [
+        1e-09,
+        1e-06,
+        0.001,
+        1.0,
+        1000.0,
+        1000000.0,
+        1000000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-9}}$",
+        "$\\mathdefault{10^{-6}}$",
+        "$\\mathdefault{10^{-3}}$",
+        "$\\mathdefault{10^{0}}$",
+        "$\\mathdefault{10^{3}}$",
+        "$\\mathdefault{10^{6}}$",
+        "$\\mathdefault{10^{9}}$"
+      ],
+      "positions": [
+        0.05,
+        0.2,
+        0.35,
+        0.5,
+        0.65,
+        0.8,
+        0.95
+      ]
+    },
+    {
+      "vmin": 1e-12,
+      "vmax": 1000000000000.0,
+      "ticks": [
+        1e-11,
+        1e-08,
+        1e-05,
+        0.01,
+        10.0,
+        10000.0,
+        10000000.0,
+        10000000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-11}}$",
+        "$\\mathdefault{10^{-8}}$",
+        "$\\mathdefault{10^{-5}}$",
+        "$\\mathdefault{10^{-2}}$",
+        "$\\mathdefault{10^{1}}$",
+        "$\\mathdefault{10^{4}}$",
+        "$\\mathdefault{10^{7}}$",
+        "$\\mathdefault{10^{10}}$"
+      ],
+      "positions": [
+        0.041666666666666664,
+        0.16666666666666666,
+        0.2916666666666667,
+        0.4166666666666667,
+        0.5416666666666666,
+        0.6666666666666666,
+        0.7916666666666666,
+        0.9166666666666666
+      ]
+    },
+    {
+      "vmin": 1.0,
+      "vmax": 10000000000.0,
+      "ticks": [
+        1.0,
+        100.0,
+        10000.0,
+        1000000.0,
+        100000000.0,
+        10000000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{0}}$",
+        "$\\mathdefault{10^{2}}$",
+        "$\\mathdefault{10^{4}}$",
+        "$\\mathdefault{10^{6}}$",
+        "$\\mathdefault{10^{8}}$",
+        "$\\mathdefault{10^{10}}$"
+      ],
+      "positions": [
+        0.0,
+        0.2,
+        0.4,
+        0.6,
+        0.8,
+        1.0
+      ]
+    },
+    {
+      "vmin": 1e-06,
+      "vmax": 1000000.0,
+      "ticks": [
+        1e-06,
+        0.0001,
+        0.01,
+        1.0,
+        100.0,
+        10000.0,
+        1000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-6}}$",
+        "$\\mathdefault{10^{-4}}$",
+        "$\\mathdefault{10^{-2}}$",
+        "$\\mathdefault{10^{0}}$",
+        "$\\mathdefault{10^{2}}$",
+        "$\\mathdefault{10^{4}}$",
+        "$\\mathdefault{10^{6}}$"
+      ],
+      "positions": [
+        0.0,
+        0.16666666666666666,
+        0.3333333333333333,
+        0.5,
+        0.6666666666666666,
+        0.8333333333333334,
+        1.0
+      ]
+    },
+    {
+      "vmin": 1.0,
+      "vmax": 100000000.0,
+      "ticks": [
+        1.0,
+        100.0,
+        10000.0,
+        1000000.0,
+        100000000.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{0}}$",
+        "$\\mathdefault{10^{2}}$",
+        "$\\mathdefault{10^{4}}$",
+        "$\\mathdefault{10^{6}}$",
+        "$\\mathdefault{10^{8}}$"
+      ],
+      "positions": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "vmin": 1e-08,
+      "vmax": 1.0,
+      "ticks": [
+        1e-08,
+        1e-06,
+        0.0001,
+        0.01,
+        1.0
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-8}}$",
+        "$\\mathdefault{10^{-6}}$",
+        "$\\mathdefault{10^{-4}}$",
+        "$\\mathdefault{10^{-2}}$",
+        "$\\mathdefault{10^{0}}$"
+      ],
+      "positions": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "vmin": 1e-18,
+      "vmax": 1e+18,
+      "ticks": [
+        1e-18,
+        1e-13,
+        1e-08,
+        0.001,
+        100.0,
+        10000000.0,
+        1000000000000.0,
+        1e+17
+      ],
+      "labels": [
+        "$\\mathdefault{10^{-18}}$",
+        "$\\mathdefault{10^{-13}}$",
+        "$\\mathdefault{10^{-8}}$",
+        "$\\mathdefault{10^{-3}}$",
+        "$\\mathdefault{10^{2}}$",
+        "$\\mathdefault{10^{7}}$",
+        "$\\mathdefault{10^{12}}$",
+        "$\\mathdefault{10^{17}}$"
+      ],
+      "positions": [
+        0.0,
+        0.1388888888888889,
+        0.2777777777777778,
+        0.4166666666666667,
+        0.5555555555555556,
+        0.6944444444444444,
+        0.8333333333333334,
+        0.9722222222222222
+      ]
+    }
+  ],
+  "autoscale": [
+    {
+      "name": "zero_min",
+      "grid": [
+        [
+          0.0,
+          1.0,
+          2.0
+        ],
+        [
+          3.0,
+          10.0,
+          100.0
+        ]
+      ],
+      "vmin": 1.0,
+      "vmax": 100.0
+    },
+    {
+      "name": "negative_and_zero",
+      "grid": [
+        [
+          -1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          5.0,
+          50.0
+        ]
+      ],
+      "vmin": 5.0,
+      "vmax": 50.0
+    },
+    {
+      "name": "interior_positive",
+      "grid": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0,
+          8.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "vmin": 2.0,
+      "vmax": 8.0
+    },
+    {
+      "name": "fractional",
+      "grid": [
+        [
+          0.25,
+          0.0,
+          -3.0
+        ],
+        [
+          4.0,
+          0.0,
+          16.0
+        ]
+      ],
+      "vmin": 0.25,
+      "vmax": 16.0
+    },
+    {
+      "name": "constant_positive",
+      "grid": [
+        [
+          5.0,
+          5.0
+        ],
+        [
+          5.0,
+          5.0
+        ]
+      ],
+      "vmin": 5.0,
+      "vmax": 5.0
     }
   ]
 }

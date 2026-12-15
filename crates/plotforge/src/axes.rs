@@ -475,6 +475,7 @@ impl Axes {
             z: z.to_vec(),
             vmin: None,
             vmax: None,
+            cmap: None,
         })
     }
 
@@ -485,6 +486,7 @@ impl Axes {
             y: y.to_vec(),
             z: z.to_vec(),
             levels: levels.to_vec(),
+            cmap: None,
         })
     }
 
@@ -1644,6 +1646,41 @@ mod tests {
             .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
             .expect("panel still fits");
         assert!(prepared.colorbar.is_none());
+    }
+
+    #[test]
+    fn wide_log_colorbar_thins_decades_to_the_tick_budget() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0],
+            &[0.0, 1.0],
+            &[vec![1.0e-8, 1.0e8], vec![1.0, 100.0]],
+        );
+        axes.layers_mut()[0].color_norm(crate::ColorNorm::Log);
+        axes.colorbar();
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 200.0), &Theme::paper())
+            .expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("log colour bar");
+        let values: Vec<f64> = colorbar.ticks.iter().map(|(value, _)| *value).collect();
+        assert!(
+            (3..=8).contains(&values.len()),
+            "wide range must thin to the tick budget: {values:?}"
+        );
+        let gaps: Vec<f64> = values
+            .windows(2)
+            .map(|pair| (pair[1] / pair[0]).log10().round())
+            .collect();
+        assert!(gaps.iter().all(|gap| *gap >= 2.0), "{values:?}");
+        assert!(
+            gaps.iter().all(|gap| (gap - gaps[0]).abs() < 1e-9),
+            "decade spacing must be uniform: {values:?}"
+        );
+        assert!(*values.first().unwrap() >= 1.0e-8 * (1.0 - 1e-9));
+        assert!(*values.last().unwrap() <= 1.0e8 * (1.0 + 1e-9));
+        for value in &values {
+            assert!(colorbar.scale.forward(*value).is_some());
+        }
     }
 
     #[test]

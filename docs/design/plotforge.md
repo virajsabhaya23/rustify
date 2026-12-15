@@ -36,7 +36,7 @@ Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
 `hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
 `errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`,
 `set_xticks`/`set_yticks`, `minor_ticks`/`minor_grid`, `colorbar`/colour-bar
-labels, `cmap`/`color_norm`, `Axes::geo`, `Axes::polar`.
+labels, `cmap`/`color_norm`/`color_range`, `Axes::geo`, `Axes::polar`.
 
 ## Architecture
 

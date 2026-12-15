@@ -8,7 +8,10 @@ visible decade ticks. This script records:
 * normalized `LogNorm` outputs (clipped to `0..1`, masked non-positive values
   as `null`) for four value ranges;
 * the visible major ticks and their normalized log positions on matplotlib
-  3.11.2's default vertical `Colorbar` for twelve positive ranges.
+  3.11.2's default vertical `Colorbar` for twelve narrow and eight wide
+  positive ranges;
+* `LogNorm().autoscale_None` limits for five grids that contain zeros and/or
+  negative values.
 
 The Rust test `crates/plotforge/tests/colornorm.rs` compares
 `ColorNorm::Log::normalize` and `plotforge::scale::log_ticks` against this
@@ -74,6 +77,25 @@ BAR_CASES = [
     (5.0, 500.0),
 ]
 
+WIDE_BAR_CASES = [
+    (1.0e-8, 1.0e8),
+    (1.0e-10, 1.0e10),
+    (1.0e-12, 1.0e12),
+    (1.0, 1.0e10),
+    (1.0e-6, 1.0e6),
+    (1.0, 1.0e8),
+    (1.0e-8, 1.0),
+    (1.0e-18, 1.0e18),
+]
+
+AUTOSCALE_CASES = [
+    ("zero_min", [[0.0, 1.0, 2.0], [3.0, 10.0, 100.0]]),
+    ("negative_and_zero", [[-1.0, 0.0], [0.0, 0.0], [5.0, 50.0]]),
+    ("interior_positive", [[0.0, 0.0, 0.0], [0.0, 2.0, 8.0], [0.0, 0.0, 0.0]]),
+    ("fractional", [[0.25, 0.0, -3.0], [4.0, 0.0, 16.0]]),
+    ("constant_positive", [[5.0, 5.0], [5.0, 5.0]]),
+]
+
 OUT = (
     Path(__file__).resolve().parent.parent
     / "crates/plotforge/tests/golden/colornorm_reference.json"
@@ -101,8 +123,7 @@ def build() -> dict:
             }
         )
 
-    bars = []
-    for low, high in BAR_CASES:
+    def bar_case(low: float, high: float) -> dict:
         figure, axes = plt.subplots(figsize=(3.2, 3.0))
         values = np.exp(np.linspace(np.log(low), np.log(high), 20)).reshape(4, 5)
         image = axes.imshow(
@@ -119,29 +140,46 @@ def build() -> dict:
             for value, label in zip(ticks, labels)
             if view_low * (1.0 - 1e-12) <= value <= view_high * (1.0 + 1e-12)
         ]
-        bars.append(
+        plt.close(figure)
+        return {
+            "vmin": low,
+            "vmax": high,
+            "ticks": [value for value, _ in visible],
+            "labels": [label for _, label in visible],
+            "positions": [
+                (math.log10(value) - math.log10(low))
+                / (math.log10(high) - math.log10(low))
+                for value, _ in visible
+            ],
+        }
+
+    bars = [bar_case(low, high) for low, high in BAR_CASES]
+    wide_bars = [bar_case(low, high) for low, high in WIDE_BAR_CASES]
+
+    autoscale = []
+    for name, grid in AUTOSCALE_CASES:
+        values = np.array(grid, dtype=float)
+        norm = LogNorm()
+        norm.autoscale_None(values)
+        autoscale.append(
             {
-                "vmin": low,
-                "vmax": high,
-                "ticks": [value for value, _ in visible],
-                "labels": [label for _, label in visible],
-                "positions": [
-                    (math.log10(value) - math.log10(low))
-                    / (math.log10(high) - math.log10(low))
-                    for value, _ in visible
-                ],
+                "name": name,
+                "grid": grid,
+                "vmin": float(norm.vmin),
+                "vmax": float(norm.vmax),
             }
         )
-        plt.close(figure)
 
     return {
         "source": (
-            f"matplotlib {matplotlib.__version__} LogNorm mapping (clipped to 0..1) "
-            "and default vertical Colorbar with LogNorm, get_ticks() filtered to "
-            "the bar view interval"
+            f"matplotlib {matplotlib.__version__} LogNorm mapping (clipped to 0..1), "
+            "autoscale_None, and default vertical Colorbar with LogNorm "
+            "(get_ticks() filtered to the bar view interval)"
         ),
         "log_norm": mappings,
         "log_colorbars": bars,
+        "wide_log_colorbars": wide_bars,
+        "autoscale": autoscale,
     }
 
 

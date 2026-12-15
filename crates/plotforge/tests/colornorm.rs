@@ -12,7 +12,7 @@
 use plotforge::canvas::Primitive;
 use plotforge::scale::log_ticks;
 use plotforge::stats;
-use plotforge::{Color, ColorMap, ColorNorm, Figure, Theme};
+use plotforge::{Anchor, Color, ColorMap, ColorNorm, Figure, Theme};
 
 fn fixture() -> serde_json::Value {
     let path = concat!(
@@ -86,6 +86,18 @@ fn count_filled_paths(primitives: &[Primitive]) -> usize {
         .sum()
 }
 
+fn collect_text(primitives: &[Primitive], out: &mut Vec<(Anchor, String)>) {
+    for primitive in primitives {
+        match primitive {
+            Primitive::Text { anchor, runs, .. } => {
+                out.push((*anchor, runs.iter().map(|run| run.text.as_str()).collect()));
+            }
+            Primitive::Group { children, .. } => collect_text(children, out),
+            _ => {}
+        }
+    }
+}
+
 #[test]
 fn log_norm_matches_matplotlib() {
     let reference = fixture();
@@ -157,6 +169,102 @@ fn log_colorbar_ticks_match_matplotlib() {
         total += actual.len();
     }
     assert!(total >= 25, "only {total} log colour-bar ticks checked");
+}
+
+#[test]
+fn log_autoscale_matches_matplotlib() {
+    let reference = fixture();
+    let cases = reference["autoscale"].as_array().expect("autoscale cases");
+    assert!(cases.len() >= 4, "the reference lost autoscale cases");
+    for case in cases {
+        let name = case["name"].as_str().expect("name");
+        let grid: Vec<Vec<f64>> = case["grid"]
+            .as_array()
+            .expect("grid")
+            .iter()
+            .map(numbers)
+            .collect();
+        let cols = grid.first().map_or(0, Vec::len);
+        let x: Vec<f64> = (0..cols)
+            .map(|index| f64::from(u32::try_from(index).expect("column fits")))
+            .collect();
+        let y: Vec<f64> = (0..grid.len())
+            .map(|index| f64::from(u32::try_from(index).expect("row fits")))
+            .collect();
+        let mut figure = Figure::new(4.0, 3.0);
+        figure
+            .axes(0)
+            .heatmap(&x, &y, &grid)
+            .color_norm(ColorNorm::Log);
+        let expected = (
+            case["vmin"].as_f64().expect("vmin"),
+            case["vmax"].as_f64().expect("vmax"),
+        );
+        let layer = &figure.axes(0).layers()[0];
+        assert_eq!(
+            layer.color_range(),
+            Some(expected),
+            "{name}: log autoscale range"
+        );
+    }
+}
+
+#[test]
+fn wide_log_colorbars_thin_labels_to_the_tick_budget() {
+    let reference = fixture();
+    let cases = reference["wide_log_colorbars"]
+        .as_array()
+        .expect("wide_log_colorbars cases");
+    assert!(cases.len() >= 6, "the reference lost wide-range cases");
+    for case in cases {
+        let low = case["vmin"].as_f64().expect("vmin");
+        let high = case["vmax"].as_f64().expect("vmax");
+        let matplotlib_ticks = numbers(&case["ticks"]);
+        assert!(
+            !matplotlib_ticks.is_empty(),
+            "matplotlib must show thinned ticks for {low}..{high}"
+        );
+        let mut figure = Figure::new(5.0, 3.0).theme(Theme::paper());
+        figure
+            .axes(0)
+            .heatmap(
+                &[0.0, 1.0],
+                &[0.0, 1.0],
+                &[vec![low, high], vec![low, high]],
+            )
+            .color_norm(ColorNorm::Log)
+            .colorbar();
+        figure.axes(0).legend(false);
+        let mut texts = Vec::new();
+        collect_text(&figure.scene().primitives, &mut texts);
+        let labels: Vec<String> = texts
+            .into_iter()
+            .filter_map(|(anchor, text)| (anchor == Anchor::Start).then_some(text))
+            .collect();
+        assert!(!labels.is_empty(), "{low}..{high}: no log tick labels");
+        assert!(labels.len() <= 8, "{low}..{high}: {labels:?}");
+        assert!(
+            labels.len() <= matplotlib_ticks.len(),
+            "{low}..{high}: {} plotforge labels vs {} matplotlib ticks",
+            labels.len(),
+            matplotlib_ticks.len()
+        );
+        let values: Vec<f64> = labels
+            .iter()
+            .map(|label| label.parse::<f64>().expect("numeric tick label"))
+            .collect();
+        for pair in values.windows(2) {
+            let gap = (pair[1] / pair[0]).log10().round();
+            assert!(
+                gap >= 2.0,
+                "{low}..{high}: labels {labels:?} are not thinned"
+            );
+        }
+        assert!(*values.first().unwrap() >= low * (1.0 - 1e-9));
+        assert!(*values.last().unwrap() <= high * (1.0 + 1e-9));
+        assert!(!figure.svg().contains("NaN"));
+        assert!(plotforge::pdf::validate(&figure.pdf()));
+    }
 }
 
 #[test]

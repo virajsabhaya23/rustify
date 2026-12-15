@@ -3,8 +3,8 @@
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **36.4k source lines** (44.6k with
-tests and examples), **728 passing tests** (732 with the optional `serde`
+Six release crates plus one experimental, **36.5k source lines** (44.8k with
+tests and examples), **734 passing tests** (738 with the optional `serde`
 feature), no `unsafe`, no Python, no JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -76,7 +76,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 36,380 lines of library source (44,586 including tests,
+commit. The tree is 36,494 lines of library source (44,808 including tests,
 benches and examples);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
@@ -157,7 +157,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **728 tests** (732 with `--features serde`): unit, integration, property
+* **734 tests** (738 with `--features serde`): unit, integration, property
   (`proptest`), doc tests.
 * **Golden images**: fifteen committed SVG and fifteen committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph, 2D
@@ -205,7 +205,8 @@ Honest list, also in each crate's docs:
 * **Mathtext is a subset**: no `\begin{align}`, no colour commands.
 * **Colour norms are linear or log10 only.** The log norm omits non-positive
   values (empty bins are left blank), `GeoScatter` stays on the theme colour
-  map, and discrete boundaries, `mincnt` and `C` reduction are not implemented.
+  map, wide log colour bars thin major decades to the tick budget, and discrete
+  boundaries, `mincnt` and `C` reduction are not implemented.
 * **Projections are spherical**, not PROJ/EPSG-exact.
 * **Dashboards are request/response**, not websockets; one document per process.
   The server caps request heads at 16 KiB, bodies at 1 MiB, 64 concurrent

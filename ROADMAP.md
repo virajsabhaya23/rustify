@@ -195,14 +195,18 @@ point, not another refactor of the solve.
 * ~~**Per-layer colour maps and log colour norm**~~ — closed 2026-12-15.
   `Layer::cmap(ColorMap)` and `Layer::color_norm(ColorNorm)` set the map and
   norm for heatmap, 2D-histogram, hexbin and contour layers, and a colour bar
-  uses the same pair. `ColorNorm::Log` maps over `log10`, omits non-positive
-  values (empty histogram bins are left blank), autoscales from the smallest
-  positive value and draws decade colour-bar ticks. 31 mapping outputs over
-  four ranges and 36 visible decade ticks over twelve colour-bar ranges match
-  matplotlib 3.11.2 at `1e-12` (`scripts/colornorm_reference.py`, run with
-  `--check` before a merge). The defaults do not move, so the fourteen existing
-  goldens are unchanged; the new golden is 30,192 B SVG / 23,873 B PDF. 728
-  tests (732 with `serde`).
+  uses the same pair. Existing `LayerKind::Heatmap`/`Contour` `cmap` fields
+  remain honoured, and public `Layer::color_range()` exposes the painted range.
+  `ColorNorm::Log` maps over `log10`, omits non-positive values (empty histogram
+  bins are left blank), autoscales from the smallest positive value and draws
+  decade colour-bar ticks; wide ranges thin decades to the height tick budget.
+  31 mapping outputs over four ranges, five autoscale grids, 36 visible decade
+  ticks over twelve narrow colour-bar ranges and eight wide-range tick sets are
+  checked against matplotlib 3.11.2 (`scripts/colornorm_reference.py`, run with
+  `--check` before a merge). The wide test also fixed
+  `fmt::general`/`fmt::scientific` snapping finite values below `5e-13` to zero.
+  The defaults do not move, so the fourteen existing goldens are unchanged; the
+  new golden is 30,192 B SVG / 23,873 B PDF. 734 tests (738 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

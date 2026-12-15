@@ -196,7 +196,7 @@ pub fn decimals_for_step(step: f64) -> usize {
 /// General-purpose formatting: up to six significant digits, trimmed.
 #[must_use]
 pub fn general(value: f64) -> String {
-    let value = normalize_zero(value);
+    let value = if value.is_finite() { value } else { 0.0 };
     if value == 0.0 {
         return "0".to_string();
     }
@@ -220,7 +220,7 @@ pub fn general(value: f64) -> String {
 /// ```
 #[must_use]
 pub fn scientific(value: f64) -> String {
-    let value = normalize_zero(value);
+    let value = if value.is_finite() { value } else { 0.0 };
     if value == 0.0 {
         return "0".to_string();
     }
@@ -377,6 +377,15 @@ mod tests {
         assert_eq!(decimals_for_step(0.25), 2);
         assert_eq!(decimals_for_step(2.5), 1);
         assert_eq!(decimals_for_step(0.001), 3);
+    }
+
+    #[test]
+    fn small_scientific_values_do_not_collapse_to_zero() {
+        assert_eq!(general(1.0e-18), "1e-18");
+        assert_eq!(general(1.0e-13), "1e-13");
+        assert_eq!(scientific(4.9e-13), "4.9e-13");
+        assert_eq!(general(-0.0), "0");
+        assert_eq!(general(f64::NAN), "0");
     }
 
     #[test]

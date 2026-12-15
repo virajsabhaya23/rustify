@@ -104,9 +104,6 @@ fn source(axes: &Axes, theme: &Theme) -> Option<Source> {
     if !(low.is_finite() && high.is_finite()) || high - low <= 1e-12 {
         return None;
     }
-    if layer.color_norm == ColorNorm::Log && (low <= 0.0 || high <= 0.0) {
-        return None;
-    }
     Some(Source {
         low,
         high,
@@ -134,12 +131,13 @@ pub(super) fn plan(
     let Some(source) = source(axes, theme) else {
         return (right, None);
     };
+    let target = ((bottom - top) / (theme.tick_size * 1.8)).floor() as usize;
+    let budget = target.clamp(3, 8);
     let mut colorbar_ticks = Vec::new();
     let mut tick_width = 0.0_f64;
     match source.norm {
         ColorNorm::Linear => {
-            let target = ((bottom - top) / (theme.tick_size * 1.8)).floor() as usize;
-            let ticks = scale::nice_ticks(source.low, source.high, target.clamp(3, 8));
+            let ticks = scale::nice_ticks(source.low, source.high, budget);
             for value in ticks
                 .values
                 .iter()
@@ -154,9 +152,18 @@ pub(super) fn plan(
         }
         ColorNorm::Log => {
             let (ticks, _) = scale::log_ticks(source.low, source.high);
-            for value in ticks.values.iter().copied().filter(|value| {
-                *value >= source.low * (1.0 - 1e-9) && *value <= source.high * (1.0 + 1e-9)
-            }) {
+            let visible: Vec<f64> = ticks
+                .values
+                .iter()
+                .copied()
+                .filter(|value| {
+                    *value >= source.low * (1.0 - 1e-9) && *value <= source.high * (1.0 + 1e-9)
+                })
+                .collect();
+            // Thin decades to the same height budget as linear bars; a wide
+            // range would otherwise stack overlapping labels on a short bar.
+            let stride = visible.len().div_ceil(budget).max(1);
+            for value in visible.into_iter().step_by(stride) {
                 let label = fmt::general(value);
                 let (width, _, _) = text_metrics(&label, theme.face, theme.tick_size);
                 tick_width = tick_width.max(width);

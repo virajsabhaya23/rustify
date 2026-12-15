@@ -104,12 +104,17 @@ Updated 2026-12-15.
 * `plotforge` per-layer colour maps and log colour norm: `Layer::cmap(ColorMap)`
   and `Layer::color_norm(ColorNorm)` set the map and norm for heatmap, 2D
   histogram, hexbin and contour layers; a colour bar uses the same pair.
-  `ColorNorm::Log` maps over `log10`, omits non-positive values (empty histogram
-  bins are left blank), autoscales from the smallest positive value and draws
-  decade colour-bar ticks. 31 mapping outputs over four ranges and 36 visible
-  decade ticks over twelve ranges match matplotlib 3.11.2 at `1e-12`
-  (`scripts/colornorm_reference.py`); the new golden is 30,192 B SVG / 23,873 B
-  PDF. Existing goldens did not move; 728 tests (732 with `serde`).
+  Existing `LayerKind::Heatmap`/`Contour` `cmap` fields remain and are honoured,
+  and `Layer::color_range()` exposes the painted range. `ColorNorm::Log` maps
+  over `log10`, omits non-positive values (empty histogram bins are left blank),
+  autoscales from the smallest positive value and draws decade colour-bar ticks;
+  wide ranges thin decades to the height tick budget. 31 mapping outputs over
+  four ranges, five autoscale grids, 36 visible decade ticks over twelve narrow
+  ranges and eight wide-range tick sets are checked against matplotlib 3.11.2
+  (`scripts/colornorm_reference.py`). The wide test also exposed and fixed
+  `fmt::general`/`fmt::scientific` collapsing finite values below `5e-13` to
+  zero. The new golden is 30,192 B SVG / 23,873 B PDF. Existing goldens did not
+  move; 734 tests (738 with `serde`).
 * `plotforge` PDF output is pinned by fifteen committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
@@ -148,8 +153,8 @@ Updated 2026-12-15.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **728 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **732 passed, 0 failed** · golden
+clean · `cargo test --workspace` = **734 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **738 passed, 0 failed** · golden
 files committed for mathtext and fifteen plotforge figures in SVG and PDF.
 
 ## Known problems

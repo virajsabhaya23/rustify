@@ -155,8 +155,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 728
-tests pass by default and 732 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 734
+tests pass by default and 738 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -224,9 +224,12 @@ unlabelled bar.
 
 `Layer::cmap(ColorMap)` sets the colour map for one heatmap, 2D-histogram,
 hexbin or contour layer; `Layer::color_norm(ColorNorm)` selects `Linear` (the
-default) or `Log`. A colour bar attached to the layer uses the same map and
-norm. Linear output is unchanged, so the fourteen existing goldens did not
-move. Other marks ignore both settings; `GeoScatter` keeps the theme map.
+default) or `Log`. The existing public `LayerKind::Heatmap`/`Contour` `cmap`
+fields stay and are honoured with lower priority than `Layer::cmap`; public
+`Layer::color_range()` returns the effective painted range. A colour bar
+attached to the layer uses the same map and norm. Linear output is unchanged,
+so the fourteen existing goldens did not move. Other marks ignore both settings;
+`GeoScatter` keeps the theme map.
 
 `ColorNorm::Log` maps values through `log10` and clamps to `0..1`. It omits
 non-positive values: a heatmap cell with `z <= 0`, a zero-count histogram or
@@ -234,20 +237,28 @@ hexbin cell, and a non-positive contour level draw nothing, leaving the panel
 background visible. The colour range is the positive part of the data, so
 hist2d and hexbin autoscale from their smallest positive count and contour
 levels ignore non-positive blocks; positive explicit `vmin`/`vmax` overrides
-still win. This matches matplotlib's `LogNorm` autoscale and masking. The log
-colour bar uses a `Log10` scale and major decade ticks labelled through
-`fmt::general`; a sub-decade range with no decade inside it draws no tick
-labels, as matplotlib's default log bar does.
+still win, while non-positive overrides are ignored. This matches matplotlib's
+`LogNorm` autoscale and masking. The log colour bar uses a `Log10` scale and
+major decade ticks labelled through `fmt::general`; a sub-decade range with no
+decade inside it draws no tick labels, as matplotlib's default log bar does.
+Wide ranges thin the decades with a uniform stride to the same height-based
+tick budget as linear bars (`clamp(3, 8)` labels), so labels do not overlap.
+The wide-range checks also exposed `fmt::general`/`fmt::scientific` snapping
+positive values below `5e-13` to zero; both now preserve finite small values,
+so `1e-18` labels print correctly.
 
 The reference (`scripts/colornorm_reference.py`, run with `--check` before a
-merge) records 31 `LogNorm` mapping outputs over four ranges and the visible
-decade ticks on twelve log colour bars (36 ticks). `ColorNorm::Log::normalize`
-and `scale::log_ticks` match matplotlib 3.11.2 within `1e-12`
-(`tests/colornorm.rs`). The new two-panel golden is 30,192 B SVG / 23,873 B PDF
-and was rasterised with Quick Look and inspected: the empty histogram bins and
-the zero heatmap cell are blank, the log gradients cover their decades evenly,
-the bar ticks sit at `0.1`…`1000` and `1`, `10`, and both rotated labels clear
-the ticks.
+merge) records 31 `LogNorm` mapping outputs over four ranges, five
+`autoscale_None` grids with zeros or negatives, the visible decade ticks on
+twelve narrow log colour bars (36 ticks), and eight wide ranges (`1e-8..1e8` to
+`1e-18..1e18`). `ColorNorm::Log::normalize`, public `Layer::color_range()` and
+`scale::log_ticks` match matplotlib 3.11.2 within `1e-12`; wide log bars show
+at most eight labels, at least two decades apart, and never more labels than
+matplotlib's short default bar (`tests/colornorm.rs`). The new two-panel golden
+is 30,192 B SVG / 23,873 B PDF and was rasterised with Quick Look and
+inspected: the empty histogram bins and the zero heatmap cell are blank, the log
+gradients cover their decades evenly, the bar ticks sit at `0.1`…`1000` and
+`1`, `10`, and both rotated labels clear the ticks.
 
 ## PNG spike
 
@@ -266,7 +277,7 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 728 tests (732 with `serde`), 0 failures.
+Unit, integration and doc tests, 734 tests (738 with `serde`), 0 failures.
 Fifteen SVG and fifteen PDF goldens compared byte-for-byte (line/scatter with
 mathtext, grouped bar, boxplot, violin, stream graph, 2D histogram and hexbin,
 polar panel, legend solver, heatmap, colour bars, labelled colour bar, colour
@@ -334,7 +345,9 @@ colour boundaries, log minor ticks or `GeoScatter` bar);
 bar category labels come from the first bar layer only. Histograms and hexbins
 support a per-layer map and a log colour norm, but there is no `mincnt`, `C`
 reduction, discrete colour boundaries, or per-layer map/norm on `GeoScatter`;
-the log norm omits non-positive values and has no separate masked-cell colour. Stream graphs use matplotlib's `wiggle` baseline
+the log norm omits non-positive values and has no separate masked-cell colour,
+and wide log colour bars thin major decades with a uniform stride instead of
+minor log ticks. Stream graphs use matplotlib's `wiggle` baseline
 only; `zero`, `sym` and weighted-wiggle layouts are not implemented. Polar
 panels support line, scatter and step only: samples join with straight chords,
 partial theta wedges and bar sectors are not implemented, samples outside the

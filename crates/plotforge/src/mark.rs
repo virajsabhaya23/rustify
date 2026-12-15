@@ -262,6 +262,8 @@ pub enum LayerKind {
         vmin: Option<f64>,
         /// Upper colour limit; `None` uses the data maximum.
         vmax: Option<f64>,
+        /// Colour map override.
+        cmap: Option<ColorMap>,
     },
     /// Marching-squares contours of a grid.
     Contour {
@@ -273,6 +275,8 @@ pub enum LayerKind {
         z: Vec<Vec<f64>>,
         /// Explicit levels; empty selects six evenly spaced levels.
         levels: Vec<f64>,
+        /// Colour map override.
+        cmap: Option<ColorMap>,
     },
     /// A horizontal reference line at `y`.
     HLine {
@@ -737,24 +741,41 @@ impl Layer {
     }
 
     /// The colour map this layer paints with, when it supports a bar.
+    ///
+    /// [`Layer::cmap`] wins over a colour-map field on [`LayerKind`], which in
+    /// turn wins over the theme map.
     #[must_use]
     pub(crate) fn color_map(&self, theme: &Theme) -> Option<ColorMap> {
-        match &self.kind {
-            LayerKind::Heatmap { .. }
-            | LayerKind::Hist2d { .. }
-            | LayerKind::HexBin { .. }
-            | LayerKind::Contour { .. } => Some(self.cmap.unwrap_or(theme.cmap)),
-            _ => None,
-        }
+        let kind_map = match &self.kind {
+            LayerKind::Heatmap { cmap, .. } | LayerKind::Contour { cmap, .. } => *cmap,
+            LayerKind::Hist2d { .. } | LayerKind::HexBin { .. } => None,
+            _ => return None,
+        };
+        Some(self.cmap.or(kind_map).unwrap_or(theme.cmap))
     }
 
-    /// The range this layer normalises colour over.
+    /// The value range this layer normalises colour over.
+    ///
+    /// Heatmap, 2D-histogram, hexbin and contour layers return their painted
+    /// span; other layers return `None`. A linear norm matches
+    /// [`Layer::value_range`]. A log norm returns the finite positive range:
+    /// non-positive values are excluded, and positive `vmin`/`vmax` overrides
+    /// win over the data bounds, matching matplotlib's `LogNorm` autoscale.
     ///
     /// A contour line and its bar must agree, so the range is the first-to-last
-    /// resolved level, not the z data range. Under a log norm the range is the
-    /// positive part of the data: non-positive values are not drawn.
+    /// resolved level span (the positive levels under a log norm), not the z
+    /// data range.
+    ///
+    /// ```
+    /// use plotforge::{ColorNorm, Figure};
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(&[0.0, 1.0, 2.0], &[0.0], &[vec![0.0, 10.0, 100.0]])
+    ///     .color_norm(ColorNorm::Log);
+    /// assert_eq!(fig.axes(0).layers()[0].color_range(), Some((10.0, 100.0)));
+    /// ```
     #[must_use]
-    pub(crate) fn color_range(&self) -> Option<(f64, f64)> {
+    pub fn color_range(&self) -> Option<(f64, f64)> {
         let supported = matches!(
             self.kind,
             LayerKind::Heatmap { .. }
@@ -954,6 +975,7 @@ mod tests {
             z: vec![vec![1.0, 2.0], vec![3.0, 4.0]],
             vmin: Some(0.0),
             vmax: None,
+            cmap: None,
         });
         assert_eq!(l.value_range(), Some((0.0, 4.0)));
     }
@@ -966,11 +988,48 @@ mod tests {
             z: vec![vec![0.0, -2.0], vec![10.0, 100.0]],
             vmin: None,
             vmax: None,
+            cmap: None,
         });
         assert_eq!(l.value_range(), Some((-2.0, 100.0)));
         assert_eq!(l.color_range(), Some((-2.0, 100.0)));
         l.color_norm(ColorNorm::Log);
         assert_eq!(l.color_range(), Some((10.0, 100.0)));
+    }
+
+    #[test]
+    fn log_color_range_respects_positive_overrides() {
+        let mut ignored = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![-5.0, 0.0], vec![1.0, 1000.0]],
+            vmin: Some(0.0),
+            vmax: Some(-2.0),
+            cmap: None,
+        });
+        ignored.color_norm(ColorNorm::Log);
+        assert_eq!(ignored.color_range(), Some((1.0, 1000.0)));
+
+        let mut explicit = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![0.0, 0.0], vec![0.0, 0.0]],
+            vmin: Some(2.0),
+            vmax: Some(50.0),
+            cmap: None,
+        });
+        explicit.color_norm(ColorNorm::Log);
+        assert_eq!(explicit.color_range(), Some((2.0, 50.0)));
+
+        let mut one_sided = layer(LayerKind::Heatmap {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            z: vec![vec![1.0, 1000.0], vec![1.0, 1000.0]],
+            vmin: Some(10.0),
+            vmax: None,
+            cmap: None,
+        });
+        one_sided.color_norm(ColorNorm::Log);
+        assert_eq!(one_sided.color_range(), Some((10.0, 1000.0)));
     }
 
     #[test]
@@ -989,10 +1048,12 @@ mod tests {
             z: vec![vec![1.0, 10.0], vec![100.0, 1000.0]],
             vmin: None,
             vmax: None,
+            cmap: Some(ColorMap::Inferno),
         });
         assert_eq!(
             heatmap.color_map(&Theme::paper()),
-            Some(Theme::paper().cmap)
+            Some(ColorMap::Inferno),
+            "a per-kind map override must still be honoured"
         );
         heatmap.cmap(ColorMap::Magma).color_norm(ColorNorm::Log);
         assert_eq!(heatmap.color_map(&Theme::paper()), Some(ColorMap::Magma));
