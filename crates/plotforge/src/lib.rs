@@ -135,6 +135,7 @@ pub use mark::{BarKind, Layer, Marker, Style};
 pub use scale::{Scale, ScaleKind, Ticks};
 #[cfg(feature = "serde")]
 pub use scene_payload::{SCENE_FORMAT_VERSION, ScenePayload};
+pub use stats::StreamBaseline;
 pub use theme::Theme;
 
 use std::fmt as stdfmt;
@@ -198,5 +199,6 @@ pub mod prelude {
     pub use crate::geo::GeoProjection;
     pub use crate::mark::{BarKind, Layer, Marker, Style};
     pub use crate::scale::{Scale, ScaleKind, Ticks};
+    pub use crate::stats::StreamBaseline;
     pub use crate::theme::Theme;
 }

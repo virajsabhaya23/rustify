@@ -207,6 +207,16 @@ point, not another refactor of the solve.
   `fmt::general`/`fmt::scientific` snapping finite values below `5e-13` to zero.
   The defaults do not move, so the fourteen existing goldens are unchanged; the
   new golden is 30,192 B SVG / 23,873 B PDF. 734 tests (738 with `serde`).
+* ~~**Stream graph baselines**~~ — closed 2026-12-16.
+  `StreamBaseline::{Zero, Sym, Wiggle, WeightedWiggle}` and
+  `Axes::stream_with_baseline` add matplotlib's four `stackplot` baselines;
+  `Axes::stream` remains the `wiggle` shorthand and `stats::stream_bands_with`
+  exposes the layouts directly. 36 cases (nine datasets × four baselines,
+  1,092 band edges and 2,252 polygon vertices) match matplotlib 3.11.2 at
+  `1e-12` (`scripts/stream_reference.py`, run with `--check` before a merge),
+  including mixed signs, zero-thickness ends, zero totals and a single series
+  crossing zero. The new four-panel golden is 20,270 B SVG / 20,311 B PDF; the
+  fifteen existing goldens are unchanged; 745 tests (749 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

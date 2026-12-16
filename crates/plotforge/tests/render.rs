@@ -211,6 +211,37 @@ fn stream_graph() -> Figure {
 }
 
 #[allow(clippy::cast_precision_loss)]
+fn stream_baselines() -> Figure {
+    let x: Vec<f64> = (0..33).map(|i| f64::from(i) * 0.5).collect();
+    let channel = |scale: f64, freq: f64, phase: f64| -> Vec<f64> {
+        x.iter()
+            .map(|t| scale + 0.45 * (freq * t + phase).sin())
+            .collect()
+    };
+    let series = vec![
+        ("search".to_string(), channel(2.2, 0.75, 0.0)),
+        ("social".to_string(), channel(1.5, 1.1, 0.6)),
+        ("direct".to_string(), channel(1.8, 1.45, 1.2)),
+    ];
+    let mut fig = Figure::new(6.4, 4.0).theme(Theme::ggplot()).subplots(2, 2);
+    let panels = [
+        (StreamBaseline::Zero, "Zero baseline"),
+        (StreamBaseline::Sym, "Symmetric baseline"),
+        (StreamBaseline::Wiggle, "Wiggle baseline"),
+        (StreamBaseline::WeightedWiggle, "Weighted wiggle baseline"),
+    ];
+    for (index, (baseline, title)) in panels.into_iter().enumerate() {
+        fig.axes(index)
+            .stream_with_baseline(&x, &series, baseline)
+            .legend(false);
+        fig.axes(index).set_title(title).set_yticks(Vec::new());
+    }
+    fig.axes(2).set_xlabel("week");
+    fig.axes(3).set_xlabel("week");
+    fig
+}
+
+#[allow(clippy::cast_precision_loss)]
 fn polar() -> Figure {
     use std::f64::consts::TAU;
     let theta: Vec<f64> = (0..121).map(|i| f64::from(i) / 120.0 * TAU).collect();
@@ -556,6 +587,12 @@ fn golden_stream() {
 }
 
 #[test]
+fn golden_stream_baselines() {
+    let fig = stream_baselines();
+    check_golden("stream_baselines", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_heatmap() {
     let fig = heatmap();
     check_golden("heatmap", &fig.svg(), &fig.pdf());
@@ -608,6 +645,7 @@ fn every_golden_scene_round_trips_through_json() {
         violin(),
         density_panels(),
         stream_graph(),
+        stream_baselines(),
         polar(),
         boxplot(),
         heatmap(),
@@ -644,6 +682,7 @@ fn rendering_is_byte_deterministic() {
         boxplot(),
         violin(),
         stream_graph(),
+        stream_baselines(),
         polar(),
         legend_pocket(),
         density_panels(),
@@ -869,6 +908,14 @@ proptest::proptest! {
                 ("a".to_string(), ys.clone()),
                 ("b".to_string(), ys.iter().map(|value| value * 0.5).collect()),
             ],
+        );
+        fig.axes(0).stream_with_baseline(
+            &xs,
+            &[
+                ("a".to_string(), ys.clone()),
+                ("b".to_string(), ys.iter().map(|value| value * 0.5).collect()),
+            ],
+            StreamBaseline::WeightedWiggle,
         );
         let mut polar_fig = Figure::new(3.0, 3.0);
         polar_fig.axes(0).polar();

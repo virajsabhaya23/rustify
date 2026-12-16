@@ -1,6 +1,6 @@
 # Status — lead (mathtext, geoproj, integration, docs, release)
 
-Updated 2026-12-15.
+Updated 2026-12-16.
 
 ## Landed
 
@@ -72,7 +72,7 @@ Updated 2026-12-15.
   `Serialize`/`Deserialize` for `Scene` and its types, with `mathtext/serde`
   covering `TextRun` and `FontFace`. A versioned `ScenePayload` rejects unknown
   versions and unknown fields. A Python-built 3,498 B fixture with all four
-  primitive variants round-trips exactly, and all fifteen golden scenes re-render
+  primitive variants round-trips exactly, and all sixteen golden scenes re-render
   byte-identical SVG and PDF after a round-trip. The first run exposed a 1 ULP
   coordinate shift from `serde_json`'s default parser; plotforge's tests enable
   `float_roundtrip`, and its docs tell callers to do the same. 691 tests with the
@@ -115,7 +115,16 @@ Updated 2026-12-15.
   `fmt::general`/`fmt::scientific` collapsing finite values below `5e-13` to
   zero. The new golden is 30,192 B SVG / 23,873 B PDF. Existing goldens did not
   move; 734 tests (738 with `serde`).
-* `plotforge` PDF output is pinned by fifteen committed byte goldens, beside SVG.
+* `plotforge` stream graph baselines: `StreamBaseline::{Zero, Sym, Wiggle,
+  WeightedWiggle}` and `Axes::stream_with_baseline` add matplotlib's four
+  `stackplot` baselines; `Axes::stream` remains the `wiggle` shorthand and
+  `stats::stream_bands_with` exposes the layouts directly. 36 cases (nine
+  datasets × four baselines, 1,092 band edges and 2,252 polygon vertices) match
+  matplotlib 3.11.2 at `1e-12` (`scripts/stream_reference.py --check`),
+  including mixed signs, zero-thickness ends, zero totals and a single series
+  crossing zero. The new four-panel golden is 20,270 B SVG / 20,311 B PDF; the
+  fifteen existing goldens did not move; 745 tests (749 with `serde`).
+* `plotforge` PDF output is pinned by sixteen committed byte goldens, beside SVG.
 * `plotforge` violins: `Axes::violin` draws a Gaussian KDE per group (Scott
   bandwidth, 64-point grid) with a median tick and a 30 % fill that `fill_alpha`
   overrides. Values match `scipy.stats.gaussian_kde` 1.18.1 at `1e-12` over 75
@@ -153,9 +162,9 @@ Updated 2026-12-15.
 ## Verification
 
 `cargo fmt --check` clean · `cargo clippy --workspace --all-targets -D warnings`
-clean · `cargo test --workspace` = **734 passed, 0 failed** ·
-`cargo test --workspace --features serde` = **738 passed, 0 failed** · golden
-files committed for mathtext and fifteen plotforge figures in SVG and PDF.
+clean · `cargo test --workspace` = **745 passed, 0 failed** ·
+`cargo test --workspace --features serde` = **749 passed, 0 failed** · golden
+files committed for mathtext and sixteen plotforge figures in SVG and PDF.
 
 ## Known problems
 
