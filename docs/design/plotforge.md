@@ -36,7 +36,8 @@ Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
 `hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
 `errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`,
 `set_xticks`/`set_yticks`, `minor_ticks`/`minor_grid`, `colorbar`/colour-bar
-labels, `cmap`/`color_norm`/`color_range`, `Axes::geo`, `Axes::polar`.
+labels, `cmap`/`color_norm`/`color_range`, `stream_with_baseline`, `Axes::geo`,
+`Axes::polar`.
 
 ## Architecture
 
@@ -55,8 +56,9 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   legibility. Labels go through `fmt` (fixed/scientific/SI/percent) rather than
   `Debug`, because `1e-7` in a paper is `10⁻⁷` or `0.0000001`, never `1e-7`.
 * **`stats`** — 1D, 2D and hexagonal binning (Freedman–Diaconis/Sturges rules,
-  `numpy.histogram2d` edges, matplotlib's two-grid hexagons), matplotlib's
-  `wiggle` baseline for stream graphs, linear-interpolated quartiles for
+  `numpy.histogram2d` edges, matplotlib's two-grid hexagons), matplotlib's four
+  `stackplot` baselines (`zero`, `sym`, `wiggle`, `weighted_wiggle`) for stream
+  graphs, linear-interpolated quartiles for
   boxplots, a Gaussian KDE with Scott's bandwidth for violins, marching squares
   for contours. Kept here (not in `numforge`) so the renderer stays
   dependency-light and the algorithms are tested against hand values,
@@ -93,7 +95,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Fifteen committed SVG and fifteen committed
+1. **Verified, not just rendered.** Sixteen committed SVG and sixteen committed
    PDF goldens compared byte-for-byte, PDF structure assertions (not "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
    the output.
@@ -121,7 +123,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — fifteen SVG and fifteen PDF byte-compared goldens, PDF structure
+1. **Verification** — sixteen SVG and sixteen PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
@@ -170,9 +172,9 @@ and PDF backends; the measurements are in `docs/plans/plotforge-png.md`.
 ## Test plan (as built)
 
 Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
-for line/scatter with mathtext, grouped bar, boxplot, violin, 2D histogram and
-hexbin, polar axes, heatmap, colour bars and labels, colour norms, log–log, a
-geo map and a minor grid;
+for line/scatter with mathtext, grouped bar, boxplot, violin, stream graph and
+baselines, 2D histogram and hexbin, polar axes, heatmap, colour bars and labels,
+colour norms, log–log, a geo map and a minor grid;
 PDF structural tests; determinism test (two renders, identical bytes);
 proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
 both formats.

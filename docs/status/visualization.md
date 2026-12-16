@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-15.
+Updated 2026-12-16.
 
 ## Landed
 
@@ -75,18 +75,33 @@ normalized over the true count range, so a fully occupied grid is not forced to
 zero. The new golden is 44,384 B SVG / 36,472 B PDF with 48 rectangles and 163
 hexagons; it was rasterised once with Quick Look and inspected.
 
-## Stream graphs
+## Stream graphs and baselines
 
 `Axes::stream(x, series)` fills one band per `(label, values)` series with
-matplotlib's `stackplot` `baseline="wiggle"`. With `m` series the baseline at a
-sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`; each series is then filled
-between its cumulative lower and upper edge. A single series is a band centred
-on zero. Band edges and the actual filled polygons match matplotlib 3.11.2 at
-`1e-12` over seven cases (256 edges; `scripts/stream_reference.py`, run with
-`--check` before a merge). Each series is its own layer, so the theme palette
-and the legend treat them separately. A non-finite sample splits every band
-there. The new golden is 9,490 B SVG / 10,937 B PDF; it was rasterised once
-with Quick Look and inspected: four seamless bands, legend patches, no gaps.
+matplotlib's `stackplot` `baseline="wiggle"`; it is shorthand for
+`Axes::stream_with_baseline(..., StreamBaseline::Wiggle)`.
+`Axes::stream_with_baseline` and `stats::stream_bands_with` also select `Zero`
+(a plain stacked area), `Sym` (centred on zero) and `WeightedWiggle` (the
+classic streamgraph weighting). `StreamBaseline` is re-exported at the crate
+root. With `m` series the wiggle baseline at a sample is
+`-(1/m) * sum_i y_i * (m - 0.5 - i)`; each series is then filled between its
+cumulative lower and upper edge. With one series, `Zero` starts at zero, `Sym`
+and `Wiggle` centre it on zero, and `WeightedWiggle` centres it while sample
+totals stay positive; zero or negative totals follow matplotlib's fallback.
+Each series is its own layer, so the theme palette and the legend treat them
+separately.
+
+Band edges and the filled polygons match matplotlib 3.11.2 at `1e-12` over 36
+cases (nine datasets × four baselines, 1,092 band edges and 2,252 polygon
+vertices; `scripts/stream_reference.py`, run with `--check` before a merge),
+including mixed signs, zero-thickness ends, zero totals and a single series
+crossing zero. `Zero`, `Sym` and
+`Wiggle` leave a non-finite sample as a gap at that sample; `WeightedWiggle`
+is cumulative, so a non-finite sample also affects later samples, matching
+matplotlib. The original stream golden is 9,490 B SVG / 10,937 B PDF with four
+seamless bands; the new four-panel baseline golden is 20,270 B SVG / 20,311 B
+PDF, rasterised once with Quick Look and inspected: the four panels show the
+distinct baselines.
 
 ## Polar axes
 
@@ -146,7 +161,7 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All fifteen golden figures also survive
+it back to an equal JSON value. All sixteen golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
 primitive in the golden scenes.
@@ -155,8 +170,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 734
-tests pass by default and 738 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 745
+tests pass by default and 749 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -277,14 +292,16 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 734 tests (738 with `serde`), 0 failures.
-Fifteen SVG and fifteen PDF goldens compared byte-for-byte (line/scatter with
-mathtext, grouped bar, boxplot, violin, stream graph, 2D histogram and hexbin,
-polar panel, legend solver, heatmap, colour bars, labelled colour bar, colour
-norms, log–log, geo, minor grid). The linear minor
+Unit, integration and doc tests, 745 tests (749 with `serde`), 0 failures.
+Sixteen SVG and sixteen PDF goldens compared byte-for-byte (line/scatter with
+mathtext, grouped bar, boxplot, violin, stream graph, stream baselines, 2D
+histogram and hexbin, polar panel, legend solver, heatmap, colour bars,
+labelled colour bar, colour norms, log–log, geo, minor grid). The linear minor
 reference matches matplotlib 3.11.2 within `1e-12`
 (`scripts/minortick_reference.py --check`), and the colour-bar tick reference
-matches at the same tolerance (`scripts/colorbar_reference.py --check`).
+matches at the same tolerance (`scripts/colorbar_reference.py --check`). The
+stream reference matches all four `stackplot` baselines at the same tolerance
+(`scripts/stream_reference.py --check`).
 PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
@@ -347,9 +364,10 @@ support a per-layer map and a log colour norm, but there is no `mincnt`, `C`
 reduction, discrete colour boundaries, or per-layer map/norm on `GeoScatter`;
 the log norm omits non-positive values and has no separate masked-cell colour,
 and wide log colour bars thin major decades with a uniform stride instead of
-minor log ticks. Stream graphs use matplotlib's `wiggle` baseline
-only; `zero`, `sym` and weighted-wiggle layouts are not implemented. Polar
-panels support line, scatter and step only: samples join with straight chords,
+minor log ticks. Stream graphs support matplotlib's four `stackplot`
+baselines; samples join with straight segments and there is no curve
+smoothing. Polar panels support line, scatter and step only: samples join with
+straight chords,
 partial theta wedges and bar sectors are not implemented, samples outside the
 radial range (or negative radii) are omitted rather than clipped at the rim,
 and marks clip to the panel square rather than the circle.

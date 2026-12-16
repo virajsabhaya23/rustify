@@ -15,7 +15,7 @@ use crate::fmt;
 use crate::geo::GeoProjection;
 use crate::mark::{BarKind, Layer, LayerKind, StepWhere};
 use crate::scale::{self, Scale, ScaleKind, Ticks};
-use crate::stats;
+use crate::stats::{self, StreamBaseline};
 use crate::theme::Theme;
 
 mod colorbar;
@@ -270,11 +270,12 @@ impl Axes {
 
     /// Add a stream graph, one filled band per `(label, values)` series.
     ///
-    /// The bands follow `matplotlib.axes.Axes.stackplot(...,
-    /// baseline="wiggle")`: the baseline is
-    /// `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled between
-    /// its cumulative lower and upper edge. One layer per series keeps the
-    /// theme colours and legend keys separate; [`Axes::layers_mut`] styles
+    /// This is shorthand for [`Axes::stream_with_baseline`] with
+    /// [`StreamBaseline::Wiggle`]. The bands follow
+    /// `matplotlib.axes.Axes.stackplot(..., baseline="wiggle")`: the baseline
+    /// is `-(1/m) * sum_i y_i * (m - 0.5 - i)`, and each series is filled
+    /// between its cumulative lower and upper edge. One layer per series keeps
+    /// the theme colours and legend keys separate; [`Axes::layers_mut`] styles
     /// individual bands. A single series is a band centred on zero. Series are
     /// truncated to the shortest length.
     ///
@@ -292,6 +293,36 @@ impl Axes {
     /// assert!(fig.svg().contains("<svg"));
     /// ```
     pub fn stream(&mut self, x: &[f64], series: &[(String, Vec<f64>)]) -> &mut Self {
+        self.stream_with_baseline(x, series, StreamBaseline::Wiggle)
+    }
+
+    /// Add a stream graph with an explicit baseline rule.
+    ///
+    /// This adds one filled band per `(label, values)` series, with the layout
+    /// chosen by `baseline`: `Zero` is a plain stacked area, `Sym` centres the
+    /// stack on zero, `Wiggle` minimises squared slopes, and `WeightedWiggle`
+    /// weights the slopes by each layer's thickness. All four follow
+    /// matplotlib's `stackplot`. One layer per series keeps the theme colours
+    /// and legend keys separate; [`Axes::layers_mut`] styles individual bands.
+    /// Series are truncated to the shortest length.
+    ///
+    /// ```
+    /// use plotforge::{Figure, StreamBaseline};
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).stream_with_baseline(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[("A".to_string(), vec![1.0, 2.0, 1.0])],
+    ///     StreamBaseline::Zero,
+    /// );
+    /// assert_eq!(fig.axes(0).layers()[0].bounds(), Some((0.0, 2.0, 0.0, 2.0)));
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn stream_with_baseline(
+        &mut self,
+        x: &[f64],
+        series: &[(String, Vec<f64>)],
+        baseline: StreamBaseline,
+    ) -> &mut Self {
         let n = series
             .iter()
             .map(|(_, values)| values.len())
@@ -302,7 +333,7 @@ impl Axes {
             .iter()
             .map(|(_, samples)| samples[..n].to_vec())
             .collect();
-        let bands = stats::stream_bands(&values);
+        let bands = stats::stream_bands_with(&values, baseline);
         for ((label, _), (lo, hi)) in series.iter().zip(bands.lower.into_iter().zip(bands.upper)) {
             self.push(LayerKind::Stream {
                 x: x[..n].to_vec(),

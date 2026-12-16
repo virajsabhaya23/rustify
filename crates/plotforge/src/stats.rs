@@ -543,11 +543,31 @@ pub struct StreamBands {
     pub upper: Vec<Vec<f64>>,
 }
 
+/// Baseline rule for [`stream_bands_with`] and [`crate::Axes::stream_with_baseline`].
+///
+/// The four rules match `matplotlib.axes.Axes.stackplot`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StreamBaseline {
+    /// Constant zero baseline: a plain stacked area chart.
+    Zero,
+    /// Symmetric around zero, sometimes called `ThemeRiver`.
+    Sym,
+    /// Minimise the sum of the squared slopes between samples.
+    ///
+    /// This is the baseline used by [`stream_bands`] and [`crate::Axes::stream`].
+    #[default]
+    Wiggle,
+    /// Wiggle weighted by each layer's thickness: the classic streamgraph
+    /// layout.
+    WeightedWiggle,
+}
+
 /// Stack `series` into a stream graph with matplotlib's `wiggle` baseline.
 ///
-/// Each series holds values on the same samples. With `m` series the baseline
-/// at a sample is `-(1/m) * sum_i y_i * (m - 0.5 - i)`, where `i` runs in layer
-/// order; the series are then stacked from it. This is the layout of
+/// This is [`stream_bands_with`] with [`StreamBaseline::Wiggle`]. Each series
+/// holds values on the same samples. With `m` series the baseline at a sample
+/// is `-(1/m) * sum_i y_i * (m - 0.5 - i)`, where `i` runs in layer order; the
+/// series are then stacked from it. This is the layout of
 /// `matplotlib.axes.Axes.stackplot(..., baseline="wiggle")`. One series
 /// reduces to a band centred on zero.
 ///
@@ -563,6 +583,42 @@ pub struct StreamBands {
 /// ```
 #[must_use]
 pub fn stream_bands(series: &[Vec<f64>]) -> StreamBands {
+    stream_bands_with(series, StreamBaseline::Wiggle)
+}
+
+/// Stack `series` into a stream graph with an explicit baseline rule.
+///
+/// Each series holds values on the same samples, truncated to the shortest
+/// length, and bands are stacked in layer order. The baselines follow
+/// `matplotlib.axes.Axes.stackplot`:
+///
+/// * [`StreamBaseline::Zero`] starts at zero, giving a plain stacked area;
+/// * [`StreamBaseline::Sym`] starts at minus half the total at each sample;
+/// * [`StreamBaseline::Wiggle`] minimises the squared slope between samples;
+/// * [`StreamBaseline::WeightedWiggle`] weights that slope by each layer's
+///   relative thickness and carries a cumulative centre, matching matplotlib's
+///   classic streamgraph layout.
+///
+/// With one series, `Zero` starts at zero, so a positive band sits above zero
+/// and a negative band sits below it. `Sym` and `Wiggle` centre a single series
+/// on zero. `WeightedWiggle` centres it while sample totals stay positive;
+/// zero or negative totals follow matplotlib's fallback and can shift the band.
+/// Non-finite samples propagate through the stack at that sample;
+/// `WeightedWiggle` is cumulative, so a non-finite value also affects later
+/// samples, as it does in matplotlib.
+///
+/// ```
+/// use plotforge::stats::{stream_bands_with, StreamBaseline};
+/// let series = [vec![1.0, 2.0], vec![2.0, 1.0]];
+/// let zero = stream_bands_with(&series, StreamBaseline::Zero);
+/// assert_eq!(zero.lower[0], vec![0.0, 0.0]);
+/// assert_eq!(zero.upper[0], vec![1.0, 2.0]);
+/// let sym = stream_bands_with(&series, StreamBaseline::Sym);
+/// assert_eq!(sym.lower[0], vec![-1.5, -1.5]);
+/// assert_eq!(sym.upper[1], vec![1.5, 1.5]);
+/// ```
+#[must_use]
+pub fn stream_bands_with(series: &[Vec<f64>], baseline: StreamBaseline) -> StreamBands {
     let m = series.len();
     if m == 0 {
         return StreamBands::default();
@@ -570,17 +626,55 @@ pub fn stream_bands(series: &[Vec<f64>]) -> StreamBands {
     let n = series.iter().map(Vec::len).min().unwrap_or(0);
     let mut lower = vec![vec![0.0; n]; m];
     let mut upper = vec![vec![0.0; n]; m];
+    let mut prefix = vec![0.0; m];
+    let mut center_running = 0.0;
     for sample in 0..n {
-        let weighted: f64 = series
-            .iter()
-            .enumerate()
-            .map(|(index, values)| values[sample] * (m as f64 - 0.5 - index as f64))
-            .sum();
-        let mut running = -weighted / m as f64;
+        let mut running = 0.0;
         for (index, values) in series.iter().enumerate() {
-            lower[index][sample] = running;
             running += values[sample];
-            upper[index][sample] = running;
+            prefix[index] = running;
+        }
+        let total = running;
+        let first_line = match baseline {
+            StreamBaseline::Zero => 0.0,
+            StreamBaseline::Sym => -total * 0.5,
+            StreamBaseline::Wiggle => {
+                let weighted: f64 = series
+                    .iter()
+                    .enumerate()
+                    .map(|(index, values)| values[sample] * (m as f64 - 0.5 - index as f64))
+                    .sum();
+                -weighted / m as f64
+            }
+            StreamBaseline::WeightedWiggle => {
+                let inv_total = if total > 0.0 { 1.0 / total } else { 0.0 };
+                let mut center_sum = 0.0;
+                for (index, values) in series.iter().enumerate() {
+                    let value = values[sample];
+                    let below_size = total - prefix[index] + 0.5 * value;
+                    let move_up = if sample == 0 {
+                        0.5
+                    } else {
+                        below_size * inv_total
+                    };
+                    let increase = if sample == 0 {
+                        value
+                    } else {
+                        value - values[sample - 1]
+                    };
+                    center_sum += (move_up - 0.5) * increase;
+                }
+                center_running += center_sum;
+                center_running - 0.5 * total
+            }
+        };
+        for index in 0..m {
+            lower[index][sample] = if index == 0 {
+                first_line
+            } else {
+                prefix[index - 1] + first_line
+            };
+            upper[index][sample] = prefix[index] + first_line;
         }
     }
     StreamBands { lower, upper }
@@ -907,10 +1001,113 @@ mod tests {
     }
 
     #[test]
+    fn stream_baselines_choose_the_first_line() {
+        let series = [vec![1.0, 1.0], vec![2.0, 2.0], vec![3.0, 3.0]];
+        let zero = stream_bands_with(&series, StreamBaseline::Zero);
+        assert_eq!(zero.lower[0], vec![0.0, 0.0]);
+        assert_eq!(zero.upper[2], vec![6.0, 6.0]);
+
+        let sym = stream_bands_with(&series, StreamBaseline::Sym);
+        assert_eq!(sym.lower[0], vec![-3.0, -3.0]);
+        assert_eq!(sym.upper[2], vec![3.0, 3.0]);
+
+        assert_eq!(StreamBaseline::default(), StreamBaseline::Wiggle);
+        assert_eq!(
+            stream_bands_with(&series, StreamBaseline::Wiggle),
+            stream_bands(&series)
+        );
+    }
+
+    #[test]
+    fn weighted_wiggle_matches_matplotlib_hand_values() {
+        let series = [vec![1.0, 2.0], vec![2.0, 1.0]];
+        let bands = stream_bands_with(&series, StreamBaseline::WeightedWiggle);
+        assert_eq!(bands.lower[0][0], -1.5);
+        assert_eq!(bands.upper[1][0], 1.5);
+        assert!((bands.lower[0][1] + 1.0).abs() < 1e-15);
+        assert!((bands.upper[0][1] - 1.0).abs() < 1e-15);
+        assert!((bands.lower[1][1] - 1.0).abs() < 1e-15);
+        assert!((bands.upper[1][1] - 2.0).abs() < 1e-15);
+
+        // A zero total must not divide by zero or leak NaN.
+        let cancelling = [vec![1.0, 1.0], vec![-1.0, 1.0]];
+        let bands = stream_bands_with(&cancelling, StreamBaseline::WeightedWiggle);
+        assert_eq!(bands.lower[0][0], 0.0);
+        assert_eq!(bands.upper[1][0], 0.0);
+        assert!((bands.lower[0][1] + 1.5).abs() < 1e-15);
+        assert!((bands.upper[1][1] - 0.5).abs() < 1e-15);
+    }
+
+    #[test]
+    fn weighted_wiggle_carries_non_finite_samples() {
+        let series = [vec![1.0, f64::NAN, 3.0], vec![2.0, 2.0, 2.0]];
+        for baseline in [
+            StreamBaseline::Zero,
+            StreamBaseline::Sym,
+            StreamBaseline::Wiggle,
+        ] {
+            let bands = stream_bands_with(&series, baseline);
+            assert!(bands.lower[0][0].is_finite(), "{baseline:?} start");
+            assert!(bands.lower[1][1].is_nan(), "{baseline:?} gap");
+            assert!(bands.upper[1][2].is_finite(), "{baseline:?} end");
+        }
+        let weighted = stream_bands_with(&series, StreamBaseline::WeightedWiggle);
+        assert!(weighted.upper[1][0].is_finite());
+        assert!(weighted.lower[0][1].is_nan());
+        assert!(weighted.upper[1][2].is_nan());
+    }
+
+    #[test]
     fn stream_bands_truncate_to_the_shortest_series() {
         let bands = stream_bands(&[vec![1.0, 2.0, 3.0], vec![1.0]]);
         assert_eq!(bands.lower[0].len(), 1);
         assert_eq!(stream_bands(&[]).lower, Vec::<Vec<f64>>::new());
+    }
+
+    #[test]
+    fn stream_baselines_handle_empty_and_short_series() {
+        for baseline in [
+            StreamBaseline::Zero,
+            StreamBaseline::Sym,
+            StreamBaseline::Wiggle,
+            StreamBaseline::WeightedWiggle,
+        ] {
+            assert_eq!(
+                stream_bands_with(&[], baseline).lower,
+                Vec::<Vec<f64>>::new()
+            );
+            let truncated = stream_bands_with(&[vec![1.0, 2.0, 3.0], vec![1.0]], baseline);
+            assert_eq!(
+                truncated.lower.iter().map(Vec::len).collect::<Vec<_>>(),
+                vec![1, 1]
+            );
+            assert!(
+                truncated
+                    .lower
+                    .iter()
+                    .flatten()
+                    .all(|value| value.is_finite())
+            );
+            let empty = stream_bands_with(&[Vec::new(), vec![1.0]], baseline);
+            assert_eq!(empty.lower, vec![Vec::<f64>::new(), Vec::<f64>::new()]);
+            assert_eq!(empty.upper, vec![Vec::<f64>::new(), Vec::<f64>::new()]);
+        }
+    }
+
+    #[test]
+    fn weighted_wiggle_single_series_non_positive_totals_match_matplotlib() {
+        // matplotlib 3.11.2: single series [1, 0, 1] under weighted_wiggle has
+        // band centres [0.0, 0.5, 0.5], not a centred band at the zero sample.
+        let bands = stream_bands_with(&[vec![1.0, 0.0, 1.0]], StreamBaseline::WeightedWiggle);
+        let centers: Vec<f64> = bands.lower[0]
+            .iter()
+            .zip(&bands.upper[0])
+            .map(|(lower, upper)| (lower + upper) / 2.0)
+            .collect();
+        assert_eq!(centers, vec![0.0, 0.5, 0.5]);
+        let negative = stream_bands_with(&[vec![-1.0, 0.0, -1.0]], StreamBaseline::WeightedWiggle);
+        assert!(negative.lower[0].iter().all(|value| value.is_finite()));
+        assert!(negative.upper[0].iter().all(|value| value.is_finite()));
     }
 
     #[test]
