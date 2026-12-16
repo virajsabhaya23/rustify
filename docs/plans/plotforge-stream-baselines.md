@@ -1,6 +1,6 @@
 # Plan — `plotforge`: stream graph baselines
 
-Status: built 2026-12-16 · ROADMAP 0.2 `plotforge`
+Status: built and merged 2026-12-16 · #78 (`652e98b`) · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
