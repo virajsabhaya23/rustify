@@ -47,6 +47,16 @@ pub enum BarKind {
     Stacked,
 }
 
+/// How a colour bar is placed relative to its panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ColorbarOrientation {
+    /// A strip to the right of the panel, shared top to bottom. The default.
+    #[default]
+    Vertical,
+    /// A strip below the panel and its x-axis labels, shared left to right.
+    Horizontal,
+}
+
 /// Where a step plot places the vertical segment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StepWhere {
@@ -337,6 +347,8 @@ pub struct Layer {
     pub(crate) colorbar: bool,
     /// Optional colour-bar label; units are part of the string.
     pub(crate) colorbar_label: Option<String>,
+    /// Where the colour bar sits relative to the panel.
+    pub(crate) colorbar_orientation: ColorbarOrientation,
     /// Optional per-layer colour map override.
     pub(crate) cmap: Option<ColorMap>,
     /// How this layer maps values to colour.
@@ -351,6 +363,7 @@ impl Layer {
             index,
             colorbar: false,
             colorbar_label: None,
+            colorbar_orientation: ColorbarOrientation::Vertical,
             cmap: None,
             color_norm: ColorNorm::Linear,
         }
@@ -416,16 +429,17 @@ impl Layer {
         self
     }
 
-    /// Draw a vertical colour bar for this layer's value range.
+    /// Draw a colour bar for this layer's value range.
     ///
     /// Heatmap, 2D-histogram, hexbin, contour and value-coloured
     /// geographic-scatter layers support a bar; other layers ignore the flag.
     /// An axes draws one bar, from the first flagged layer that supports it.
-    /// A layer whose range has no width, value-coloured geographic scatter on
-    /// an axes without a projection, a panel too narrow for the strip, or a
-    /// polar panel draws no bar. Call [`Layer::colorbar_label`] to add a
-    /// label. The bar is off by default, so figures that do not ask for one
-    /// are unchanged.
+    /// The bar is vertical by default; call [`Layer::colorbar_orientation`]
+    /// to place it horizontally. A layer whose range has no width,
+    /// value-coloured geographic scatter on an axes without a projection, a
+    /// panel too small for the strip, or a polar panel draws no bar. Call
+    /// [`Layer::colorbar_label`] to add a label. The bar is off by default, so
+    /// figures that do not ask for one are unchanged.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -437,6 +451,28 @@ impl Layer {
     /// ```
     pub fn colorbar(&mut self) -> &mut Self {
         self.colorbar = true;
+        self
+    }
+
+    /// Place the colour bar vertically or horizontally and turn it on.
+    ///
+    /// The default is [`ColorbarOrientation::Vertical`]. A vertical bar sits in
+    /// a strip to the right of the panel; a horizontal bar sits in a strip
+    /// below the panel and its x-axis labels. Calling this method turns the bar
+    /// on, like [`Layer::colorbar`]. Unsupported layers and polar panels draw
+    /// no bar.
+    ///
+    /// ```
+    /// use plotforge::{ColorbarOrientation, Figure};
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0)
+    ///     .heatmap(&[0.0, 1.0, 2.0], &[0.0, 1.0], &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]])
+    ///     .colorbar_orientation(ColorbarOrientation::Horizontal);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn colorbar_orientation(&mut self, orientation: ColorbarOrientation) -> &mut Self {
+        self.colorbar = true;
+        self.colorbar_orientation = orientation;
         self
     }
 
@@ -469,14 +505,14 @@ impl Layer {
         self.colorbar && self.supports_colorbar(has_geo)
     }
 
-    /// Draw a vertical colour bar with an optional label.
+    /// Draw a colour bar with an optional label.
     ///
-    /// The label may include units, for example `"Temperature (K)"`. It is
-    /// rotated and placed to the right of the tick labels, inside the same
-    /// measured strip as the bar. Calling this method turns the bar on; an
-    /// empty or whitespace-only label clears the label but keeps the bar. A
-    /// label that does not fit is omitted; the bar remains when it fits without
-    /// the label.
+    /// The label may include units, for example `"Temperature (K)"`. For a
+    /// vertical bar it is rotated and placed to the right of the tick labels;
+    /// for a horizontal bar it is centred below the tick labels. Calling this
+    /// method turns the bar on; an empty or whitespace-only label clears the
+    /// label but keeps the bar. A label that does not fit is omitted; the bar
+    /// remains when it fits without the label.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -1143,6 +1179,25 @@ mod tests {
         assert_eq!(plain.color_range(), None);
         assert_eq!(plain.color_map(&Theme::paper()), None);
         assert!(!plain.supports_colorbar(true));
+    }
+
+    #[test]
+    fn colorbar_orientation_turns_bar_on_and_defaults_vertical() {
+        let mut l = layer(LayerKind::Line {
+            x: vec![0.0],
+            y: vec![0.0],
+        });
+        assert_eq!(l.colorbar_orientation, ColorbarOrientation::Vertical);
+        assert!(!l.colorbar);
+        l.colorbar_orientation(ColorbarOrientation::Horizontal);
+        assert!(l.colorbar);
+        assert_eq!(l.colorbar_orientation, ColorbarOrientation::Horizontal);
+        l.colorbar();
+        assert_eq!(
+            l.colorbar_orientation,
+            ColorbarOrientation::Horizontal,
+            "colorbar() must keep the chosen orientation"
+        );
     }
 
     #[test]

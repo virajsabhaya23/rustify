@@ -229,6 +229,19 @@ point, not another refactor of the solve.
   (`scripts/colornorm_reference.py`, run with `--check` before a merge). The
   new two-panel golden is 132,185 B SVG / 124,589 B PDF; the sixteen existing
   goldens are unchanged; 757 tests (761 with `serde`).
+* ~~**Horizontal colour bars**~~ — closed 2026-12-17.
+  `Layer::colorbar_orientation(ColorbarOrientation::{Vertical, Horizontal})`
+  and `Axes::colorbar_orientation` place the bar in a fixed strip below the
+  panel and its x-axis labels. The bar shares the panel width, its linear or
+  log tick labels are fitted to that width and thinned when needed, and the
+  optional label is centred below the ticks; a label that does not fit is
+  dropped first and the bar is skipped if the panel would fall below
+  `MIN_PANEL`. Vertical output is unchanged. Wide (74 ticks), narrow (54 ticks)
+  and horizontal log (12 ticks) ranges match matplotlib 3.11.2 at the recorded
+  bar lengths (`scripts/colorbar_reference.py`, run with `--check` before a
+  merge). The new two-panel golden `colorbar_horizontal` is 31,923 B SVG /
+  24,912 B PDF; the seventeen existing goldens are unchanged; 773 tests (777
+  with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

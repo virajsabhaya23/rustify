@@ -10,7 +10,7 @@
 //! `uv run --with matplotlib==3.11.2 --with numpy scripts/colorbar_reference.py`.
 
 use plotforge::scale::nice_ticks;
-use plotforge::{Figure, Theme};
+use plotforge::{ColorbarOrientation, Figure, Theme};
 
 fn fixture() -> serde_json::Value {
     let path = concat!(
@@ -106,6 +106,52 @@ fn colorbar_label_renders_with_units_in_both_backends() {
     let svg = figure.svg();
     assert!(svg.contains("Temperature (K)"));
     assert!(svg.contains("rotate(-90"));
+    assert!(!svg.contains("NaN"));
+    assert!(plotforge::pdf::validate(&figure.pdf()));
+}
+
+#[test]
+fn horizontal_colorbar_renders_in_both_backends() {
+    let mut figure = Figure::new(6.0, 4.0).theme(Theme::paper());
+    figure.axes(0).heatmap(
+        &[0.0, 1.0, 2.0],
+        &[0.0, 1.0],
+        &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+    );
+    figure
+        .axes(0)
+        .colorbar_label("Temperature (K)")
+        .colorbar_orientation(ColorbarOrientation::Horizontal);
+    figure.axes(0).set_xlabel("column").set_ylabel("row");
+    let svg = figure.svg();
+    assert!(svg.contains("Temperature (K)"));
+    assert_eq!(
+        svg.matches("rotate(-90").count(),
+        1,
+        "only the y label is rotated; the horizontal colour-bar label is not"
+    );
+    assert!(!svg.contains("NaN"));
+    assert!(plotforge::pdf::validate(&figure.pdf()));
+}
+
+#[test]
+fn horizontal_log_colorbar_renders_in_both_backends() {
+    let mut figure = Figure::new(6.0, 4.0).theme(Theme::paper());
+    figure
+        .axes(0)
+        .heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![1.0, 10.0, 100.0], vec![10.0, 100.0, 1000.0]],
+        )
+        .color_norm(plotforge::ColorNorm::Log)
+        .colorbar_label("Flux (W)");
+    figure
+        .axes(0)
+        .colorbar_orientation(ColorbarOrientation::Horizontal);
+    let svg = figure.svg();
+    assert!(svg.contains("Flux (W)"));
+    assert!(svg.contains("1000"));
     assert!(!svg.contains("NaN"));
     assert!(plotforge::pdf::validate(&figure.pdf()));
 }

@@ -36,8 +36,8 @@ Additive surface beyond the contract: `bar_stacked`, `boxplot`, `violin`,
 `hist2d`, `hexbin`, `heatmap`, `contour`, `ribbon`/`fill_between`, `step`,
 `errorbar(_asym)`, `hline`/`vline`, `annotate`, `geo_line`/`geo_scatter`/
 `geo_scatter_values`, `set_xticks`/`set_yticks`, `minor_ticks`/`minor_grid`,
-`colorbar`/colour-bar labels, `cmap`/`color_norm`/`color_range`,
-`stream_with_baseline`, `Axes::geo`, `Axes::polar`.
+`colorbar`/colour-bar labels/colour-bar orientation, `cmap`/`color_norm`/
+`color_range`, `stream_with_baseline`, `Axes::geo`, `Axes::polar`.
 
 ## Architecture
 
@@ -72,8 +72,8 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
   `axes/placement.rs` solves placement over an ink grid,
   `axes/polar.rs` owns the circular layout, polar projection and grid,
   `axes/marks.rs` turns layers into device-space primitives, and
-  `axes/colorbar.rs` owns the right-hand strip, its ticks, its gradient and its
-  optional label.
+  `axes/colorbar.rs` owns the right-hand or lower strip, its ticks, its gradient
+  and its optional label.
 * **`svg` / `pdf`** — both consume the same `Scene`, and both stream: `svg`
   appends path data and paint attributes directly into the document buffer (one
   reserve per path) instead of building a temporary string per primitive. The PDF
@@ -97,7 +97,7 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
 
 ## Why it is differentiated
 
-1. **Verified, not just rendered.** Seventeen committed SVG and seventeen
+1. **Verified, not just rendered.** Eighteen committed SVG and eighteen
    committed PDF goldens compared byte-for-byte, PDF structure assertions (not
    "it opens"),
    and a `proptest` property that arbitrary finite data never produces `NaN` in
@@ -113,10 +113,10 @@ Figure (inches) ──layout──> Scene { primitives in points, y down } ─�
    identical primitives.
 5. **Honest limits.** No built-in raster output (the documented `resvg` bridge
    is the supported path), base-14 fonts only, legend placement confined to the
-   panel on a 2 pt grid, vertical colour bars with one bar per axes for
-   heatmaps, histograms, hexbins, contours and value-coloured geographic
-   scatter (on a geographic axes with a non-zero range), linear and log10
-   colour norms (log omits non-positive values),
+   panel on a 2 pt grid, vertical or horizontal colour bars with one bar per
+   axes for heatmaps, histograms, hexbins, contours and value-coloured
+   geographic scatter (on a geographic axes with a non-zero range), linear and
+   log10 colour norms (log omits non-positive values),
    spherical projections — all stated in the crate docs.
 
 ## Meets the competition where it is
@@ -128,7 +128,7 @@ summary, and this document is corrected accordingly.
 
 `plotforge` therefore does **not** compete on chart count. It competes on:
 
-1. **Verification** — seventeen SVG and seventeen PDF byte-compared goldens, PDF structure
+1. **Verification** — eighteen SVG and eighteen PDF byte-compared goldens, PDF structure
    assertions, a determinism test, and a published benchmark table that names
    every workload,
    including the 100k-line SVG row that used to be a 0.85× loss and is now 5.6×.
@@ -179,7 +179,8 @@ and PDF backends; the measurements are in `docs/plans/plotforge-png.md`.
 Unit, integration (byte-compared goldens) and doc tests; SVG and PDF goldens
 for line/scatter with mathtext, grouped bar, boxplot, violin, stream graph and
 baselines, 2D histogram and hexbin, polar axes, heatmap, colour bars and labels,
-colour norms, log–log, a geo map, geographic scatter colours and a minor grid;
+horizontal colour bars, colour norms, log–log, a geo map, geographic scatter
+colours and a minor grid;
 PDF structural tests; determinism test (two renders, identical bytes);
 proptest for no-panic and no-`NaN`; an example gallery that writes 10 figures in
 both formats.

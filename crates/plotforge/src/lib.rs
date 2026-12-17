@@ -81,10 +81,12 @@
 //!   explicit ticks suppress minors, and polar panels keep their own grid.
 //! * **Colour bars are opt-in and one per axes.** `Layer::colorbar()` supports
 //!   heatmaps, 2D histograms, hexbins, contours and value-coloured geographic
-//!   scatter on a geographic axes with a non-zero range; the bar is vertical,
-//!   uses a fixed strip, and takes an optional rotated label with units in the
-//!   string; a label that does not fit is omitted and the bar remains. Polar,
-//!   unprojected, constant and unsupported layers draw none.
+//!   scatter on a geographic axes with a non-zero range; the bar is vertical
+//!   by default or horizontal with `Layer::colorbar_orientation`, uses a fixed
+//!   strip, and takes an optional label with units in the string (rotated on
+//!   the right of a vertical bar, centred below a horizontal bar); a label that
+//!   does not fit is omitted and the bar remains. Polar, unprojected, constant
+//!   and unsupported layers draw none.
 //! * **Colour norms are linear or log10.** `Layer::cmap()` and
 //!   `Layer::color_norm()` apply to the same four colour-mapped layers and
 //!   value-coloured geographic scatter; a log norm omits non-positive values
@@ -133,7 +135,7 @@ pub use canvas::{Anchor, Dash, PathOp, Primitive, Rect, Scene, StrokeStyle};
 pub use color::{Color, ColorMap, ColorNorm, OKABE_ITO};
 pub use figure::{Figure, Margins};
 pub use geo::GeoProjection;
-pub use mark::{BarKind, Layer, Marker, Style};
+pub use mark::{BarKind, ColorbarOrientation, Layer, Marker, Style};
 pub use scale::{Scale, ScaleKind, Ticks};
 #[cfg(feature = "serde")]
 pub use scene_payload::{SCENE_FORMAT_VERSION, ScenePayload};
@@ -199,7 +201,7 @@ pub mod prelude {
     pub use crate::color::{Color, ColorMap, ColorNorm, OKABE_ITO};
     pub use crate::figure::Figure;
     pub use crate::geo::GeoProjection;
-    pub use crate::mark::{BarKind, Layer, Marker, Style};
+    pub use crate::mark::{BarKind, ColorbarOrientation, Layer, Marker, Style};
     pub use crate::scale::{Scale, ScaleKind, Ticks};
     pub use crate::stats::StreamBaseline;
     pub use crate::theme::Theme;
