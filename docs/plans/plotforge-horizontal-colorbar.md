@@ -1,6 +1,6 @@
 # Plan — `plotforge`: horizontal colour bars
 
-Status: built 2026-12-17 · ROADMAP 0.2 `plotforge`
+Status: built and merged 2026-12-17 · #82 (`2448ac8`) · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
