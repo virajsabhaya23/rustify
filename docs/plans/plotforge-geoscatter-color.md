@@ -1,6 +1,6 @@
 # Plan — `plotforge`: GeoScatter colour maps, norms and colour bars
 
-Status: built 2026-12-16 · ROADMAP 0.2 `plotforge`
+Status: built and merged 2026-12-17 · #80 (`7e894e5`) · ROADMAP 0.2 `plotforge`
 
 ## Problem
 
