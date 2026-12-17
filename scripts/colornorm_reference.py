@@ -7,11 +7,13 @@ visible decade ticks. This script records:
 
 * normalized `LogNorm` outputs (clipped to `0..1`, masked non-positive values
   as `null`) for four value ranges;
-* the visible major ticks and their normalized log positions on matplotlib
+* the visible major ticks and their normalized positions on matplotlib
   3.11.2's default vertical `Colorbar` for twelve narrow and eight wide
   positive ranges;
 * `LogNorm().autoscale_None` limits for five grids that contain zeros and/or
-  negative values.
+  negative values;
+* matplotlib `scatter(c=values)` limits and mapped coordinates for five
+  linear and log value sets.
 
 The Rust test `crates/plotforge/tests/colornorm.rs` compares
 `ColorNorm::Log::normalize` and `plotforge::scale::log_ticks` against this
@@ -38,7 +40,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.colors import LogNorm  # noqa: E402
+from matplotlib.colors import LogNorm, Normalize  # noqa: E402
 
 MAP_CASES = [
     (
@@ -94,6 +96,14 @@ AUTOSCALE_CASES = [
     ("interior_positive", [[0.0, 0.0, 0.0], [0.0, 2.0, 8.0], [0.0, 0.0, 0.0]]),
     ("fractional", [[0.25, 0.0, -3.0], [4.0, 0.0, 16.0]]),
     ("constant_positive", [[5.0, 5.0], [5.0, 5.0]]),
+]
+
+GEOSCATTER_CASES = [
+    ("mixed_log", "log", [-3.0, 0.0, 0.25, 2.5, 25.0, 250.0]),
+    ("thousands_log", "log", [1.0, 10.0, 100.0, 1000.0]),
+    ("positive_zero_log", "log", [0.0, 1.0, 10.0, 100.0]),
+    ("mixed_linear", "linear", [-3.0, 0.0, 0.25, 2.5, 25.0, 250.0]),
+    ("negative_linear", "linear", [-10.0, -5.0, -1.0]),
 ]
 
 OUT = (
@@ -170,16 +180,52 @@ def build() -> dict:
             }
         )
 
+    geoscatter = []
+    lons = [-120.0, -60.0, 0.0, 60.0, 120.0, 170.0]
+    lats = [-30.0, 20.0, 0.0, 35.0, -20.0, 15.0]
+    for name, norm_name, values in GEOSCATTER_CASES:
+        figure, axes = plt.subplots(figsize=(3.2, 3.0))
+        norm = LogNorm() if norm_name == "log" else Normalize()
+        mappable = axes.scatter(
+            lons[: len(values)],
+            lats[: len(values)],
+            c=values,
+            cmap="magma",
+            norm=norm,
+        )
+        figure.canvas.draw()
+        low, high = (float(mappable.norm.vmin), float(mappable.norm.vmax))
+        result = mappable.norm(np.array(values, dtype=float))
+        mask = np.ma.getmaskarray(result)
+        data = np.ma.getdata(result)
+        mapped = [
+            None if bool(mask[index]) else float(np.clip(data[index], 0.0, 1.0))
+            for index in range(len(values))
+        ]
+        geoscatter.append(
+            {
+                "name": name,
+                "norm": norm_name,
+                "values": values,
+                "vmin": low,
+                "vmax": high,
+                "mapped": mapped,
+            }
+        )
+        plt.close(figure)
+
     return {
         "source": (
             f"matplotlib {matplotlib.__version__} LogNorm mapping (clipped to 0..1), "
-            "autoscale_None, and default vertical Colorbar with LogNorm "
-            "(get_ticks() filtered to the bar view interval)"
+            "autoscale_None, default vertical Colorbar with LogNorm "
+            "(get_ticks() filtered to the bar view interval), and scatter(c=values) "
+            "limits and mapped coordinates"
         ),
         "log_norm": mappings,
         "log_colorbars": bars,
         "wide_log_colorbars": wide_bars,
         "autoscale": autoscale,
+        "geoscatter": geoscatter,
     }
 
 

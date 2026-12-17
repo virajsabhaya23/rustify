@@ -454,6 +454,51 @@ fn colornorm() -> Figure {
     fig
 }
 
+fn geoscatter_colors() -> Figure {
+    let mut points = Vec::new();
+    let mut linear_values = Vec::new();
+    let mut log_values = Vec::new();
+    for index in 0..72 {
+        let t = f64::from(index);
+        let lon = -170.0 + 340.0 * (t * 0.618_033_988_749_895).fract();
+        let lat = -70.0 + 140.0 * (t * 0.414_213_562_373_095 + 0.23).fract();
+        points.push(geoproj::LonLat::new(lon, lat));
+        linear_values.push(-30.0 + 100.0 * ((t * 0.29).sin() * 0.5 + 0.5) + 6.0 * (t * 0.9).cos());
+        let positive = 10f64.powf(-1.0 + 4.0 * ((t * 0.37).sin() * 0.5 + 0.5));
+        log_values.push(if index % 11 == 0 {
+            -positive
+        } else if index % 17 == 0 {
+            0.0
+        } else {
+            positive
+        });
+    }
+    let mut projection = GeoProjection::robinson();
+    projection.set_graticule(30.0, 30.0);
+    let mut fig = Figure::new(7.2, 3.8)
+        .subplots(1, 2)
+        .theme(Theme::paper())
+        .title("Geographic colour scales");
+    fig.axes(0).geo(projection.clone());
+    fig.axes(0)
+        .geo_scatter_values(&points, &linear_values)
+        .marker(Marker::Circle)
+        .marker_size(2.4)
+        .cmap(ColorMap::Magma)
+        .colorbar_label("Temperature (°C)");
+    fig.axes(0).set_title("Linear norm");
+    fig.axes(1).geo(projection);
+    fig.axes(1)
+        .geo_scatter_values(&points, &log_values)
+        .marker(Marker::Circle)
+        .marker_size(2.4)
+        .cmap(ColorMap::Plasma)
+        .color_norm(ColorNorm::Log)
+        .colorbar_label("Flux (W)");
+    fig.axes(1).set_title("Log norm");
+    fig
+}
+
 fn loglog() -> Figure {
     let x: Vec<f64> = (0..40).map(|i| 10f64.powf(f64::from(i) / 10.0)).collect();
     let y: Vec<f64> = x.iter().map(|v| 2.0 * v.powf(1.5)).collect();
@@ -629,6 +674,12 @@ fn golden_geo() {
 }
 
 #[test]
+fn golden_geoscatter_colors() {
+    let fig = geoscatter_colors();
+    check_golden("geoscatter_colors", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_minor_grid() {
     let fig = minor_grid();
     check_golden("minor_grid", &fig.svg(), &fig.pdf());
@@ -654,6 +705,7 @@ fn every_golden_scene_round_trips_through_json() {
         colornorm(),
         loglog(),
         geo_map(),
+        geoscatter_colors(),
         minor_grid(),
         legend_pocket(),
     ] {
@@ -692,6 +744,7 @@ fn rendering_is_byte_deterministic() {
         colornorm(),
         loglog(),
         geo_map(),
+        geoscatter_colors(),
         minor_grid(),
     ] {
         assert_eq!(fig.svg(), fig.svg());
@@ -758,6 +811,9 @@ fn empty_layers_do_not_panic() {
     fig.axes(0).heatmap(&[], &[], &[]);
     fig.axes(0).errorbar(&[], &[], &[]);
     fig.axes(0).ribbon(&[], &[], &[]);
+    fig.axes(0).geo_scatter_values(&[], &[]);
+    fig.axes(0)
+        .geo_scatter_values(&[geoproj::LonLat::new(0.0, 0.0)], &[]);
     let svg = fig.svg();
     assert!(svg.contains("<svg"));
     assert!(plotforge::pdf::validate(&fig.pdf()));
@@ -895,6 +951,7 @@ proptest::proptest! {
     fn arbitrary_data_never_leaks_non_finite(
         xs in proptest::collection::vec(proptest::num::f64::ANY, 0..40),
         ys in proptest::collection::vec(proptest::num::f64::ANY, 0..40),
+        geo_values in proptest::collection::vec(proptest::num::f64::ANY, 0..16),
     ) {
         let mut fig = Figure::new(3.0, 2.0);
         fig.axes(0).line(&xs, &ys);
@@ -926,6 +983,33 @@ proptest::proptest! {
         let polar_svg = polar_fig.svg();
         proptest::prop_assert!(!polar_svg.contains("NaN"));
         proptest::prop_assert!(!polar_svg.contains("inf"));
+        let geo_points = || {
+            vec![
+                geoproj::LonLat::new(-120.0, -30.0),
+                geoproj::LonLat::new(-60.0, 20.0),
+                geoproj::LonLat::new(0.0, 0.0),
+                geoproj::LonLat::new(60.0, 35.0),
+                geoproj::LonLat::new(120.0, -20.0),
+                geoproj::LonLat::new(170.0, 15.0),
+            ]
+        };
+        let mut geo_fig = Figure::new(4.0, 3.0);
+        geo_fig.axes(0).geo(GeoProjection::robinson());
+        geo_fig
+            .axes(0)
+            .geo_scatter_values(&geo_points(), &geo_values)
+            .cmap(ColorMap::Magma);
+        geo_fig
+            .axes(0)
+            .geo_scatter_values(&geo_points(), &geo_values)
+            .cmap(ColorMap::Plasma)
+            .color_norm(ColorNorm::Log)
+            .colorbar();
+        let geo_scene = geo_fig.scene();
+        proptest::prop_assert!(!geo_scene.has_non_finite());
+        let geo_svg = geo_fig.svg();
+        proptest::prop_assert!(!geo_svg.contains("NaN"));
+        proptest::prop_assert!(!geo_svg.contains("inf"));
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();

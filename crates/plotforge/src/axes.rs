@@ -144,12 +144,15 @@ impl Axes {
 
     /// Draw a colour bar for the first supported layer.
     ///
-    /// A heatmap, 2D histogram, hexbin or contour layer carries the value
-    /// range and colour map. This is a convenience for the common case where
-    /// the axes has one such layer; use [`Layer::colorbar`] to choose another
-    /// layer when there are several. One bar is drawn per axes; polar panels,
-    /// degenerate ranges and panels too narrow for the strip draw none. Call
-    /// [`Axes::colorbar_label`] to add a label. The flag is off by default.
+    /// A heatmap, 2D histogram, hexbin, contour or value-coloured geographic
+    /// scatter layer on an axes with a projection carries the value range and
+    /// colour map. This is a convenience for the common case where the axes
+    /// has one such layer; use [`Layer::colorbar`] to choose another layer
+    /// when there are several. One bar is drawn per axes, from the first layer
+    /// with a usable range; polar panels, degenerate ranges, geographic
+    /// scatter without a projection and panels too narrow for the strip draw
+    /// none. Call [`Axes::colorbar_label`] to add a label. The flag is off by
+    /// default.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -163,13 +166,18 @@ impl Axes {
     /// assert!(fig.svg().contains("<svg"));
     /// ```
     pub fn colorbar(&mut self) -> &mut Self {
-        if self.layers.iter().any(Layer::colorbar_active) {
+        let has_geo = self.geo.is_some();
+        if self
+            .layers
+            .iter()
+            .any(|layer| layer.colorbar_active(has_geo))
+        {
             return self;
         }
         if let Some(layer) = self
             .layers
             .iter_mut()
-            .find(|layer| layer.kind.supports_colorbar())
+            .find(|layer| layer.supports_colorbar(has_geo))
         {
             layer.colorbar = true;
         }
@@ -180,8 +188,8 @@ impl Axes {
     ///
     /// The label may include units, for example `"Temperature (K)"`. It is
     /// rotated and placed to the right of the bar's tick labels. This is the
-    /// same shortcut as [`Axes::colorbar`]: it uses the first flagged layer
-    /// when one exists, otherwise the first supported layer. An empty or
+    /// same shortcut as [`Axes::colorbar`]: it uses the first flagged usable
+    /// layer when one exists, otherwise the first usable layer. An empty or
     /// whitespace-only label clears the label but keeps the bar. A label that
     /// does not fit is omitted; the bar remains when it fits without the label.
     ///
@@ -199,7 +207,12 @@ impl Axes {
     pub fn colorbar_label(&mut self, label: impl Into<String>) -> &mut Self {
         let label = label.into();
         self.colorbar();
-        if let Some(index) = self.layers.iter().position(Layer::colorbar_active) {
+        let has_geo = self.geo.is_some();
+        if let Some(index) = self
+            .layers
+            .iter()
+            .position(|layer| layer.colorbar_active(has_geo))
+        {
             self.layers[index].colorbar_label(label);
         }
         self
@@ -548,10 +561,47 @@ impl Axes {
     }
 
     /// Add geographic points (degrees) for the active projection.
+    ///
+    /// These points have one flat colour: [`Layer::color`] if set, otherwise
+    /// the theme series colour. Use [`Axes::geo_scatter_values`] to colour
+    /// points by value and attach a colour bar.
     pub fn geo_scatter(&mut self, points: Vec<geoproj::LonLat>) -> &mut Layer {
         self.push(LayerKind::GeoScatter {
             points,
             values: Vec::new(),
+        })
+    }
+
+    /// Add geographic points (degrees) coloured by values.
+    ///
+    /// Values match points by index, and the shorter length wins. The theme
+    /// colour map and a linear norm apply unless [`Layer::cmap`] or
+    /// [`Layer::color_norm`] overrides them. A non-finite value, or a
+    /// non-positive value under [`crate::ColorNorm::Log`], omits that point.
+    /// Attach a bar with [`Layer::colorbar`] or [`Axes::colorbar`]; a bar is
+    /// drawn only on an axes with a geographic projection and when the values
+    /// have a non-zero colour range.
+    ///
+    /// ```
+    /// use geoproj::LonLat;
+    /// use plotforge::{ColorMap, ColorNorm, Figure};
+    /// let mut fig = Figure::new(4.5, 3.0);
+    /// fig.axes(0).geo(plotforge::geo::GeoProjection::robinson());
+    /// fig.axes(0)
+    ///     .geo_scatter_values(
+    ///         &[LonLat::new(-74.0, 40.7), LonLat::new(139.7, 35.7)],
+    ///         &[1.0, 100.0],
+    ///     )
+    ///     .cmap(ColorMap::Magma)
+    ///     .color_norm(ColorNorm::Log)
+    ///     .colorbar();
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn geo_scatter_values(&mut self, points: &[geoproj::LonLat], values: &[f64]) -> &mut Layer {
+        let n = points.len().min(values.len());
+        self.push(LayerKind::GeoScatter {
+            points: points[..n].to_vec(),
+            values: values[..n].to_vec(),
         })
     }
 
@@ -1522,6 +1572,32 @@ mod tests {
             colorbar.scale.domain,
             axes.layers()[2].color_range().unwrap()
         );
+    }
+
+    #[test]
+    fn colorbar_skips_unusable_layers_for_a_later_one() {
+        let mut axes = Axes::new();
+        axes.geo_scatter_values(&[geoproj::LonLat::new(0.0, 0.0)], &[1.0, 10.0]);
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]],
+        );
+        axes.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        axes.colorbar();
+        assert!(!axes.layers()[0].colorbar, "unprojected GeoScatter");
+        assert!(!axes.layers()[1].colorbar, "constant heatmap");
+        assert!(axes.layers()[2].colorbar, "the contour is usable");
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 280.0), &Theme::paper())
+            .expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("contour bar");
+        assert_eq!(colorbar.scale.domain, (1.0, 3.0));
     }
 
     #[test]
