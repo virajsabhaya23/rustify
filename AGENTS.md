@@ -49,12 +49,9 @@ Plus, for a new public capability:
 
 ## Lint policy
 
-`clippy::all` and `clippy::pedantic` are warnings; CI denies warnings. Four
-crates carry a crate-level allow list for numeric/graphics code (casts,
-`match_same_arms` in dispatch tables, `struct_excessive_bools` in layout
-contexts, `write_with_newline` in line-oriented backends). The allow block is
-commented where it appears. Anything not in that list must be fixed, not
-suppressed.
+`clippy::all` and `clippy::pedantic` are warnings; CI denies warnings. Crate-level
+allow lists are indexed with their rationale in [`docs/lints.md`](docs/lints.md).
+Anything not listed there must be fixed, not suppressed.
 
 ## Tests
 

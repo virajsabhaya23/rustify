@@ -49,3 +49,8 @@ PY
 The library workspace must build on a machine with no Python at all (CI, WASM,
 embedded). Keeping PyO3 out of it means `cargo test --workspace` never needs an
 interpreter, and the bindings can rev their PyO3 version independently.
+
+## License
+
+Dual-licensed under [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE),
+at your option.
