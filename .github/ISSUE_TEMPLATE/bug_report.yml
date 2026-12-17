@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a defect in a crate, the Python bindings, or the CI workflow.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Do not include secrets or private data.
+        For a security vulnerability, use the private link in the issue chooser.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - plotforge
+        - plotforge-live
+        - mathtext
+        - geoproj
+        - numforge
+        - statforge
+        - learnforge
+        - Python bindings
+        - Documentation or CI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.1.0 or a git SHA"
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What happened?
+      description: Describe the actual behaviour and include the error or output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: A short Rust or Python snippet, or a command, that reproduces the problem.
+      render: rust
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and the documented limitations in the README.
+          required: true

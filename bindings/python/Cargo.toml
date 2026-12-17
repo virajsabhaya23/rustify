@@ -5,6 +5,8 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 description = "Python bindings for the rustify crates (plotforge, numforge, statforge)"
+repository = "https://github.com/virajsabhaya23/rustify"
+authors = ["Viraj Sabhaya"]
 publish = false
 
 # Its own workspace: the bindings must not make the library workspace depend on

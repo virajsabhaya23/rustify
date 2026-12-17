@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/virajsabhaya23/rustify/security/advisories/new
+    about: Report a vulnerability privately instead of opening a public issue.
+  - name: Documentation and examples
+    url: https://github.com/virajsabhaya23/rustify#readme
+    about: Read the README, limitations, and contributing guide first.

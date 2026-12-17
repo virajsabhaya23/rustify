@@ -36,6 +36,22 @@ byte-identical for a given figure: the renderer reads no clock, no RNG and no
 hash-map iteration order, and the golden tests assert exact equality (SVG
 strings, PDF bytes).
 
+## Try it
+
+The crates are not on crates.io yet. Clone the repository and run the examples:
+
+```bash
+git clone https://github.com/virajsabhaya23/rustify.git
+cd rustify
+cargo test --workspace
+cargo run -p plotforge --example gallery
+cargo run -p plotforge-live --example dashboard -- --html
+```
+
+`gallery` writes SVG and PDF figures to `target/gallery/`; `dashboard --html`
+writes a self-contained `dashboard.html`. The Rust workspace needs Rust 1.85 or
+newer and has no Python or LaTeX runtime requirement.
+
 ---
 
 ## Why this exists
@@ -170,9 +186,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   round-trips exactly through the versioned `ScenePayload` (unknown versions and
   fields are errors), and all eighteen golden scenes re-render byte-identically
   after a round-trip (`--features serde`).
-* **Local checks**: the GitHub Actions workflow is manual-only since
-  2026-12-09. The same commands (`fmt`, `clippy`, `rustdoc`, `test`, the
-  reference-script `--check` runs) are run locally before each merge.
+* **CI**: GitHub Actions runs on every push to `main` and every pull request.
+  It checks formatting, clippy, rustdoc (default and all features), workspace
+  tests (default and `serde`), the benchmark-table check, all 16 Python
+  reference `--check` scripts, the WASM build, `cargo deny`, and the Python
+  bindings wheel build and smoke test. The workflow can also be run manually.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics
@@ -188,9 +206,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo test --workspace
-cargo test -p plotforge --features serde
+cargo test --workspace --features serde
 cargo deny check
+python3 scripts/check_benchmarks.py
 ```
 
 ## What does not work (yet)
@@ -229,14 +249,14 @@ Honest list, also in each crate's docs:
 * `rustify.ols_summary(csv, formula)` — a statsmodels-style report string.
 
 So a Python codebase can move one figure pipeline or one hot path at a time.
-It is a separate workspace and not a member of the main one; the abi3 wheel was
-verified manually by importing it and rendering SVG/PDF, and CI builds it on
-every push (it does not import it). See
-[`bindings/python/README.md`](bindings/python/README.md).
+It is a separate workspace and not a member of the main one. CI builds the abi3
+wheel, installs it, and runs `bindings/python/test_bindings.py` on every push
+and pull request. See [`bindings/python/README.md`](bindings/python/README.md).
 
 ## Repository map
 
 ```
+.github/          CI workflow and issue/PR templates
 crates/           the seven libraries + benchcmp
 docs/
   gap-analysis.md the evidence behind the selection
@@ -247,6 +267,13 @@ docs/
 scripts/          evidence collection + Python baselines
 bindings/python/  PyO3 bindings
 ```
+
+## Contributing
+
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the
+local checks and pull-request process, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+for community expectations, and [`SECURITY.md`](SECURITY.md) to report a
+vulnerability privately. Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 
