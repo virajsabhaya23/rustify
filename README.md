@@ -1,5 +1,7 @@
 # rustify
 
+Project site: <https://virajsabhaya23.github.io/rustify/>
+
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
@@ -256,7 +258,8 @@ and pull request. See [`bindings/python/README.md`](bindings/python/README.md).
 ## Repository map
 
 ```
-.github/          CI workflow and issue/PR templates
+.github/          CI and Pages workflows, issue/PR templates
+site/             GitHub Pages project site
 crates/           the seven libraries + benchcmp
 docs/
   gap-analysis.md the evidence behind the selection

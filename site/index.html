@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rustify | Native Rust for scientific figures and numerics</title>
+<meta name="description" content="rustify renders publication-grade SVG and PDF figures, numerics, statistics and live dashboards in native Rust, with no Python or LaTeX runtime.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body id="top">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="container nav-row">
+    <a class="wordmark" href="#top" aria-label="rustify home">rustify</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="#outputs">Outputs</a>
+      <a href="#crates">Crates</a>
+      <a class="nav-action" href="https://github.com/virajsabhaya23/rustify">Clone</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1 id="hero-title">Figures that print the same everywhere.</h1>
+        <p class="lead">Publication-grade SVG and PDF figures from Rust, with no Python runtime.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
+          <a class="btn" href="#outputs">See the outputs</a>
+        </div>
+      </div>
+      <figure class="sheet hero-sheet">
+        <img src="./figures/damped-oscillation.svg" width="499" height="317" alt="Line and scatter chart titled Damped oscillation, with a damped sine curve and sample points." fetchpriority="high">
+        <figcaption>Golden line and scatter figure. SVG 14,488 B. <a href="./figures/damped-oscillation.pdf">Open the same figure as PDF</a>.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="stage stage-ink" id="build" aria-labelledby="stage1-title">
+    <div class="container stage-grid">
+      <div class="stage-copy">
+        <h2 id="stage1-title">1.0 Build the figure.</h2>
+        <p>Write one scene. plotforge turns it into SVG and PDF.</p>
+      </div>
+      <figure class="code-figure">
+        <pre><code>use plotforge::{Color, Figure, Theme};
+
+let x: Vec&lt;f64&gt; = (0..200).map(|i| f64::from(i) / 20.0).collect();
+let y: Vec&lt;f64&gt; = x.iter().map(|v| v.sin() * (-v / 6.0).exp()).collect();
+
+let mut fig = Figure::new(6.0, 3.6)
+    .theme(Theme::paper())
+    .title("Damped response");
+fig.axes(0)
+    .line(&amp;x, &amp;y)
+    .color(Color::hex("#0072B2"))
+    .label("response");
+fig.axes(0)
+    .set_xlabel("time $t$ (s)")
+    .legend(true)
+    .grid(true);
+
+fig.save_svg("figure.svg")?;
+fig.save_pdf("figure.pdf")?;</code></pre>
+        <figcaption>One scene, two outputs.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="stage" id="outputs" aria-labelledby="stage2-title">
+    <div class="container">
+      <header class="stage-head">
+        <h2 id="stage2-title">2.0 Render both formats.</h2>
+        <p class="lead">One scene produces vector SVG and PDF, byte-identical on every run.</p>
+      </header>
+      <div class="showcase">
+        <figure class="sheet showcase-lead">
+          <img src="./figures/colour-bars.svg" width="691" height="499" loading="lazy" alt="Four panels showing colour bars for a heatmap, 2D histogram, hexbin and contour, each with its own colour scale.">
+          <figcaption>Colour bars, 2D histogram, hexbin and contour marks from one scene.</figcaption>
+        </figure>
+        <div class="showcase-pair">
+          <figure class="sheet">
+            <img src="./figures/violin-density.svg" width="441" height="288" loading="lazy" alt="Violin plot titled Distribution by site with three violin shapes and median ticks.">
+            <figcaption>Violin marks use a Gaussian KDE with Scott’s bandwidth.</figcaption>
+          </figure>
+          <figure class="sheet">
+            <img src="./figures/polar-response.svg" width="422" height="422" loading="lazy" alt="Polar chart titled Angular response with two closed curves, sample points and degree labels around the circle.">
+            <figcaption>Polar axes: radians on x, radius on y, labels in degrees.</figcaption>
+          </figure>
+        </div>
+      </div>
+      <p class="fine-note">All three are committed golden outputs. <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge/tests/golden">Browse the 18 SVG and PDF pairs</a>.</p>
+    </div>
+  </section>
+
+  <section class="stage stage-well" id="check" aria-labelledby="stage3-title">
+    <div class="container stage-grid-table">
+      <div class="stage-copy">
+        <h2 id="stage3-title">3.0 Check the numbers.</h2>
+        <p>Sixteen reference scripts compare results with SciPy, statsmodels, NumPy and matplotlib.</p>
+      </div>
+      <figure class="sheet bench-sheet">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th scope="col">Workload</th>
+              <th scope="col">Rust</th>
+              <th scope="col">Python</th>
+              <th scope="col">Ratio</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">10k scatter to SVG</th>
+              <td class="num" data-label="Rust">2.68 ms</td>
+              <td class="num" data-label="Python">55.6 ms</td>
+              <td class="num ratio" data-label="Ratio">20.7×</td>
+            </tr>
+            <tr>
+              <th scope="row">100k line to SVG</th>
+              <td class="num" data-label="Rust">2.64 ms</td>
+              <td class="num" data-label="Python">14.8 ms</td>
+              <td class="num ratio" data-label="Ratio">5.6×</td>
+            </tr>
+            <tr>
+              <th scope="row">Adaptive quadrature</th>
+              <td class="num" data-label="Rust">0.64 µs</td>
+              <td class="num" data-label="Python">7.71 µs</td>
+              <td class="num ratio" data-label="Ratio">12.0×</td>
+            </tr>
+            <tr>
+              <th scope="row">ln_gamma, scalar</th>
+              <td class="num" data-label="Rust">4.2 ns</td>
+              <td class="num" data-label="Python">61.8 ns</td>
+              <td class="num ratio" data-label="Ratio">14.7×</td>
+            </tr>
+            <tr>
+              <th scope="row">OLS with HC3</th>
+              <td class="num" data-label="Rust">3.59 ms</td>
+              <td class="num" data-label="Python">5.55 ms</td>
+              <td class="num ratio" data-label="Ratio">1.55×</td>
+            </tr>
+            <tr>
+              <th scope="row">Binomial GLM, 100k × 10</th>
+              <td class="num" data-label="Rust">37.8 ms</td>
+              <td class="num" data-label="Python">87.2 ms</td>
+              <td class="num ratio" data-label="Ratio">2.31×</td>
+            </tr>
+          </tbody>
+        </table>
+        <figcaption>Measured 2026-12-06; best of repeated samples. <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Full methodology</a>.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="stage" id="crates" aria-labelledby="stage4-title">
+    <div class="container">
+      <header class="stage-head stage-head-split">
+        <h2 id="stage4-title">4.0 Use it in your stack.</h2>
+        <p class="lead">Swap in one crate, or call the Python binding.</p>
+      </header>
+      <ul class="crate-list" aria-label="Crates">
+        <li>
+          <h3>plotforge</h3>
+          <p class="crate-role">SVG and PDF figures.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>plotforge-live</h3>
+          <p class="crate-role">Server-rendered dashboards and standalone HTML.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>mathtext</h3>
+          <p class="crate-role">TeX-subset math layout without LaTeX.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>geoproj</h3>
+          <p class="crate-role">Eight spherical map projections with inverses.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>numforge</h3>
+          <p class="crate-role">Quadrature, ODE solvers, distributions, linear algebra.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>statforge</h3>
+          <p class="crate-role">Formula OLS, WLS, GLM and ANOVA.</p>
+          <span class="crate-status">Release</span>
+        </li>
+        <li>
+          <h3>learnforge</h3>
+          <p class="crate-role">Pipelines, cross-validation and metrics.</p>
+          <span class="crate-status crate-status-experimental">Experimental</span>
+        </li>
+      </ul>
+      <p class="fine-note">Python bindings: Figure, erf, ln_gamma, normal_cdf, ols_summary. <a href="https://github.com/virajsabhaya23/rustify/tree/main/bindings/python">Read the bindings</a>.</p>
+    </div>
+  </section>
+
+  <section class="close" id="start" aria-labelledby="start-title">
+    <div class="container close-grid">
+      <div class="close-copy">
+        <h2 id="start-title">Run the gallery.</h2>
+        <p class="lead">Clone the repository and render ten figures in SVG and PDF.</p>
+        <pre class="command"><code>git clone https://github.com/virajsabhaya23/rustify.git
+cd rustify
+cargo run -p plotforge --example gallery</code></pre>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify/releases/tag/v0.1.0">Download v0.1.0</a>
+          <a class="btn" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
+        </div>
+      </div>
+      <figure class="sheet close-sheet">
+        <img src="./figures/stream-traffic.svg" width="499" height="307" loading="lazy" alt="Stream graph titled Traffic by channel with four coloured bands and a legend.">
+        <figcaption>Golden stream graph, rendered from the same scene.</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-letter">
+      <p class="signoff">rustify</p>
+      <p>Source, issues and release notes live on GitHub. The repository is dual-licensed under MIT or Apache-2.0.</p>
+      <p class="footer-date"><time datetime="2026-12-17">17 December 2026</time></p>
+    </div>
+    <nav class="footer-nav" aria-label="Footer">
+      <a href="https://github.com/virajsabhaya23/rustify">GitHub</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/README.md">Read the readme</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Benchmarks</a>
+      <a href="https://github.com/virajsabhaya23/rustify#license">License</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
