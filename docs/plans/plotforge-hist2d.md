@@ -55,8 +55,7 @@ The arbitrary-data proptest now includes both marks.
    polygons with exact counts and matching colour ranges.
 2. The new golden renders with no `NaN` and matches byte-for-byte.
 3. `cargo fmt --check`, workspace clippy, rustdoc, the full workspace tests and
-   both reference `--check` scripts pass locally (the workflow is manual-only
-   since #54).
+   both reference `--check` scripts pass locally and in CI.
 4. Docs: ROADMAP item closed, status, design, README counts and progress line.
 
 ## Result

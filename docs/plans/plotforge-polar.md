@@ -65,8 +65,7 @@ rendering. The arbitrary-data proptest gains a polar figure.
 2. The new golden renders with no `NaN`, matches byte-for-byte, and the SVG is
    inspected once.
 3. `cargo fmt --check`, workspace clippy, rustdoc, the full workspace tests and
-   every reference `--check` script pass locally (the workflow is manual-only
-   since #54).
+   every reference `--check` script pass locally and in CI.
 4. Docs: ROADMAP item closed, README test and golden counts, design, both
    status files and this plan.
 

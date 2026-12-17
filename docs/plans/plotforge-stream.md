@@ -53,8 +53,7 @@ arbitrary-data proptest now includes the mark.
 2. The new golden renders with no `NaN` and matches byte-for-byte; the SVG is
    inspected once.
 3. `cargo fmt --check`, workspace clippy, rustdoc, the full workspace tests and
-   the reference `--check` script pass locally (the workflow is manual-only
-   since #54).
+   the reference `--check` script pass locally and in CI.
 4. Docs: ROADMAP item closed, mark count, README test and golden counts,
    design, status and this plan.
 

@@ -44,10 +44,11 @@ officially representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behaviour may be
-reported privately to the project maintainer through the contact links on
-<https://github.com/virajsabhaya23> or <https://virajsabhaya23.github.io/>. If
-no private channel is available, open a short issue asking the maintainer to
-contact you, without including incident details in public.
+reported privately to the project maintainer by direct message on LinkedIn
+(<https://www.linkedin.com/in/vsabhaya23/>) or through the contact links on
+<https://virajsabhaya23.github.io/>. If you cannot reach the maintainer
+privately, open a short issue asking the maintainer to contact you, without
+including incident details in public.
 
 All complaints will be reviewed and investigated promptly and fairly. The
 maintainer will respect the privacy and security of the reporter of any

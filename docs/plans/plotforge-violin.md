@@ -42,7 +42,7 @@ nothing, and labels reach the SVG.
 1. `kde_matches_scipy` passes at `1e-12`; measured error is reported.
 2. The new golden renders with no `NaN` and matches byte-for-byte.
 3. `cargo fmt --check`, workspace clippy, rustdoc and the full workspace tests
-   pass locally (the workflow is manual-only since #54).
+   pass locally and in CI.
 4. Docs: ROADMAP item closed, status, design, README counts and progress line.
 
 ## Result
