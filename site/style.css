@@ -333,15 +333,14 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 @media (max-width: 40rem) {
+  .nav-row { gap: var(--space-md); }
   .site-nav { gap: var(--space-md); }
-  .site-nav a:not(.nav-action) { display: none; }
   .code-figure pre, .command { white-space: pre-wrap; overflow-wrap: anywhere; }
   .showcase-pair .sheet img { height: 280px; }
   .actions .btn { flex: 1 1 auto; }
   .bench-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bench-table, .bench-table tbody, .bench-table tr, .bench-table th, .bench-table td { display: block; width: 100%; }
   .bench-table tbody tr { padding-block: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
-  .bench-table tbody tr + tr { border-top: var(--rule-hair) solid var(--color-rule); }
   .bench-table tbody th { padding: 0 0 var(--space-2xs); }
   .bench-table tbody td { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-3xs) 0; text-align: left; }
   .bench-table tbody td::before { content: attr(data-label); font-family: var(--font-body); font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }

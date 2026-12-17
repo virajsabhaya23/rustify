@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="rustify">
+  <rect width="64" height="64" fill="#131a27"/>
+  <rect x="12" y="12" width="40" height="2" fill="#eef1f6"/>
+  <text x="14" y="49" font-family="Georgia, serif" font-size="40" fill="#eef1f6">r</text>
+  <rect x="42" y="40" width="10" height="2" fill="#a3005a"/>
+</svg>

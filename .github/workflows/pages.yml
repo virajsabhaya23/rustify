@@ -25,6 +25,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check copied golden figures are current
+        run: |
+          cmp crates/plotforge/tests/golden/line_scatter.svg site/figures/damped-oscillation.svg
+          cmp crates/plotforge/tests/golden/line_scatter.pdf site/figures/damped-oscillation.pdf
+          cmp crates/plotforge/tests/golden/colorbar.svg site/figures/colour-bars.svg
+          cmp crates/plotforge/tests/golden/polar.svg site/figures/polar-response.svg
+          cmp crates/plotforge/tests/golden/violin.svg site/figures/violin-density.svg
+          cmp crates/plotforge/tests/golden/stream.svg site/figures/stream-traffic.svg
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
