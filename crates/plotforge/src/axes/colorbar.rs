@@ -98,12 +98,13 @@ struct Source {
 
 /// The first flagged colour-mapped layer and the range it paints with.
 fn source(axes: &Axes, theme: &Theme) -> Option<Source> {
-    let layer = axes.layers.iter().find(|layer| layer.colorbar_active())?;
+    let has_geo = axes.geo.is_some();
+    let layer = axes
+        .layers
+        .iter()
+        .find(|layer| layer.colorbar_active(has_geo))?;
     let cmap = layer.color_map(theme)?;
     let (low, high) = layer.color_range()?;
-    if !(low.is_finite() && high.is_finite()) || high - low <= 1e-12 {
-        return None;
-    }
     Some(Source {
         low,
         high,

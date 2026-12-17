@@ -325,18 +325,6 @@ impl LayerKind {
             LayerKind::Line { .. } | LayerKind::Scatter { .. } | LayerKind::Step { .. }
         )
     }
-
-    /// Whether a colour bar can be attached to this mark.
-    #[must_use]
-    pub(crate) fn supports_colorbar(&self) -> bool {
-        matches!(
-            self,
-            LayerKind::Heatmap { .. }
-                | LayerKind::Hist2d { .. }
-                | LayerKind::HexBin { .. }
-                | LayerKind::Contour { .. }
-        )
-    }
 }
 
 /// A dataset plus its style.
@@ -430,12 +418,14 @@ impl Layer {
 
     /// Draw a vertical colour bar for this layer's value range.
     ///
-    /// Only heatmap, 2D-histogram, hexbin and contour layers support a bar;
-    /// other layers ignore the flag. An axes draws one bar, from the
-    /// first flagged layer that supports it. A layer whose range has no width,
-    /// a panel too narrow for the strip, or a polar panel draws no bar. Call
-    /// [`Layer::colorbar_label`] to add a label. The bar is off by default, so
-    /// figures that do not ask for one are unchanged.
+    /// Heatmap, 2D-histogram, hexbin, contour and value-coloured
+    /// geographic-scatter layers support a bar; other layers ignore the flag.
+    /// An axes draws one bar, from the first flagged layer that supports it.
+    /// A layer whose range has no width, value-coloured geographic scatter on
+    /// an axes without a projection, a panel too narrow for the strip, or a
+    /// polar panel draws no bar. Call [`Layer::colorbar_label`] to add a
+    /// label. The bar is off by default, so figures that do not ask for one
+    /// are unchanged.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -450,9 +440,33 @@ impl Layer {
         self
     }
 
+    /// Whether this layer can draw a colour bar on an axes.
+    ///
+    /// Supported layers need a finite range with non-zero width; a
+    /// `GeoScatter` also needs an active geographic projection. Unvalued
+    /// scatter and unsupported marks return false.
+    #[must_use]
+    pub(crate) fn supports_colorbar(&self, has_geo: bool) -> bool {
+        let supported = match &self.kind {
+            LayerKind::Heatmap { .. }
+            | LayerKind::Hist2d { .. }
+            | LayerKind::HexBin { .. }
+            | LayerKind::Contour { .. } => true,
+            LayerKind::GeoScatter { .. } => has_geo,
+            _ => false,
+        };
+        if !supported {
+            return false;
+        }
+        let Some((low, high)) = self.color_range() else {
+            return false;
+        };
+        low.is_finite() && high.is_finite() && high - low > 1e-12
+    }
+
     /// Whether this layer contributes the axes colour bar.
-    pub(crate) fn colorbar_active(&self) -> bool {
-        self.colorbar && self.kind.supports_colorbar()
+    pub(crate) fn colorbar_active(&self, has_geo: bool) -> bool {
+        self.colorbar && self.supports_colorbar(has_geo)
     }
 
     /// Draw a vertical colour bar with an optional label.
@@ -481,8 +495,9 @@ impl Layer {
 
     /// Set the colour map for this layer's colour-mapped data.
     ///
-    /// Applies to heatmap, 2D-histogram, hexbin and contour layers; other
-    /// marks ignore it. A colour bar attached to the layer uses the same map.
+    /// Applies to heatmap, 2D-histogram, hexbin, contour and value-coloured
+    /// geographic-scatter layers; an unvalued `GeoScatter` and other marks
+    /// ignore it. A colour bar attached to the layer uses the same map.
     ///
     /// ```
     /// use plotforge::{ColorMap, Figure};
@@ -504,8 +519,9 @@ impl Layer {
 
     /// Set how this layer maps values to colour.
     ///
-    /// Applies to heatmap, 2D-histogram, hexbin and contour layers; other
-    /// marks ignore it. [`ColorNorm::Log`] spaces colour by `log10`, skips
+    /// Applies to heatmap, 2D-histogram, hexbin, contour and value-coloured
+    /// geographic-scatter layers; an unvalued `GeoScatter` and other marks
+    /// ignore it. [`ColorNorm::Log`] spaces colour by `log10`, skips
     /// non-positive values and uses the smallest positive value as the low
     /// limit, matching matplotlib's `LogNorm`. A colour bar attached to the
     /// layer uses the same norm and draws decade ticks. The default is
@@ -701,7 +717,8 @@ impl Layer {
     /// Value range for colour-mapped layers.
     ///
     /// For a contour, this is the first-to-last level span; automatic levels
-    /// are resolved from the z range first.
+    /// are resolved from the z range first. For geographic scatter, this is
+    /// the finite minimum and maximum of its values.
     #[must_use]
     pub fn value_range(&self) -> Option<(f64, f64)> {
         match &self.kind {
@@ -740,15 +757,21 @@ impl Layer {
         }
     }
 
-    /// The colour map this layer paints with, when it supports a bar.
+    /// The colour map this layer paints with, when it carries colour data.
     ///
     /// [`Layer::cmap`] wins over a colour-map field on [`LayerKind`], which in
-    /// turn wins over the theme map.
+    /// turn wins over the theme map. An unvalued `GeoScatter` is a flat-colour
+    /// mark, so it has no colour map.
     #[must_use]
     pub(crate) fn color_map(&self, theme: &Theme) -> Option<ColorMap> {
         let kind_map = match &self.kind {
             LayerKind::Heatmap { cmap, .. } | LayerKind::Contour { cmap, .. } => *cmap,
             LayerKind::Hist2d { .. } | LayerKind::HexBin { .. } => None,
+            LayerKind::GeoScatter { values, .. }
+                if values.iter().any(|value| value.is_finite()) =>
+            {
+                None
+            }
             _ => return None,
         };
         Some(self.cmap.or(kind_map).unwrap_or(theme.cmap))
@@ -756,11 +779,12 @@ impl Layer {
 
     /// The value range this layer normalises colour over.
     ///
-    /// Heatmap, 2D-histogram, hexbin and contour layers return their painted
-    /// span; other layers return `None`. A linear norm matches
-    /// [`Layer::value_range`]. A log norm returns the finite positive range:
-    /// non-positive values are excluded, and positive `vmin`/`vmax` overrides
-    /// win over the data bounds, matching matplotlib's `LogNorm` autoscale.
+    /// Heatmap, 2D-histogram, hexbin, contour and value-coloured `GeoScatter`
+    /// layers return their painted span; other layers return `None`. A linear
+    /// norm matches [`Layer::value_range`]. A log norm returns the finite
+    /// positive range: non-positive values are excluded, and positive
+    /// `vmin`/`vmax` overrides win over the data bounds, matching matplotlib's
+    /// `LogNorm` autoscale.
     ///
     /// A contour line and its bar must agree, so the range is the first-to-last
     /// resolved level span (the positive levels under a log norm), not the z
@@ -782,6 +806,7 @@ impl Layer {
                 | LayerKind::Hist2d { .. }
                 | LayerKind::HexBin { .. }
                 | LayerKind::Contour { .. }
+                | LayerKind::GeoScatter { .. }
         );
         if !supported {
             return None;
@@ -819,6 +844,7 @@ impl Layer {
                 let levels = self.contour_levels()?;
                 positive_range(levels.into_iter())
             }
+            LayerKind::GeoScatter { values, .. } => positive_range(values.iter().copied()),
             _ => None,
         }
     }
@@ -1058,6 +1084,65 @@ mod tests {
         heatmap.cmap(ColorMap::Magma).color_norm(ColorNorm::Log);
         assert_eq!(heatmap.color_map(&Theme::paper()), Some(ColorMap::Magma));
         assert_eq!(heatmap.color_range(), Some((1.0, 1000.0)));
+    }
+
+    #[test]
+    fn geoscatter_color_range_map_and_bar_eligibility() {
+        let points = vec![
+            geoproj::LonLat::new(0.0, 0.0),
+            geoproj::LonLat::new(10.0, 10.0),
+            geoproj::LonLat::new(20.0, 20.0),
+        ];
+        let mut scatter = layer(LayerKind::GeoScatter {
+            points,
+            values: vec![-2.0, 1.0, 100.0],
+        });
+        assert_eq!(scatter.value_range(), Some((-2.0, 100.0)));
+        assert_eq!(scatter.color_range(), Some((-2.0, 100.0)));
+        assert_eq!(
+            scatter.color_map(&Theme::paper()),
+            Some(Theme::paper().cmap)
+        );
+        assert!(scatter.supports_colorbar(true));
+        assert!(!scatter.supports_colorbar(false), "needs a projection");
+        scatter.cmap(ColorMap::Magma).color_norm(ColorNorm::Log);
+        assert_eq!(scatter.color_range(), Some((1.0, 100.0)));
+        assert_eq!(scatter.color_map(&Theme::paper()), Some(ColorMap::Magma));
+        assert!(scatter.supports_colorbar(true));
+
+        let mut non_positive = layer(LayerKind::GeoScatter {
+            points: vec![
+                geoproj::LonLat::new(0.0, 0.0),
+                geoproj::LonLat::new(10.0, 10.0),
+            ],
+            values: vec![-1.0, 0.0],
+        });
+        non_positive.color_norm(ColorNorm::Log);
+        assert_eq!(non_positive.value_range(), Some((-1.0, 0.0)));
+        assert_eq!(non_positive.color_range(), None);
+        assert!(!non_positive.supports_colorbar(true));
+
+        let constant = layer(LayerKind::GeoScatter {
+            points: vec![geoproj::LonLat::new(0.0, 0.0)],
+            values: vec![5.0],
+        });
+        assert_eq!(constant.color_range(), Some((5.0, 5.0)));
+        assert!(!constant.supports_colorbar(true), "zero-width range");
+
+        let non_finite = layer(LayerKind::GeoScatter {
+            points: vec![geoproj::LonLat::new(0.0, 0.0)],
+            values: vec![f64::NAN],
+        });
+        assert_eq!(non_finite.color_range(), None);
+        assert!(!non_finite.supports_colorbar(true));
+
+        let plain = layer(LayerKind::GeoScatter {
+            points: vec![geoproj::LonLat::new(0.0, 0.0)],
+            values: vec![],
+        });
+        assert_eq!(plain.color_range(), None);
+        assert_eq!(plain.color_map(&Theme::paper()), None);
+        assert!(!plain.supports_colorbar(true));
     }
 
     #[test]

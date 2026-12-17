@@ -217,6 +217,18 @@ point, not another refactor of the solve.
   including mixed signs, zero-thickness ends, zero totals and a single series
   crossing zero. The new four-panel golden is 20,270 B SVG / 20,311 B PDF; the
   fifteen existing goldens are unchanged; 745 tests (749 with `serde`).
+* ~~**GeoScatter colour maps, norms and colour bars**~~ — closed 2026-12-17.
+  `Axes::geo_scatter_values(points, values)` colours geographic points by value
+  through `Layer::cmap` and `Layer::color_norm`; `Axes::geo_scatter` remains
+  the flat-colour mark. A linear norm maps the finite value range, and
+  `ColorNorm::Log` maps the positive range and omits non-positive or non-finite
+  values. Value-coloured points support `Layer::colorbar` and a labelled bar on
+  a geographic axes with a non-zero range; `Axes::colorbar` skips unusable
+  layers. Five matplotlib 3.11.2 scatter cases (23 values) match the
+  autoscaled range and mapped coordinate at `1e-12`
+  (`scripts/colornorm_reference.py`, run with `--check` before a merge). The
+  new two-panel golden is 132,185 B SVG / 124,589 B PDF; the sixteen existing
+  goldens are unchanged; 757 tests (761 with `serde`).
 
 ### `mathtext`
 * `\begin{matrix}` and other environments.

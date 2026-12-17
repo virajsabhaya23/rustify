@@ -80,15 +80,17 @@
 //!   minors and `Axes::minor_grid(true)` for grid lines at those positions;
 //!   explicit ticks suppress minors, and polar panels keep their own grid.
 //! * **Colour bars are opt-in and one per axes.** `Layer::colorbar()` supports
-//!   heatmaps, 2D histograms, hexbins and contours; the bar is vertical, uses a
-//!   fixed strip, and takes an optional rotated label with units in the string;
-//!   a label that does not fit is omitted and the bar remains. Polar and
-//!   unsupported layers draw none.
+//!   heatmaps, 2D histograms, hexbins, contours and value-coloured geographic
+//!   scatter on a geographic axes with a non-zero range; the bar is vertical,
+//!   uses a fixed strip, and takes an optional rotated label with units in the
+//!   string; a label that does not fit is omitted and the bar remains. Polar,
+//!   unprojected, constant and unsupported layers draw none.
 //! * **Colour norms are linear or log10.** `Layer::cmap()` and
-//!   `Layer::color_norm()` apply to the same four colour-mapped layers; a log
-//!   norm omits non-positive values and has no white/patch treatment for masked
-//!   cells, so they are left blank. `GeoScatter` uses the theme map linearly, and
-//!   there are no discrete colour boundaries or norm clipping controls.
+//!   `Layer::color_norm()` apply to the same four colour-mapped layers and
+//!   value-coloured geographic scatter; a log norm omits non-positive values
+//!   and has no white/patch treatment for masked cells or points, so they are
+//!   left blank. There are no discrete colour boundaries or norm clipping
+//!   controls.
 //! * **Polar panels draw line, scatter and step marks only**, join samples
 //!   with straight device segments (like matplotlib), omit samples outside the
 //!   radial range, and clip to the panel square rather than the circle.

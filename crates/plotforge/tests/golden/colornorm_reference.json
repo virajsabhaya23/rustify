@@ -1,5 +1,5 @@
 {
-  "source": "matplotlib 3.11.2 LogNorm mapping (clipped to 0..1), autoscale_None, and default vertical Colorbar with LogNorm (get_ticks() filtered to the bar view interval)",
+  "source": "matplotlib 3.11.2 LogNorm mapping (clipped to 0..1), autoscale_None, default vertical Colorbar with LogNorm (get_ticks() filtered to the bar view interval), and scatter(c=values) limits and mapped coordinates",
   "log_norm": [
     {
       "name": "unit_to_thousand",
@@ -661,6 +661,104 @@
       ],
       "vmin": 5.0,
       "vmax": 5.0
+    }
+  ],
+  "geoscatter": [
+    {
+      "name": "mixed_log",
+      "norm": "log",
+      "values": [
+        -3.0,
+        0.0,
+        0.25,
+        2.5,
+        25.0,
+        250.0
+      ],
+      "vmin": 0.25,
+      "vmax": 250.0,
+      "mapped": [
+        null,
+        null,
+        0.0,
+        0.3333333333333333,
+        0.6666666666666666,
+        1.0
+      ]
+    },
+    {
+      "name": "thousands_log",
+      "norm": "log",
+      "values": [
+        1.0,
+        10.0,
+        100.0,
+        1000.0
+      ],
+      "vmin": 1.0,
+      "vmax": 1000.0,
+      "mapped": [
+        0.0,
+        0.3333333333333333,
+        0.6666666666666666,
+        1.0
+      ]
+    },
+    {
+      "name": "positive_zero_log",
+      "norm": "log",
+      "values": [
+        0.0,
+        1.0,
+        10.0,
+        100.0
+      ],
+      "vmin": 1.0,
+      "vmax": 100.0,
+      "mapped": [
+        null,
+        0.0,
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "name": "mixed_linear",
+      "norm": "linear",
+      "values": [
+        -3.0,
+        0.0,
+        0.25,
+        2.5,
+        25.0,
+        250.0
+      ],
+      "vmin": -3.0,
+      "vmax": 250.0,
+      "mapped": [
+        0.0,
+        0.011857707509881422,
+        0.012845849802371542,
+        0.021739130434782608,
+        0.11067193675889328,
+        1.0
+      ]
+    },
+    {
+      "name": "negative_linear",
+      "norm": "linear",
+      "values": [
+        -10.0,
+        -5.0,
+        -1.0
+      ],
+      "vmin": -10.0,
+      "vmax": -1.0,
+      "mapped": [
+        0.0,
+        0.5555555555555556,
+        1.0
+      ]
     }
   ]
 }

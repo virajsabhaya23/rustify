@@ -1,6 +1,6 @@
 # Status — Visualization agent (`plotforge`)
 
-Updated 2026-12-16.
+Updated 2026-12-17.
 
 ## Landed
 
@@ -161,7 +161,7 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All sixteen golden figures also survive
+it back to an equal JSON value. All seventeen golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
 primitive in the golden scenes.
@@ -170,8 +170,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 745
-tests pass by default and 749 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 754
+tests pass by default and 758 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -199,15 +199,16 @@ at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 
 ## Colour bars
 
-`Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin or
-contour layer; `Axes::colorbar()` attaches it to the first supported layer. The
+`Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin,
+contour or value-coloured geographic scatter layer on an axes with a
+projection; `Axes::colorbar()` attaches it to the first usable layer. The
 bar uses that layer's range and colour map (the theme map unless `Layer::cmap`
 overrides it), shares the panel's top and bottom, and reserves a right-hand strip for the bar, its tick
 marks and the measured labels. The panel shrinks by that strip; if it would
 become smaller than the minimum panel, the bar is skipped and the panel keeps
-its width. A constant-valued layer draws no bar. One bar per axes is drawn,
-from the first flagged supported layer; other marks ignore the flag, and a
-polar panel has no bar.
+its width. A constant-valued layer or unprojected geographic scatter draws no
+bar. One bar per axes is drawn, from the first flagged usable layer; other
+marks ignore the flag, and a polar panel has no bar.
 
 `Layer::colorbar_label()` and `Axes::colorbar_label()` add one rotated label to
 the right of the tick labels. Units are part of the string, for example
@@ -238,13 +239,14 @@ unlabelled bar.
 ## Colour norms and per-layer maps
 
 `Layer::cmap(ColorMap)` sets the colour map for one heatmap, 2D-histogram,
-hexbin or contour layer; `Layer::color_norm(ColorNorm)` selects `Linear` (the
-default) or `Log`. The existing public `LayerKind::Heatmap`/`Contour` `cmap`
-fields stay and are honoured with lower priority than `Layer::cmap`; public
-`Layer::color_range()` returns the effective painted range. A colour bar
-attached to the layer uses the same map and norm. Linear output is unchanged,
-so the fourteen existing goldens did not move. Other marks ignore both settings;
-`GeoScatter` keeps the theme map.
+hexbin, contour or value-coloured geographic scatter layer;
+`Layer::color_norm(ColorNorm)` selects `Linear` (the default) or `Log`. The
+existing public `LayerKind::Heatmap`/`Contour` `cmap` fields stay and are
+honoured with lower priority than `Layer::cmap`; public `Layer::color_range()`
+returns the effective painted range. A colour bar attached to the layer uses
+the same map and norm. Linear output is unchanged, so the fourteen existing
+goldens did not move. Other marks and an unvalued `GeoScatter` ignore both
+settings.
 
 `ColorNorm::Log` maps values through `log10` and clamps to `0..1`. It omits
 non-positive values: a heatmap cell with `z <= 0`, a zero-count histogram or
@@ -275,6 +277,40 @@ inspected: the empty histogram bins and the zero heatmap cell are blank, the log
 gradients cover their decades evenly, the bar ticks sit at `0.1`…`1000` and
 `1`, `10`, and both rotated labels clear the ticks.
 
+## GeoScatter colour scales
+
+`Axes::geo_scatter_values(points, values)` colours geographic points by value;
+values match points by index and the shorter length wins. `Axes::geo_scatter`
+remains the flat-colour mark. `Layer::cmap` and `Layer::color_norm` now apply
+to value-coloured geographic scatter: linear maps the finite value minimum to
+maximum, and `ColorNorm::Log` maps the positive range and omits non-positive or
+non-finite points. An unvalued `GeoScatter` ignores the map and norm.
+`Layer::color_range()` returns the painted range for value-coloured points and
+`None` when they have no usable range.
+
+A colour bar supports a value-coloured `GeoScatter` on an axes with an active
+geographic projection and a usable non-zero colour range; unprojected,
+constant, all-non-finite and all-non-positive log layers draw none. The bar
+uses the layer's range, map and norm. `Axes::colorbar()` skips an unvalued or
+otherwise unusable geographic-scatter layer and selects a later usable layer.
+The bar's label, fit rules and strip geometry are unchanged.
+
+The reference (`scripts/colornorm_reference.py`, run with `--check` before a
+merge) adds five matplotlib 3.11.2 `scatter(c=values)` cases for three log and
+two linear value sets (23 values). `tests/colornorm.rs` matches every layer
+range and mapped coordinate within `1e-12`, with non-positive log values
+masked, and checks consecutive decade ticks on the log ranges. The new golden
+`geoscatter_colors` has two Robinson panels: linear Magma with a
+`Temperature (°C)` bar and log Plasma with a `Flux (W)` bar. It is 132,185 B
+SVG / 124,589 B PDF, rasterised once with Quick Look and inspected: both
+colour ramps are distinct, the log bar shows decades `1`, `10`, `100`, and both
+rotated labels clear the ticks. The sixteen existing goldens remain
+byte-identical. Integration tests cover linear and log fills, non-finite and
+non-positive omission, length truncation, a custom map and norm reaching the
+bar, gradient band colours sampled from that map, `Axes::colorbar()` skipping
+unvalued and unusable layers, unprojected/constant/non-finite no-bar cases, and
+an all-non-positive log layer drawing nothing.
+
 ## PNG spike
 
 2026-12-14: PNG export was a spike, not a feature. An in-crate writer (adaptive
@@ -292,16 +328,19 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 745 tests (749 with `serde`), 0 failures.
-Sixteen SVG and sixteen PDF goldens compared byte-for-byte (line/scatter with
-mathtext, grouped bar, boxplot, violin, stream graph, stream baselines, 2D
+Unit, integration and doc tests, 757 tests (761 with `serde`), 0 failures.
+Seventeen SVG and seventeen PDF goldens compared byte-for-byte (line/scatter
+with mathtext, grouped bar, boxplot, violin, stream graph, stream baselines, 2D
 histogram and hexbin, polar panel, legend solver, heatmap, colour bars,
-labelled colour bar, colour norms, log–log, geo, minor grid). The linear minor
+labelled colour bar, colour norms, log–log, geo, geographic scatter colours,
+minor grid). The linear minor
 reference matches matplotlib 3.11.2 within `1e-12`
 (`scripts/minortick_reference.py --check`), and the colour-bar tick reference
 matches at the same tolerance (`scripts/colorbar_reference.py --check`). The
 stream reference matches all four `stackplot` baselines at the same tolerance
-(`scripts/stream_reference.py --check`).
+(`scripts/stream_reference.py --check`), and the colour-norm reference matches
+five geographic-scatter value sets at `1e-12` (`scripts/colornorm_reference.py
+--check`).
 PDF structural assertions (header, xref offsets, page
 count, balanced q/Q) still run on every render. Determinism test: two renders
 are byte-identical. The batched scatter path is compared with the old per-marker
@@ -358,13 +397,14 @@ labels, the minor grid uses half the major width and 55 % alpha, and polar
 panels keep their own grid; colour bars are vertical, carry one optional label
 string (units included; not wrapped, and omitted if it does not fit), and are
 limited to one per axes with fixed strip geometry (no horizontal bar, discrete
-colour boundaries, log minor ticks or `GeoScatter` bar);
+colour boundaries or log minor ticks);
 bar category labels come from the first bar layer only. Histograms and hexbins
 support a per-layer map and a log colour norm, but there is no `mincnt`, `C`
-reduction, discrete colour boundaries, or per-layer map/norm on `GeoScatter`;
-the log norm omits non-positive values and has no separate masked-cell colour,
-and wide log colour bars thin major decades with a uniform stride instead of
-minor log ticks. Stream graphs support matplotlib's four `stackplot`
+reduction or discrete colour boundaries; value-coloured geographic scatter
+supports one layer map/norm and a bar on a geographic axes with a non-zero
+range, and its legend key stays the flat series colour; the log norm omits non-positive values and has no separate masked-cell
+colour, and wide log colour bars thin major decades with a uniform stride
+instead of minor log ticks. Stream graphs support matplotlib's four `stackplot`
 baselines; samples join with straight segments and there is no curve
 smoothing. Polar panels support line, scatter and step only: samples join with
 straight chords,

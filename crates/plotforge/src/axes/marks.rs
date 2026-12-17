@@ -419,20 +419,18 @@ pub(super) fn draw_layer(
                 let centers: Vec<(f64, f64)> = placed.iter().map(|&(_, center)| center).collect();
                 push_markers(out, marker, &centers, marker_size, color);
             } else {
-                let range = layer.value_range();
+                let Some((low, high)) = layer.color_range() else {
+                    return;
+                };
+                let map = layer.color_map(theme).unwrap_or(theme.cmap);
                 for &(index, center) in &placed {
-                    let fill = match (range, values.get(index)) {
-                        (Some((low, high)), Some(value)) => {
-                            let t = if (high - low).abs() < 1e-15 {
-                                0.5
-                            } else {
-                                (value - low) / (high - low)
-                            };
-                            theme.cmap.sample(t)
-                        }
-                        _ => color,
+                    let Some(value) = values.get(index).copied() else {
+                        continue;
                     };
-                    push_marker(out, marker, center, marker_size, fill);
+                    let Some(t) = layer.color_norm.normalize(value, low, high) else {
+                        continue;
+                    };
+                    push_marker(out, marker, center, marker_size, map.sample(t));
                 }
             }
         }
