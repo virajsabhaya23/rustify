@@ -49,6 +49,17 @@ def encode(name: str, *args: float) -> str:
     return "|".join([name, *[format(float(value), ".17g") for value in args]])
 
 
+def encode_crosscheck(name: str, *args: float) -> str:
+    """Key for statsmodels-computed arguments, stable across BLAS builds.
+
+    An end-to-end statsmodels statistic can differ in the last bits between
+    platforms, which would change a `.17g` key even though the p-value agrees
+    to 1e-12. Twelve significant digits keep the case id stable; the Rust test
+    recomputes the p-value from the key's arguments at 1e-10 relative.
+    """
+    return "|".join([name, *[format(float(value), ".12g") for value in args]])
+
+
 def add_statsmodels_crosschecks(fixture: dict[str, float]) -> None:
     """Add three p-values computed by statsmodels end to end.
 
@@ -58,10 +69,10 @@ def add_statsmodels_crosschecks(fixture: dict[str, float]) -> None:
     """
     sample = np.array([2.1, 1.8, 2.5, 2.9, 2.2, 1.9, 3.1, 2.4])
     t_stat, p_value, df = DescrStatsW(sample).ttest_mean(0.0)
-    fixture[encode("sm_t", float(df), float(t_stat))] = float(p_value)
+    fixture[encode_crosscheck("sm_t", float(df), float(t_stat))] = float(p_value)
 
     chi2_stat, p_value, _ = proportions_chisquare([18, 22], [40, 40])
-    fixture[encode("sm_chi2", 1.0, float(chi2_stat))] = float(p_value)
+    fixture[encode_crosscheck("sm_chi2", 1.0, float(chi2_stat))] = float(p_value)
 
     rng = np.random.default_rng(20261209)
     x1 = rng.normal(size=60)
@@ -70,7 +81,7 @@ def add_statsmodels_crosschecks(fixture: dict[str, float]) -> None:
     reduced = sm.OLS(y, sm.add_constant(x1)).fit()
     full = sm.OLS(y, sm.add_constant(np.column_stack([x1, x2]))).fit()
     row = anova_lm(reduced, full).iloc[-1]
-    fixture[encode(
+    fixture[encode_crosscheck(
         "sm_f", float(row["df_diff"]), float(full.df_resid), float(row["F"])
     )] = float(row["Pr(>F)"])
 
