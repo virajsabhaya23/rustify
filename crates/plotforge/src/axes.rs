@@ -13,7 +13,7 @@
 use crate::canvas::{Primitive, Rect, Scene, StrokeStyle};
 use crate::fmt;
 use crate::geo::GeoProjection;
-use crate::mark::{BarKind, Layer, LayerKind, StepWhere};
+use crate::mark::{BarKind, ColorbarOrientation, Layer, LayerKind, StepWhere};
 use crate::scale::{self, Scale, ScaleKind, Ticks};
 use crate::stats::{self, StreamBaseline};
 use crate::theme::Theme;
@@ -148,11 +148,12 @@ impl Axes {
     /// scatter layer on an axes with a projection carries the value range and
     /// colour map. This is a convenience for the common case where the axes
     /// has one such layer; use [`Layer::colorbar`] to choose another layer
-    /// when there are several. One bar is drawn per axes, from the first layer
-    /// with a usable range; polar panels, degenerate ranges, geographic
-    /// scatter without a projection and panels too narrow for the strip draw
-    /// none. Call [`Axes::colorbar_label`] to add a label. The flag is off by
-    /// default.
+    /// when there are several. The bar is vertical by default; call
+    /// [`Axes::colorbar_orientation`] to place it horizontally. One bar is
+    /// drawn per axes, from the first layer with a usable range; polar panels,
+    /// degenerate ranges, geographic scatter without a projection and panels
+    /// too small for the strip draw none. Call [`Axes::colorbar_label`] to add
+    /// a label. The flag is off by default.
     ///
     /// ```
     /// use plotforge::Figure;
@@ -184,10 +185,45 @@ impl Axes {
         self
     }
 
+    /// Place the colour bar vertically or horizontally for the first supported
+    /// layer.
+    ///
+    /// The default is [`ColorbarOrientation::Vertical`]. A vertical bar sits in
+    /// a strip to the right of the panel; a horizontal bar sits in a strip
+    /// below the panel and its x-axis labels. This is the same shortcut as
+    /// [`Axes::colorbar`]: it uses the first flagged usable layer when one
+    /// exists, otherwise the first usable layer, and turns the bar on. Polar
+    /// panels and unsupported layers draw no bar.
+    ///
+    /// ```
+    /// use plotforge::{ColorbarOrientation, Figure};
+    /// let mut fig = Figure::new(4.0, 2.5);
+    /// fig.axes(0).heatmap(
+    ///     &[0.0, 1.0, 2.0],
+    ///     &[0.0, 1.0],
+    ///     &[vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 0.0]],
+    /// );
+    /// fig.axes(0).colorbar_orientation(ColorbarOrientation::Horizontal);
+    /// assert!(fig.svg().contains("<svg"));
+    /// ```
+    pub fn colorbar_orientation(&mut self, orientation: ColorbarOrientation) -> &mut Self {
+        self.colorbar();
+        let has_geo = self.geo.is_some();
+        if let Some(index) = self
+            .layers
+            .iter()
+            .position(|layer| layer.colorbar_active(has_geo))
+        {
+            self.layers[index].colorbar_orientation(orientation);
+        }
+        self
+    }
+
     /// Draw a colour bar with an optional label for the first supported layer.
     ///
-    /// The label may include units, for example `"Temperature (K)"`. It is
-    /// rotated and placed to the right of the bar's tick labels. This is the
+    /// The label may include units, for example `"Temperature (K)"`. For a
+    /// vertical bar it is rotated and placed to the right of the tick labels;
+    /// for a horizontal bar it is centred below the tick labels. This is the
     /// same shortcut as [`Axes::colorbar`]: it uses the first flagged usable
     /// layer when one exists, otherwise the first usable layer. An empty or
     /// whitespace-only label clears the label but keeps the bar. A label that
@@ -1003,12 +1039,19 @@ impl Axes {
         let bottom = cell.bottom()
             - (theme.tick_len + TICK_PAD + x_label_height + x_axis_label_space + LABEL_PAD);
         let top = cell.y + title_space;
-        let (right, colorbar_plan) =
-            colorbar::plan(self, theme, left, cell.right() - 6.0, top, bottom);
-        if right - left < MIN_PANEL || bottom - top < MIN_PANEL {
+        let (right, panel_bottom, colorbar_plan) = colorbar::plan(
+            self,
+            theme,
+            left,
+            cell.right() - 6.0,
+            top,
+            bottom,
+            cell.bottom(),
+        );
+        if right - left < MIN_PANEL || panel_bottom - top < MIN_PANEL {
             return None;
         }
-        let panel = Rect::new(left, top, right - left, bottom - top);
+        let panel = Rect::new(left, top, right - left, panel_bottom - top);
         let colorbar = colorbar_plan.map(|plan| plan.build(panel, theme));
 
         let x = Scale::new(self.xscale, xlim, (panel.x, panel.right()));
@@ -1398,6 +1441,266 @@ mod tests {
     }
 
     #[test]
+    fn horizontal_colorbar_shares_panel_width_and_sits_below_axes() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 420.0, 320.0);
+        let mut axes = heatmap_axes();
+        axes.set_xlabel("column").set_ylabel("row");
+        let plain = axes.prepare(cell, &theme).expect("plain panel fits");
+
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let prepared = axes
+            .prepare(cell, &theme)
+            .expect("horizontal bar panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("horizontal colour bar");
+        assert_eq!(colorbar.orientation, ColorbarOrientation::Horizontal);
+        assert!((prepared.panel.x - plain.panel.x).abs() < 1e-12);
+        assert!((prepared.panel.right() - plain.panel.right()).abs() < 1e-12);
+        assert!(
+            prepared.panel.bottom() < plain.panel.bottom(),
+            "the bar reserves height below the panel"
+        );
+        assert!((colorbar.bar.x - prepared.panel.x).abs() < 1e-12);
+        assert!((colorbar.bar.right() - prepared.panel.right()).abs() < 1e-12);
+        assert!((colorbar.bar.h - 9.0).abs() < 1e-12);
+        let (_, _, xlabel_descent) = text_metrics("column", theme.face, theme.label_size);
+        let xlabel_baseline =
+            prepared.panel.bottom() + theme.tick_len + theme.tick_size * 2.4 + theme.label_size;
+        assert!(
+            colorbar.bar.y > xlabel_baseline + xlabel_descent,
+            "the horizontal bar sits below the x label"
+        );
+        assert_eq!(
+            colorbar.scale.domain,
+            axes.layers()[0].color_range().unwrap()
+        );
+        let (low, high) = colorbar.scale.domain;
+        assert!((colorbar.scale.forward(low).unwrap() - colorbar.bar.x).abs() < 1e-9);
+        assert!((colorbar.scale.forward(high).unwrap() - colorbar.bar.right()).abs() < 1e-9);
+        assert!(colorbar.ticks.len() >= 3);
+        let mut previous_x = f64::NEG_INFINITY;
+        let mut previous_right = f64::NEG_INFINITY;
+        for (value, label) in &colorbar.ticks {
+            assert_ne!(label, "");
+            let x = colorbar.scale.forward(*value).expect("tick maps");
+            assert!(x >= colorbar.bar.x - 1e-9);
+            assert!(x <= colorbar.bar.right() + 1e-9);
+            assert!(x > previous_x, "ticks must increase left to right");
+            let (width, _, _) = text_metrics(label, theme.face, theme.tick_size);
+            let left = x - width * 0.5;
+            assert!(
+                left >= previous_right + 4.0 - 1e-9,
+                "tick labels must not overlap: {label}"
+            );
+            previous_x = x;
+            previous_right = x + width * 0.5;
+        }
+    }
+
+    #[test]
+    fn horizontal_colorbar_label_centres_below_ticks_and_reserves_height() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 420.0, 340.0);
+        let mut bare_axes = heatmap_axes();
+        bare_axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let bare = bare_axes
+            .prepare(cell, &theme)
+            .expect("bare horizontal bar fits");
+
+        let mut axes = heatmap_axes();
+        axes.colorbar_label("Temperature (K)");
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let prepared = axes.prepare(cell, &theme).expect("labelled bar fits");
+        let colorbar = prepared.colorbar.as_ref().expect("colour bar");
+        let label = colorbar.label.as_ref().expect("label");
+        assert_eq!(label.text, "Temperature (K)");
+        assert!(
+            prepared.panel.bottom() < bare.panel.bottom(),
+            "the label must claim height"
+        );
+        assert!((colorbar.bar.w - prepared.panel.w).abs() < 1e-12);
+        assert!((label.x - colorbar.bar.center_x()).abs() < 1e-12);
+        let (_, ascent, descent) = text_metrics(&label.text, theme.face, theme.label_size);
+        let mut tick_ascent = 0.0_f64;
+        let mut tick_descent = 0.0_f64;
+        for (_, text) in &colorbar.ticks {
+            let (_, ascent, descent) = text_metrics(text, theme.face, theme.tick_size);
+            tick_ascent = tick_ascent.max(ascent);
+            tick_descent = tick_descent.max(descent);
+        }
+        let tick_bottom =
+            colorbar.bar.bottom() + theme.tick_len + TICK_PAD + tick_ascent + tick_descent;
+        assert!(
+            label.y - ascent >= tick_bottom + 6.0 - 1e-9,
+            "the label must clear the tick labels"
+        );
+        assert!(
+            label.y + descent <= cell.bottom() + 1e-9,
+            "the label must stay inside the cell"
+        );
+    }
+
+    #[test]
+    fn horizontal_colorbar_drops_a_label_that_is_too_wide_or_too_tall() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let mut bare_axes = heatmap_axes();
+        bare_axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let bare = bare_axes.prepare(cell, &theme).expect("bare bar fits");
+
+        let mut axes = heatmap_axes();
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal)
+            .colorbar_label("Long label ".repeat(30));
+        let wide = axes.prepare(cell, &theme).expect("panel fits");
+        let wide_bar = wide.colorbar.as_ref().expect("bar still fits");
+        assert!(wide_bar.label.is_none(), "a too-wide label is dropped");
+        assert_eq!(wide.panel, bare.panel);
+        assert_eq!(wide_bar.bar, bare.colorbar.as_ref().unwrap().bar);
+
+        let mut found = false;
+        for height in 80..160 {
+            let cell = Rect::new(0.0, 0.0, 300.0, f64::from(height));
+            let mut bare_axes = heatmap_axes();
+            bare_axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+            let bare = bare_axes.prepare(cell, &theme);
+            let mut labelled_axes = heatmap_axes();
+            labelled_axes
+                .colorbar_orientation(ColorbarOrientation::Horizontal)
+                .colorbar_label("Temperature (K)");
+            let labelled = labelled_axes.prepare(cell, &theme);
+            if let (Some(bare), Some(labelled)) = (bare, labelled) {
+                if bare.colorbar.is_some()
+                    && labelled
+                        .colorbar
+                        .as_ref()
+                        .is_some_and(|bar| bar.label.is_none())
+                {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            found,
+            "a label that no longer fits must fall back to the bar"
+        );
+    }
+
+    #[test]
+    fn horizontal_colorbar_is_skipped_when_the_panel_is_too_short() {
+        let mut axes = heatmap_axes();
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let cell = Rect::new(0.0, 0.0, 400.0, 70.0);
+        let prepared = axes
+            .prepare(cell, &Theme::paper())
+            .expect("the panel still fits without the bar");
+        assert!(prepared.colorbar.is_none());
+        assert!(prepared.panel.h > 0.0);
+    }
+
+    #[test]
+    fn colorbar_orientation_targets_the_active_layer() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+        );
+        axes.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        axes.layers_mut()[1].colorbar();
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        assert_eq!(
+            axes.layers()[0].colorbar_orientation,
+            ColorbarOrientation::Vertical
+        );
+        assert_eq!(
+            axes.layers()[1].colorbar_orientation,
+            ColorbarOrientation::Horizontal
+        );
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 400.0, 300.0), &Theme::paper())
+            .expect("panel fits");
+        assert_eq!(
+            prepared.colorbar.unwrap().orientation,
+            ColorbarOrientation::Horizontal
+        );
+
+        let mut fresh = heatmap_axes();
+        fresh.colorbar_orientation(ColorbarOrientation::Horizontal);
+        assert!(fresh.layers()[0].colorbar);
+        assert_eq!(
+            fresh.layers()[0].colorbar_orientation,
+            ColorbarOrientation::Horizontal
+        );
+    }
+
+    #[test]
+    fn horizontal_log_colorbar_uses_log_scale_and_thins_decades() {
+        let mut axes = Axes::new();
+        axes.heatmap(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![1.0, 10.0, 100.0], vec![10.0, 100.0, 1000.0]],
+        );
+        axes.layers_mut()[0]
+            .cmap(crate::ColorMap::Magma)
+            .color_norm(crate::ColorNorm::Log);
+        axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 420.0, 280.0), &Theme::paper())
+            .expect("panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("log colour bar");
+        assert_eq!(colorbar.cmap, crate::ColorMap::Magma);
+        assert_eq!(colorbar.scale.kind, ScaleKind::Log10);
+        assert_eq!(colorbar.scale.domain, (1.0, 1000.0));
+        let values: Vec<f64> = colorbar.ticks.iter().map(|(value, _)| *value).collect();
+        assert_eq!(values, vec![1.0, 10.0, 100.0, 1000.0]);
+        assert!((colorbar.scale.forward(1.0).unwrap() - colorbar.bar.x).abs() < 1e-9);
+        assert!((colorbar.scale.forward(1000.0).unwrap() - colorbar.bar.right()).abs() < 1e-9);
+        assert!(
+            (colorbar.scale.forward(10.0).unwrap() - (colorbar.bar.x + colorbar.bar.w / 3.0)).abs()
+                < 1e-9
+        );
+
+        let mut wide = Axes::new();
+        wide.heatmap(
+            &[0.0, 1.0],
+            &[0.0, 1.0],
+            &[vec![1.0e-8, 1.0e8], vec![1.0, 100.0]],
+        );
+        wide.layers_mut()[0].color_norm(crate::ColorNorm::Log);
+        wide.colorbar_orientation(ColorbarOrientation::Horizontal);
+        let prepared = wide
+            .prepare(Rect::new(0.0, 0.0, 420.0, 280.0), &Theme::paper())
+            .expect("wide log panel fits");
+        let colorbar = prepared.colorbar.as_ref().expect("wide log bar");
+        let values: Vec<f64> = colorbar.ticks.iter().map(|(value, _)| *value).collect();
+        assert!(
+            (3..=8).contains(&values.len()),
+            "wide range must thin to the width budget: {values:?}"
+        );
+        let gaps: Vec<f64> = values
+            .windows(2)
+            .map(|pair| (pair[1] / pair[0]).log10().round())
+            .collect();
+        assert!(gaps.iter().all(|gap| *gap >= 2.0), "{values:?}");
+        assert!(
+            gaps.iter().all(|gap| (gap - gaps[0]).abs() < 1e-9),
+            "decade spacing must be uniform: {values:?}"
+        );
+        for value in values {
+            let x = colorbar.scale.forward(value).expect("tick maps");
+            assert!(x >= colorbar.bar.x - 1e-9);
+            assert!(x <= colorbar.bar.right() + 1e-9);
+        }
+    }
+
+    #[test]
     fn colorbar_label_widens_the_strip_and_clears_the_ticks() {
         let theme = Theme::paper();
         let cell = Rect::new(0.0, 0.0, 440.0, 300.0);
@@ -1640,15 +1943,20 @@ mod tests {
 
     #[test]
     fn polar_panel_draws_no_colorbar() {
-        let mut axes = heatmap_axes();
-        axes.colorbar();
-        axes.polar();
-        assert!(
-            axes.prepare(Rect::new(0.0, 0.0, 320.0, 320.0), &Theme::paper())
-                .expect("polar panel fits")
-                .colorbar
-                .is_none()
-        );
+        for orientation in [
+            ColorbarOrientation::Vertical,
+            ColorbarOrientation::Horizontal,
+        ] {
+            let mut axes = heatmap_axes();
+            axes.layers_mut()[0].colorbar_orientation(orientation);
+            axes.polar();
+            assert!(
+                axes.prepare(Rect::new(0.0, 0.0, 320.0, 320.0), &Theme::paper())
+                    .expect("polar panel fits")
+                    .colorbar
+                    .is_none()
+            );
+        }
     }
 
     #[test]
@@ -1675,6 +1983,40 @@ mod tests {
         contour.colorbar_label("Level");
         let contour = contour.prepare(cell, &theme).expect("contour fits");
         assert_eq!(contour.colorbar.unwrap().label.unwrap().text, "Level");
+    }
+
+    #[test]
+    fn every_colour_mapped_mark_accepts_horizontal_orientation() {
+        let theme = Theme::paper();
+        let cell = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let mut histogram = Axes::new();
+        histogram.hist2d(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 4, 4);
+        let mut hexbin = Axes::new();
+        hexbin.hexbin(&[0.0, 0.5, 1.0, 1.0], &[0.0, 0.5, 1.0, 1.0], 6);
+        let mut contour = Axes::new();
+        contour.contour(
+            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0],
+            &[vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0]],
+            &[1.0, 3.0],
+        );
+        let mut geo = Axes::new();
+        geo.geo(GeoProjection::robinson());
+        geo.geo_scatter_values(
+            &[
+                geoproj::LonLat::new(-74.0, 40.7),
+                geoproj::LonLat::new(139.7, 35.7),
+            ],
+            &[1.0, 100.0],
+        );
+        for mut axes in [heatmap_axes(), histogram, hexbin, contour, geo] {
+            axes.colorbar_orientation(ColorbarOrientation::Horizontal);
+            let prepared = axes.prepare(cell, &theme).expect("panel fits");
+            let colorbar = prepared.colorbar.expect("horizontal bar");
+            assert_eq!(colorbar.orientation, ColorbarOrientation::Horizontal);
+            assert!((colorbar.bar.x - prepared.panel.x).abs() < 1e-12);
+            assert!((colorbar.bar.right() - prepared.panel.right()).abs() < 1e-12);
+        }
     }
 
     #[test]

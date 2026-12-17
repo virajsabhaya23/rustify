@@ -161,7 +161,7 @@ this build does not know.
 A Python-built fixture (`scripts/scene_reference.py`, 3,498 B) uses a dashed
 cubic path, a translucent rect, two mixed text runs and a clipped group with two
 children; the Rust test deserializes it, checks the typed values and serializes
-it back to an equal JSON value. All seventeen golden figures also survive
+it back to an equal JSON value. All eighteen golden figures also survive
 `ScenePayload → JSON → ScenePayload → Scene`: the scene stays `PartialEq` and
 both backends produce byte-identical SVG and PDF. That test covers every
 primitive in the golden scenes.
@@ -170,8 +170,8 @@ The first run failed by one least-significant bit in a path coordinate because
 `serde_json` does not preserve every `f64` by default. Plotforge's tests enable
 `serde_json/float_roundtrip`; without it, a cached scene can move by 1 ULP and
 the byte goldens fail. Callers that parse scene JSON need the same feature. The
-`serde` feature is off by default, so the normal build gains no dependency. 754
-tests pass by default and 758 with `--features serde`.
+`serde` feature is off by default, so the normal build gains no dependency. 773
+tests pass by default and 777 with `--features serde`.
 
 ## Minor ticks and grid
 
@@ -199,9 +199,11 @@ at 2.5 and 0.25, minor grid at 0.5 and 0.05, ticks on both spines.
 
 ## Colour bars
 
-`Layer::colorbar()` draws a vertical bar for a heatmap, 2D histogram, hexbin,
-contour or value-coloured geographic scatter layer on an axes with a
-projection; `Axes::colorbar()` attaches it to the first usable layer. The
+`Layer::colorbar()` draws a vertical bar by default (use
+`Layer::colorbar_orientation(ColorbarOrientation::Horizontal)` or
+`Axes::colorbar_orientation` for the horizontal form below) for a heatmap, 2D
+histogram, hexbin, contour or value-coloured geographic scatter layer on an axes
+with a projection; `Axes::colorbar()` attaches it to the first usable layer. The
 bar uses that layer's range and colour map (the theme map unless `Layer::cmap`
 overrides it), shares the panel's top and bottom, and reserves a right-hand strip for the bar, its tick
 marks and the measured labels. The panel shrinks by that strip; if it would
@@ -311,6 +313,37 @@ bar, gradient band colours sampled from that map, `Axes::colorbar()` skipping
 unvalued and unusable layers, unprojected/constant/non-finite no-bar cases, and
 an all-non-positive log layer drawing nothing.
 
+## Horizontal colour bars
+
+`Layer::colorbar_orientation(ColorbarOrientation::{Vertical, Horizontal})` and
+`Axes::colorbar_orientation` select the strip side; vertical remains the
+default, so existing output is unchanged. A horizontal bar sits in a fixed
+strip below the panel and its x-axis labels, shares the panel width, and shrinks
+the panel height. The optional label is centred below the ticks; it is dropped
+first when the panel would become too small, and the whole bar is skipped when
+the panel still cannot fit. Linear ticks use `nice_ticks` and log bars use
+`log_ticks`; adjacent tick labels are kept at least 4 pt apart, reducing the
+tick target or thinning decades uniformly on narrow bars. Both tick labels and
+the optional label stay inside the cell.
+
+The reference (`scripts/colorbar_reference.py`, run with `--check` before a
+merge) records 11 horizontal matplotlib 3.11.2 colour bars on a 7.2 in figure
+(401.76 pt; 74 ticks), 10 narrow 3.2 in bars (178.56 pt; 54 ticks; `0…3` is
+omitted because matplotlib picks 1-unit ticks there while plotforge's 6-tick
+budget picks 0.5-unit ticks), and 3 horizontal `LogNorm` bars (12 ticks). All
+tick values and normalized positions match at `1e-12`; the width budget is
+`3.5 × tick size` points per label. Narrow-bar unit tests keep linear and log
+labels non-overlapping, and an axes test checks that the bar shares the panel
+width, sits below the x label, keeps ticks ordered and labels clear. A geometry
+test covers all five supported marks, including value-coloured geographic
+scatter. The new golden `colorbar_horizontal` has a linear Magma panel and a log
+Plasma panel with a blank non-positive cell, both with centred labels. It is
+31,923 B SVG / 24,912 B PDF, rasterised once with Quick Look and inspected: the
+bars span their panels, sit below the x labels, the seven linear tick labels
+(`1.5`…`4.5`) and four log decade labels clear the bars and each other, and the
+centred labels clear the ticks. The seventeen existing goldens remain
+byte-identical.
+
 ## PNG spike
 
 2026-12-14: PNG export was a spike, not a feature. An in-crate writer (adaptive
@@ -328,15 +361,16 @@ the own deflate were 98,374 B. Full method and numbers:
 
 ## Verification
 
-Unit, integration and doc tests, 757 tests (761 with `serde`), 0 failures.
-Seventeen SVG and seventeen PDF goldens compared byte-for-byte (line/scatter
+Unit, integration and doc tests, 773 tests (777 with `serde`), 0 failures.
+Eighteen SVG and eighteen PDF goldens compared byte-for-byte (line/scatter
 with mathtext, grouped bar, boxplot, violin, stream graph, stream baselines, 2D
 histogram and hexbin, polar panel, legend solver, heatmap, colour bars,
-labelled colour bar, colour norms, log–log, geo, geographic scatter colours,
-minor grid). The linear minor
+labelled colour bar, horizontal colour bars, colour norms, log–log, geo,
+geographic scatter colours, minor grid). The linear minor
 reference matches matplotlib 3.11.2 within `1e-12`
-(`scripts/minortick_reference.py --check`), and the colour-bar tick reference
-matches at the same tolerance (`scripts/colorbar_reference.py --check`). The
+(`scripts/minortick_reference.py --check`), and the vertical and horizontal
+colour-bar tick references (wide, narrow and log) match at the same tolerance
+(`scripts/colorbar_reference.py --check`). The
 stream reference matches all four `stackplot` baselines at the same tolerance
 (`scripts/stream_reference.py --check`), and the colour-norm reference matches
 five geographic-scatter value sets at `1e-12` (`scripts/colornorm_reference.py
@@ -394,10 +428,11 @@ placement is confined to the panel on a 2 pt grid; type shrinks only to 50 %,
 after which rows that do not fit are dropped, and a label can still be wider
 than the panel; linear minor ticks and the minor grid are opt-in and carry no
 labels, the minor grid uses half the major width and 55 % alpha, and polar
-panels keep their own grid; colour bars are vertical, carry one optional label
-string (units included; not wrapped, and omitted if it does not fit), and are
-limited to one per axes with fixed strip geometry (no horizontal bar, discrete
-colour boundaries or log minor ticks);
+panels keep their own grid; colour bars are vertical by default or horizontal
+with `Layer::colorbar_orientation`, carry one optional label string (units
+included; not wrapped, and omitted if it does not fit), and are limited to one
+per axes with fixed strip geometry (no discrete colour boundaries or log minor
+ticks);
 bar category labels come from the first bar layer only. Histograms and hexbins
 support a per-layer map and a log colour norm, but there is no `mincnt`, `C`
 reduction or discrete colour boundaries; value-coloured geographic scatter

@@ -408,6 +408,49 @@ fn colorbar_label() -> Figure {
     fig
 }
 
+fn colorbar_horizontal() -> Figure {
+    let x: Vec<f64> = (0..5).map(f64::from).collect();
+    let y: Vec<f64> = (0..4).map(f64::from).collect();
+    let linear: Vec<Vec<f64>> = y
+        .iter()
+        .map(|row| {
+            x.iter()
+                .map(|col| ((col * 0.8).sin() + row * 0.6 + 1.0) * 1.2)
+                .collect()
+        })
+        .collect();
+    let logarithmic: Vec<Vec<f64>> = vec![
+        vec![1.0, 10.0, 100.0, 1000.0, 100.0],
+        vec![10.0, 100.0, 1000.0, 100.0, 10.0],
+        vec![100.0, 1000.0, 0.0, 10.0, 1.0],
+        vec![1000.0, 100.0, 10.0, 1.0, 10.0],
+    ];
+    let mut fig = Figure::new(7.2, 4.2)
+        .subplots(1, 2)
+        .theme(Theme::paper())
+        .title("Horizontal colour bars");
+    fig.axes(0)
+        .heatmap(&x, &y, &linear)
+        .cmap(ColorMap::Magma)
+        .colorbar_orientation(ColorbarOrientation::Horizontal)
+        .colorbar_label("Temperature (K)");
+    fig.axes(0)
+        .set_title("Linear norm")
+        .set_xlabel("column")
+        .set_ylabel("row");
+    fig.axes(1)
+        .heatmap(&x, &y, &logarithmic)
+        .cmap(ColorMap::Plasma)
+        .color_norm(ColorNorm::Log)
+        .colorbar_orientation(ColorbarOrientation::Horizontal)
+        .colorbar_label("Flux (W)");
+    fig.axes(1)
+        .set_title("Log norm")
+        .set_xlabel("column")
+        .set_ylabel("row");
+    fig
+}
+
 fn colornorm() -> Figure {
     let x: Vec<f64> = (0..4).map(f64::from).collect();
     let y: Vec<f64> = (0..3).map(f64::from).collect();
@@ -656,6 +699,12 @@ fn golden_colorbar_label() {
 }
 
 #[test]
+fn golden_colorbar_horizontal() {
+    let fig = colorbar_horizontal();
+    check_golden("colorbar_horizontal", &fig.svg(), &fig.pdf());
+}
+
+#[test]
 fn golden_colornorm() {
     let fig = colornorm();
     check_golden("colornorm", &fig.svg(), &fig.pdf());
@@ -702,6 +751,7 @@ fn every_golden_scene_round_trips_through_json() {
         heatmap(),
         colorbar(),
         colorbar_label(),
+        colorbar_horizontal(),
         colornorm(),
         loglog(),
         geo_map(),
@@ -741,6 +791,7 @@ fn rendering_is_byte_deterministic() {
         heatmap(),
         colorbar(),
         colorbar_label(),
+        colorbar_horizontal(),
         colornorm(),
         loglog(),
         geo_map(),
@@ -1010,6 +1061,16 @@ proptest::proptest! {
         let geo_svg = geo_fig.svg();
         proptest::prop_assert!(!geo_svg.contains("NaN"));
         proptest::prop_assert!(!geo_svg.contains("inf"));
+        let mut horizontal_fig = Figure::new(3.4, 2.4);
+        horizontal_fig
+            .axes(0)
+            .heatmap(&xs, &ys, &[ys.clone(), ys.clone()])
+            .colorbar_orientation(ColorbarOrientation::Horizontal);
+        let horizontal_scene = horizontal_fig.scene();
+        proptest::prop_assert!(!horizontal_scene.has_non_finite());
+        let horizontal_svg = horizontal_fig.svg();
+        proptest::prop_assert!(!horizontal_svg.contains("NaN"));
+        proptest::prop_assert!(!horizontal_svg.contains("inf"));
         let scene = fig.scene();
         proptest::prop_assert!(!scene.has_non_finite());
         let svg = fig.svg();
