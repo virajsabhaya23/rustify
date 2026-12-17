@@ -8,3 +8,5 @@ dist/
 .venv-bench/
 .bench-results/
 *.profraw
+__pycache__/
+*.pyc

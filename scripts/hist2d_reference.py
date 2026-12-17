@@ -24,6 +24,8 @@ import math
 import sys
 from pathlib import Path
 
+import reference_json
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -155,9 +157,7 @@ def main() -> int:
     reference = build()
     text = json.dumps(reference, indent=2) + "\n"
     if "--check" in sys.argv[1:]:
-        current = OUT.read_text() if OUT.exists() else ""
-        if current != text:
-            print(f"{OUT} is stale; regenerate with scripts/hist2d_reference.py")
+        if not reference_json.check_file(OUT, reference, "scripts/hist2d_reference.py"):
             return 1
         print(f"{OUT.name}: matches numpy {np.__version__} and matplotlib {matplotlib.__version__}")
         return 0
