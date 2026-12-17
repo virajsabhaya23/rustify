@@ -23,6 +23,8 @@ import json
 import sys
 from pathlib import Path
 
+import reference_json
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -84,9 +86,7 @@ def main() -> int:
     reference = build()
     text = json.dumps(reference, indent=2) + "\n"
     if "--check" in sys.argv[1:]:
-        current = OUT.read_text() if OUT.exists() else ""
-        if current != text:
-            print(f"{OUT} is stale; regenerate with scripts/logtick_reference.py")
+        if not reference_json.check_file(OUT, reference, "scripts/logtick_reference.py"):
             return 1
         print(f"{OUT.name}: matches matplotlib {matplotlib.__version__}")
         return 0

@@ -25,6 +25,8 @@ import json
 import sys
 from pathlib import Path
 
+import reference_json
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -162,9 +164,7 @@ def main() -> int:
     reference = build()
     text = json.dumps(reference, indent=2) + "\n"
     if "--check" in sys.argv:
-        expected = FIXTURE.read_text(encoding="utf-8")
-        if text != expected:
-            print("legend_reference.json is stale", file=sys.stderr)
+        if not reference_json.check_file(FIXTURE, reference, "scripts/legend_reference.py"):
             return 1
         print(f"{FIXTURE.name}: matches matplotlib {matplotlib.__version__} loc=best")
         return 0
