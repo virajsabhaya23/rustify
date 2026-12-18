@@ -1,6 +1,6 @@
 # Design: `statforge` — statsmodels-shaped statistics in Rust
 
-Owner: Statistics agent · Status: 0.1 spec, frozen · Contract: `docs/api-contracts.md` §7
+Owner: Statistics agent · Status: 0.1 built · Contract: `docs/api-contracts.md` §7
 
 ## Problem
 
@@ -98,16 +98,16 @@ hard `Err` with the offending token and column, never a silently dropped term.
 
 ## Python interop
 
-`bindings/python` exposes `statforge.ols(formula, data_dict)` returning a Python
-object with `.params`, `.bse`, `.pvalues`, `.rsquared`, `.summary()`, designed to
-be a drop-in for the read-only parts of `statsmodels.OLSResults`. This is the
-gradual-adoption path: run Rust for the fit, keep Python for plotting the
-summary.
+`bindings/python` exposes `rustify.ols_summary(csv, formula)`, which fits an OLS
+model and returns the formatted summary string. The structured result object
+(`params`, `bse`, `pvalues`) is a 0.2 item, so the Python surface is currently
+read-only text, not a drop-in for `statsmodels.OLSResults`.
 
 ## WASM / native
 
-Pure computation, no I/O. `DataFrame::from_csv_str` keeps WASM builds free of a
-filesystem. Compiles to `wasm32-unknown-unknown`.
+Not claimed as WASM-ready in 0.1. `statforge` uses `numforge`, which depends on
+`rand`/`getrandom` and needs an explicit backend on `wasm32-unknown-unknown`.
+`DataFrame::from_csv_str` avoids a filesystem, so a WASM build is a 0.2 target.
 
 ## Benchmarks it must beat
 

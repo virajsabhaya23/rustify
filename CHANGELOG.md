@@ -20,6 +20,22 @@ All notable changes to this project are documented here. The project follows
   `docs/design/showcase-figures.md` record how they were chosen and built.
   Pull-request CI and the Pages workflow verify the committed figures with
   `--check`.
+- **Site structure check**: `scripts/check_site.py` validates local links,
+  fragments, unique IDs, section labels, heading order, image dimensions and
+  alt text, responsive picture sources, stylesheets and all committed figure
+  files. It runs in CI and before every Pages deploy.
+- **Benchmark check**: `scripts/check_benchmarks.py` now also parses the site
+  table and checks each row against `docs/benchmarks.md`.
+
+### Changed
+
+- **Project site**: `site/index.html` now presents the full workspace instead of
+  only the figure showcase: a workspace map, nine tool cards grouped by layer,
+  the plotforge figures as a dedicated showcase, a verification summary, the
+  dependency shape and a responsive repository map. CSS loads as separate
+  tokens, base and page layers with no `@import`; `site/README.md` documents the
+  structure. Design notes for `numforge`, `statforge`, `geoproj` and
+  `learnforge` now match the actual 0.1 Python bindings surface.
 
 ## [0.1.0] - 2026-12-17
 

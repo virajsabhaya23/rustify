@@ -1,6 +1,6 @@
 # Design: `learnforge` — scikit-learn-shaped ML in Rust
 
-Owner: ML agent · Status: 0.1 spec, frozen · Contract: `docs/api-contracts.md` §8
+Owner: ML agent · Status: 0.1 built (experimental, outside the release set) · Contract: `docs/api-contracts.md` §8
 
 ## Problem
 
@@ -58,8 +58,7 @@ let best = GridSearch::new(param_grid! { "logistic.c" => [0.01, 0.1, 1.0, 10.0] 
 | `model_selection` | `KFold`, `StratifiedKFold`, `train_test_split`, `cross_val_score`, `cross_val_predict`, `GridSearch` |
 
 `Table` is intentionally simple (no arrow, no polars dependency): the crate must
-stay usable from a `no_std`-adjacent WASM build and from PyO3 without a C data
-interface.
+stay usable from a future WASM build and from PyO3 without a C data interface.
 
 ## Why it is differentiated
 
@@ -80,17 +79,16 @@ serialisation (`serde` support is roadmap). Not stubbed, not faked.
 
 ## Python interop
 
-`bindings/python` exposes `learnforge.Pipeline` with `fit/predict/predict_proba`
-and `cross_val_score`, accepting `numpy.ndarray` (C-contiguous `f64`) and
-returning `numpy.ndarray`. This lets a Python team move one hot path (grid
-search, which is embarrassingly parallel via `rayon`) to Rust without rewriting
-the model.
+`learnforge` is not exposed in the 0.1 Python bindings, and it is outside the
+0.1 release set. A `Pipeline` binding is a 0.2 idea; until then this crate is
+Rust-only.
 
 ## WASM / native
 
-No I/O, no threads required (`rayon` is a default feature; `--no-default-features`
-gives a single-threaded build that compiles to `wasm32-unknown-unknown`).
-Deterministic seeds make WASM and native results identical.
+Not claimed as WASM-ready in 0.1: `rand`/`getrandom` need an explicit backend on
+`wasm32-unknown-unknown`. `--no-default-features` removes `rayon` for a
+single-threaded native build; deterministic seeds keep results identical across
+targets if a WASM backend is added.
 
 ## Benchmarks it must beat
 

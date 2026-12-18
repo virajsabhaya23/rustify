@@ -99,6 +99,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo run --quiet -p plotforge --example showcase -- --check
 
+  site:
+    name: site structure check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_site.py
+
   test-serde:
     name: test (serde feature)
     runs-on: ubuntu-latest

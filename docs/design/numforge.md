@@ -1,6 +1,6 @@
 # Design: `numforge` — SciPy-shaped numerics for Rust
 
-Owner: Numerics agent · Status: 0.1 spec, frozen · Contract: `docs/api-contracts.md` §6
+Owner: Numerics agent · Status: 0.1 built · Contract: `docs/api-contracts.md` §6
 
 ## Problem
 
@@ -81,16 +81,16 @@ quadrature, stiff ODEs (BDF/Radau) — listed in `ROADMAP.md`, not stubbed.
 
 ## Python interop
 
-`bindings/python` exposes `numforge.integrate`, `numforge.special.*`,
-`numforge.optimize.minimize` and `numforge.dist.*` through PyO3; arrays cross the
-boundary as `numpy.float64` memoryviews, inputs only (no zero-copy guarantees in
-0.1). `maturin develop` builds it; the wheel is `abi3-py39`.
+`bindings/python` exposes three `numforge` entry points in 0.1: `erf`,
+`ln_gamma` and `normal_cdf` (with optional `mu` and `sigma`). Quadrature, ODEs,
+optimisation, interpolation and array distributions are not exposed in 0.1;
+the wheel is `abi3-py39` and accepts scalar Python floats only.
 
 ## WASM / native
 
-Pure `f64` math, no threads, no I/O outside `std` — compiles to
-`wasm32-unknown-unknown` unchanged. `sqrt`/`ln`/`exp` come from `std`, which
-maps to WASM intrinsics.
+Not claimed as WASM-ready in 0.1. `numforge` depends on `rand`/`getrandom`,
+which needs an explicit backend on `wasm32-unknown-unknown`; native is the
+supported target, and WASM support is a roadmap item.
 
 ## Benchmarks it must win
 

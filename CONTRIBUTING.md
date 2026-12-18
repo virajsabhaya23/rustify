@@ -37,6 +37,7 @@ cargo test --workspace --features serde
 cargo run --quiet -p plotforge --example showcase -- --check
 cargo deny check
 python3 scripts/check_benchmarks.py
+python3 scripts/check_site.py
 ```
 
 Check every committed Python reference fixture against its pinned scientific

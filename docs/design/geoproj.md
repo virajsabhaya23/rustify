@@ -68,8 +68,8 @@ Ellipsoidal/PROJ-exact variants, datum shifts, interrupted/composite projections
 
 ## Python interop
 
-`plotforge.Figure.geo()` in the Python bindings accepts a projection name and
-lon/lat arrays; `geoproj` itself is not exposed separately in 0.1.
+No direct Python binding in 0.1. `geoproj` is used through `plotforge`'s
+geographic axes; a Python `Figure.geo()` API is a 0.2 item.
 
 ## WASM and native
 
