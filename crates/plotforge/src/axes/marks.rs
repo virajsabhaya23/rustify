@@ -372,13 +372,19 @@ pub(super) fn draw_layer(
         }
         LayerKind::Annotate { x, y, text, dx, dy } => {
             if let (Some(px), Some(py)) = (prepared.x.forward(*x), prepared.y.forward(*y)) {
+                let text_color = layer.style.color.map_or(theme.axis_text, |base| {
+                    layer
+                        .style
+                        .alpha
+                        .map_or(base, |alpha| base.with_alpha(alpha))
+                });
                 out.push(text_primitive(
                     px + dx,
                     py + dy,
                     text,
                     theme.tick_size,
                     theme.face,
-                    theme.axis_text,
+                    text_color,
                     Anchor::Start,
                     0.0,
                 ));

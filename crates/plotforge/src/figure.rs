@@ -81,6 +81,7 @@ pub struct Figure {
     height: f64,
     theme: Theme,
     title: Option<String>,
+    subtitle: Option<String>,
     rows: usize,
     cols: usize,
     axes: Vec<Axes>,
@@ -107,6 +108,7 @@ impl Figure {
             height: inches(height_in),
             theme: Theme::paper(),
             title: None,
+            subtitle: None,
             rows: 1,
             cols: 1,
             axes: vec![Axes::new()],
@@ -126,6 +128,25 @@ impl Figure {
     #[must_use]
     pub fn title(mut self, text: impl Into<String>) -> Self {
         self.title = Some(text.into());
+        self
+    }
+
+    /// Set the figure subtitle, drawn centred below the title.
+    ///
+    /// The subtitle reserves its own space above the panels, so the titles and
+    /// panels never overlap. Without a subtitle the layout is unchanged.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let svg = Figure::new(4.0, 3.0)
+    ///     .title("Global temperature")
+    ///     .subtitle("Annual mean, 1880–2025")
+    ///     .svg();
+    /// assert!(svg.contains("Annual mean"));
+    /// ```
+    #[must_use]
+    pub fn subtitle(mut self, text: impl Into<String>) -> Self {
+        self.subtitle = Some(text.into());
         self
     }
 
@@ -232,6 +253,23 @@ impl Figure {
                 Anchor::Middle,
             ));
             let used = size * 1.7;
+            area.y += used;
+            area.h = (area.h - used).max(1.0);
+        }
+
+        if let Some(subtitle) = &self.subtitle {
+            let size = (self.theme.title_size * 1.08).max(1.0);
+            let baseline = area.y + size * 0.8;
+            scene.push(text(
+                self.width * 0.5,
+                baseline,
+                subtitle,
+                size,
+                &self.theme,
+                self.theme.axis_text,
+                Anchor::Middle,
+            ));
+            let used = size * 1.55;
             area.y += used;
             area.h = (area.h - used).max(1.0);
         }
@@ -367,6 +405,17 @@ mod tests {
         titled.title = Some("Result".into());
         let with_title = titled.scene();
         assert!(with_title.op_count() > plain.op_count());
+    }
+
+    #[test]
+    fn subtitle_takes_its_own_space_below_the_title() {
+        let plain = Figure::new(4.0, 3.0).title("Result");
+        let subtitled = Figure::new(4.0, 3.0).title("Result").subtitle("Detail");
+        let plain_scene = plain.scene();
+        let subtitle_scene = subtitled.scene();
+        assert!(subtitle_scene.op_count() > plain_scene.op_count());
+        let svg = subtitled.svg();
+        assert!(svg.contains("Detail"));
     }
 
     #[test]

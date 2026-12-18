@@ -35,8 +35,11 @@
         </div>
       </div>
       <figure class="sheet hero-sheet">
-        <img src="./figures/damped-oscillation.svg" width="499" height="317" alt="Line and scatter chart titled Damped oscillation, with a damped sine curve and sample points." fetchpriority="high">
-        <figcaption>Golden line and scatter figure in SVG. <a href="./figures/damped-oscillation.pdf">Open the same figure as PDF</a>.</figcaption>
+        <picture>
+          <source media="(max-width: 40rem)" srcset="./figures/keeling-curve-mobile.svg">
+          <img class="fig-keeling" src="./figures/keeling-curve.svg" width="446" height="295" alt="Line chart titled Atmospheric CO2 keeps climbing. Monthly mean CO2 at Mauna Loa and its seasonally corrected trend rise from about 315 ppm in 1958 to 431.13 ppm in November 2026." fetchpriority="high">
+        </picture>
+        <figcaption>The Keeling Curve: NOAA Mauna Loa monthly mean CO₂ and seasonally corrected trend, 1958 to November 2026. <a href="./figures/keeling-curve.pdf">Open as PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
       </figure>
     </div>
   </section>
@@ -50,24 +53,30 @@
       <figure class="code-figure">
         <pre><code>use plotforge::{Color, Figure, Theme};
 
-let x: Vec&lt;f64&gt; = (0..200).map(|i| f64::from(i) / 20.0).collect();
-let y: Vec&lt;f64&gt; = x.iter().map(|v| v.sin() * (-v / 6.0).exp()).collect();
-
-let mut fig = Figure::new(6.0, 3.6)
-    .theme(Theme::paper())
-    .title("Damped response");
+// decimal, average, trend, decades and years come from the Keeling CSV.
+let mut fig = Figure::new(6.2, 4.1)
+    .theme(Theme::press())
+    .title("Atmospheric CO2 keeps climbing")
+    .subtitle("Mauna Loa monthly mean and trend, 1958-2026");
 fig.axes(0)
-    .line(&amp;x, &amp;y)
-    .color(Color::hex("#0072B2"))
-    .label("response");
+    .line(&amp;decimal, &amp;average)
+    .color(Color::hex("#6d8199"))
+    .label("Monthly mean");
 fig.axes(0)
-    .set_xlabel("time $t$ (s)")
-    .legend(true)
-    .grid(true);
+    .line(&amp;decimal, &amp;trend)
+    .color(Color::hex("#1f4e79"))
+    .width(2.0)
+    .label("Seasonally corrected");
+fig.axes(0)
+    .set_ylabel("CO2 concentration (ppm)")
+    .set_xticks(decades)
+    .set_xticklabels(&amp;years)
+    .grid(true)
+    .x_grid(false);
 
-fig.save_svg("figure.svg")?;
-fig.save_pdf("figure.pdf")?;</code></pre>
-        <figcaption>One scene, two outputs.</figcaption>
+fig.save_svg("keeling-curve.svg")?;
+fig.save_pdf("keeling-curve.pdf")?;</code></pre>
+        <figcaption>One scene, two outputs. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read the full showcase example</a>.</figcaption>
       </figure>
     </div>
   </section>
@@ -76,25 +85,34 @@ fig.save_pdf("figure.pdf")?;</code></pre>
     <div class="container">
       <header class="stage-head">
         <h2 id="stage2-title">2.0 Render both formats.</h2>
-        <p class="lead">One scene produces vector SVG and PDF, byte-identical on every run.</p>
+        <p class="lead">One scene produces vector SVG and PDF, byte-identical on every run. These five figures use real open data.</p>
       </header>
       <div class="showcase">
         <figure class="sheet showcase-lead">
-          <img src="./figures/colour-bars.svg" width="691" height="499" loading="lazy" alt="Four panels showing colour bars for a heatmap, 2D histogram, hexbin and contour, each with its own colour scale.">
-          <figcaption>Colour bars, 2D histogram, hexbin and contour marks from one scene.</figcaption>
+          <picture>
+            <source media="(max-width: 60rem)" srcset="./figures/temperature-anomaly-mobile.svg">
+            <img class="fig-temperature" src="./figures/temperature-anomaly.svg" width="792" height="331" loading="lazy" alt="Bar chart titled The last decade is the warmest on record. Annual global temperature anomalies from 1880 to 2025 shift from mostly negative to strongly positive, with a rising 10-year mean and 2025 at 1.19 degrees Celsius above the 1951-1980 average.">
+          </picture>
+          <figcaption>Annual global surface temperature anomaly from NASA GISTEMP v4, 1880–2025, with a 10-year running mean. <a href="./figures/temperature-anomaly.pdf">PDF</a> · <a href="https://data.giss.nasa.gov/gistemp/">NASA GISS</a>.</figcaption>
         </figure>
         <div class="showcase-pair">
           <figure class="sheet">
-            <img src="./figures/violin-density.svg" width="441" height="288" loading="lazy" alt="Violin plot titled Distribution by site with three violin shapes and median ticks.">
-            <figcaption>Violin marks use a Gaussian KDE with Scott’s bandwidth.</figcaption>
+            <picture>
+              <source media="(max-width: 40rem)" srcset="./figures/penguin-bill-shape-mobile.svg">
+              <img class="fig-penguin" src="./figures/penguin-bill-shape.svg" width="446" height="310" loading="lazy" alt="Scatter plot titled Bill shape separates three penguin species. Adélie penguins cluster at short, deep bills, Chinstrap at long, deep bills, and Gentoo at long, shallow bills.">
+            </picture>
+            <figcaption>Palmer Penguins bill length and depth for 342 birds, 2007–2009. Colour and marker shape separate Adélie, Chinstrap and Gentoo. <a href="./figures/penguin-bill-shape.pdf">PDF</a> · <a href="https://allisonhorst.github.io/palmerpenguins/">Dataset (CC0)</a>.</figcaption>
           </figure>
           <figure class="sheet">
-            <img src="./figures/polar-response.svg" width="422" height="422" loading="lazy" alt="Polar chart titled Angular response with two closed curves, sample points and degree labels around the circle.">
-            <figcaption>Polar axes: radians on x, radius on y, labels in degrees.</figcaption>
+            <picture>
+              <source media="(max-width: 40rem)" srcset="./figures/pendulum-damping-mobile.svg">
+              <img class="fig-pendulum" src="./figures/pendulum-damping.svg" width="446" height="310" loading="lazy" alt="Line chart titled Paper baffles drain a pendulum's swing faster. Three decay curves show air only at 67 percent of the first swing after 100 peaks, small paper baffle at 30 percent, and large paper baffle at 20 percent.">
+            </picture>
+            <figcaption>Peak swing of a 0.33 m pendulum in air and with two paper baffles, normalised to the first peak of each run. <a href="./figures/pendulum-damping.pdf">PDF</a> · <a href="https://github.com/EnzeXu/Damped_Pendulum_Dataset">Dataset (Apache 2.0)</a>.</figcaption>
           </figure>
         </div>
       </div>
-      <p class="fine-note">All three are committed golden outputs. <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge/tests/golden">Browse the 18 SVG and PDF pairs</a>.</p>
+      <p class="fine-note">All five figures render from committed CSV data with one Rust example. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read showcase.rs</a> · <a href="https://github.com/virajsabhaya23/rustify/blob/main/site/data/README.md">Data sources and licences</a> · <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge/tests/golden">Browse the 18 golden SVG and PDF pairs</a>.</p>
     </div>
   </section>
 
@@ -208,19 +226,23 @@ fig.save_pdf("figure.pdf")?;</code></pre>
   <section class="close" id="start" aria-labelledby="start-title">
     <div class="container close-grid">
       <div class="close-copy">
-        <h2 id="start-title">Run the gallery.</h2>
-        <p class="lead">Clone the repository and render ten figures in SVG and PDF.</p>
+        <h2 id="start-title">Run the showcase.</h2>
+        <p class="lead">Clone the repository and render the five figures into target/showcase.</p>
         <pre class="command"><code>git clone https://github.com/virajsabhaya23/rustify.git
 cd rustify
-cargo run -p plotforge --example gallery</code></pre>
+cargo run -p plotforge --example showcase</code></pre>
+        <p class="fine-note">Use <code>-- --write</code> to refresh <code>site/figures</code>, or <code>-- --check</code> to verify the committed copies.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify/releases/tag/v0.1.0">Download v0.1.0</a>
           <a class="btn" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
         </div>
       </div>
       <figure class="sheet close-sheet">
-        <img src="./figures/stream-traffic.svg" width="499" height="307" loading="lazy" alt="Stream graph titled Traffic by channel with four coloured bands and a legend.">
-        <figcaption>Golden stream graph, rendered from the same scene.</figcaption>
+        <picture>
+          <source media="(max-width: 40rem)" srcset="./figures/co2-seasonal-heatmap-mobile.svg">
+          <img class="fig-heatmap" src="./figures/co2-seasonal-heatmap.svg" width="533" height="313" loading="lazy" alt="Heatmap titled The CO2 seasonal swing is growing. Months run from January to December and years from 1959 to 2025. May is above the seasonal trend and October is below it, with stronger colour contrast in recent decades.">
+        </picture>
+        <figcaption>Monthly CO₂ mean minus the seasonally corrected trend at Mauna Loa, 1959–2025. <a href="./figures/co2-seasonal-heatmap.pdf">PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
       </figure>
     </div>
   </section>
@@ -230,7 +252,7 @@ cargo run -p plotforge --example gallery</code></pre>
     <div class="footer-letter">
       <p class="signoff">rustify</p>
       <p>Source, issues and release notes live on GitHub. The repository is dual-licensed under MIT or Apache-2.0.</p>
-      <p class="footer-date"><time datetime="2026-12-17">17 December 2026</time></p>
+      <p class="footer-date"><time datetime="2026-12-18">18 December 2026</time></p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <a href="https://github.com/virajsabhaya23/rustify">GitHub</a>

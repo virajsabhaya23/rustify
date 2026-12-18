@@ -90,6 +90,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  showcase:
+    name: showcase figures check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --quiet -p plotforge --example showcase -- --check
+
   test-serde:
     name: test (serde feature)
     runs-on: ubuntu-latest

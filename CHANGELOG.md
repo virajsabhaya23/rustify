@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) once the public API stabilises.
 
+## [Unreleased]
+
+### Added
+
+- **`plotforge`**: `Theme::press()` editorial theme with an accessible
+  palette, `Figure::subtitle()`, separate x/y grid switches (`x_grid`,
+  `y_grid`) that gate both major and minor grid lines, custom tick labels
+  (`set_xticklabels`, `set_yticklabels`), annotation offsets
+  (`annotate_offset`) and annotation colour overrides.
+- **Site showcase**: five real-data figures (Keeling Curve, GISTEMP temperature
+  anomaly, Palmer Penguins bill shape, damped pendulum peaks, CO2 seasonal
+  heatmap) rendered from committed CSV files by the `showcase` example, with
+  PDFs and narrow-screen SVG variants. Data provenance, checksums,
+  `scripts/extract_pendulum_peaks.py` and
+  `docs/design/showcase-figures.md` record how they were chosen and built.
+  Pull-request CI and the Pages workflow verify the committed figures with
+  `--check`.
+
 ## [0.1.0] - 2026-12-17
 
 First public source release. The workspace crates are not published to crates.io

@@ -811,6 +811,7 @@ fn every_theme_renders() {
         Theme::dark(),
         Theme::minimal(),
         Theme::economist(),
+        Theme::press(),
     ] {
         let mut fig = Figure::new(3.6, 2.4).theme(theme.clone());
         fig.axes(0)

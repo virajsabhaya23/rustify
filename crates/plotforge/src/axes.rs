@@ -64,6 +64,14 @@ pub struct Axes {
     pub legend_pos: LegendPos,
     /// Whether to draw the grid.
     pub show_grid: bool,
+    /// Whether to draw vertical grid lines when the grid is on.
+    pub show_x_grid: bool,
+    /// Whether to draw horizontal grid lines when the grid is on.
+    pub show_y_grid: bool,
+    /// Explicit x tick labels; `None` derives them.
+    pub xticklabels: Option<Vec<String>>,
+    /// Explicit y tick labels; `None` derives them.
+    pub yticklabels: Option<Vec<String>>,
     /// Draw minor ticks on a linear axis. Log axes always draw their `2…9`
     /// minors, and explicit ticks suppress minors. Off by default.
     pub show_minor_ticks: bool,
@@ -113,6 +121,10 @@ impl Axes {
             show_legend: true,
             legend_pos: LegendPos::Best,
             show_grid: false,
+            show_x_grid: true,
+            show_y_grid: true,
+            xticklabels: None,
+            yticklabels: None,
             show_minor_ticks: false,
             show_minor_grid: false,
             x_format: TickFormat::Auto,
@@ -591,6 +603,38 @@ impl Axes {
         })
     }
 
+    /// Add a text annotation with an explicit label offset in points.
+    ///
+    /// The text baseline starts `dx` points right and `dy` points down from
+    /// the scaled data point, so negative `dy` lifts the label. Use
+    /// [`Layer::color`] to set the label colour.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).line(&[0.0, 1.0], &[0.0, 1.0]);
+    /// fig.axes(0).annotate_offset(1.0, 1.0, -30.0, -6.0, "peak");
+    /// assert!(fig.svg().contains("peak"));
+    /// ```
+    pub fn annotate_offset(
+        &mut self,
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+        text: impl Into<String>,
+    ) -> &mut Layer {
+        let dx = if dx.is_finite() { dx } else { 4.0 };
+        let dy = if dy.is_finite() { dy } else { -4.0 };
+        self.push(LayerKind::Annotate {
+            x,
+            y,
+            text: text.into(),
+            dx,
+            dy,
+        })
+    }
+
     /// Add geographic polylines (degrees) for the active projection.
     pub fn geo_line(&mut self, lines: Vec<Vec<geoproj::LonLat>>) -> &mut Layer {
         self.push(LayerKind::GeoLine { lines })
@@ -699,6 +743,18 @@ impl Axes {
         self
     }
 
+    /// Show or hide vertical grid lines. The grid must also be on.
+    pub fn x_grid(&mut self, on: bool) -> &mut Self {
+        self.show_x_grid = on;
+        self
+    }
+
+    /// Show or hide horizontal grid lines. The grid must also be on.
+    pub fn y_grid(&mut self, on: bool) -> &mut Self {
+        self.show_y_grid = on;
+        self
+    }
+
     /// Draw minor ticks on a linear axis.
     ///
     /// The positions follow matplotlib's `AutoMinorLocator`: 5 subdivisions
@@ -738,6 +794,42 @@ impl Axes {
     /// Set explicit y ticks.
     pub fn set_yticks(&mut self, values: Vec<f64>) -> &mut Self {
         self.yticks = Some(values);
+        self
+    }
+
+    /// Replace x tick labels in order, starting from the first tick.
+    ///
+    /// Pair this with [`Axes::set_xticks`] to label chosen positions, for
+    /// example month names or decade years. Missing entries keep the numeric
+    /// labels; extra entries are ignored.
+    ///
+    /// ```
+    /// use plotforge::Figure;
+    /// let mut fig = Figure::new(3.0, 2.0);
+    /// fig.axes(0).line(&[0.0, 1.0, 2.0], &[0.0, 1.0, 0.5]);
+    /// fig.axes(0)
+    ///     .set_xticks(vec![0.0, 1.0, 2.0])
+    ///     .set_xticklabels(&["A", "B", "C"]);
+    /// assert!(fig.svg().contains(">B<"));
+    /// ```
+    pub fn set_xticklabels<S: AsRef<str>>(&mut self, labels: &[S]) -> &mut Self {
+        self.xticklabels = Some(
+            labels
+                .iter()
+                .map(|label| label.as_ref().to_string())
+                .collect(),
+        );
+        self
+    }
+
+    /// Replace y tick labels in order, starting from the first tick.
+    pub fn set_yticklabels<S: AsRef<str>>(&mut self, labels: &[S]) -> &mut Self {
+        self.yticklabels = Some(
+            labels
+                .iter()
+                .map(|label| label.as_ref().to_string())
+                .collect(),
+        );
         self
     }
 
@@ -1007,6 +1099,16 @@ impl Axes {
                 x_minor.clear();
             }
         }
+        if let Some(labels) = &self.xticklabels {
+            for (label, custom) in x_labels.iter_mut().zip(labels) {
+                label.clone_from(custom);
+            }
+        }
+        if let Some(labels) = &self.yticklabels {
+            for (label, custom) in y_labels.iter_mut().zip(labels) {
+                label.clone_from(custom);
+            }
+        }
 
         let face = theme.face;
         let y_label_width = y_labels
@@ -1196,23 +1298,11 @@ impl Axes {
         if self.show_grid {
             if let Some(grid_color) = theme.grid {
                 let stroke = StrokeStyle::new(theme.grid_width, grid_color);
-                for value in &prepared.x_positions {
-                    if let Some(px) = prepared.x.forward(*value) {
-                        scene.push(Primitive::segment(
-                            (px, panel.y),
-                            (px, panel.bottom()),
-                            stroke.clone(),
-                        ));
-                    }
+                if self.show_x_grid {
+                    draw_grid_lines(scene, &prepared, &prepared.x_positions, true, &stroke);
                 }
-                for value in &prepared.y_positions {
-                    if let Some(py) = prepared.y.forward(*value) {
-                        scene.push(Primitive::segment(
-                            (panel.x, py),
-                            (panel.right(), py),
-                            stroke.clone(),
-                        ));
-                    }
+                if self.show_y_grid {
+                    draw_grid_lines(scene, &prepared, &prepared.y_positions, false, &stroke);
                 }
             }
         }
@@ -1221,23 +1311,11 @@ impl Axes {
             if let Some(grid_color) = theme.grid {
                 let stroke =
                     StrokeStyle::new((theme.grid_width * 0.5).max(0.2), grid_color.fade(0.55));
-                for value in &prepared.x_minor {
-                    if let Some(px) = prepared.x.forward(*value) {
-                        scene.push(Primitive::segment(
-                            (px, panel.y),
-                            (px, panel.bottom()),
-                            stroke.clone(),
-                        ));
-                    }
+                if self.show_x_grid {
+                    draw_grid_lines(scene, &prepared, &prepared.x_minor, true, &stroke);
                 }
-                for value in &prepared.y_minor {
-                    if let Some(py) = prepared.y.forward(*value) {
-                        scene.push(Primitive::segment(
-                            (panel.x, py),
-                            (panel.right(), py),
-                            stroke.clone(),
-                        ));
-                    }
+                if self.show_y_grid {
+                    draw_grid_lines(scene, &prepared, &prepared.y_minor, false, &stroke);
                 }
             }
         }
@@ -1305,10 +1383,39 @@ impl Axes {
     }
 }
 
+fn draw_grid_lines(
+    scene: &mut Scene,
+    prepared: &Prepared,
+    positions: &[f64],
+    vertical: bool,
+    stroke: &StrokeStyle,
+) {
+    let panel = prepared.panel;
+    for value in positions {
+        if vertical {
+            if let Some(px) = prepared.x.forward(*value) {
+                scene.push(Primitive::segment(
+                    (px, panel.y),
+                    (px, panel.bottom()),
+                    stroke.clone(),
+                ));
+            }
+        } else if let Some(py) = prepared.y.forward(*value) {
+            scene.push(Primitive::segment(
+                (panel.x, py),
+                (panel.right(), py),
+                stroke.clone(),
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ticks::text_metrics;
     use super::*;
+    use crate::canvas::PathOp;
+    use crate::{Color, Figure};
 
     fn axes_with_line() -> Axes {
         let mut axes = Axes::new();
@@ -1361,6 +1468,130 @@ mod tests {
             .unwrap();
         assert_eq!(prepared.x_labels, vec!["north", "south", "east"]);
         assert_eq!(prepared.x_positions, vec![0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn explicit_tick_labels_replace_labels_in_order() {
+        let mut axes = axes_with_line();
+        axes.set_xticks(vec![0.0, 1.0, 2.0])
+            .set_xticklabels(&["a", "b"]);
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
+            .unwrap();
+        assert_eq!(prepared.x_labels, vec!["a", "b", "2"]);
+        axes.set_yticks(vec![0.0, 2.0, 4.0])
+            .set_yticklabels(&["low", "mid", "high"]);
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 300.0, 200.0), &Theme::paper())
+            .unwrap();
+        assert_eq!(prepared.y_labels, vec!["low", "mid", "high"]);
+    }
+
+    fn grid_line_counts(axes: &Axes, theme: &Theme) -> (usize, usize) {
+        let prepared = axes
+            .prepare(Rect::new(0.0, 0.0, 320.0, 220.0), theme)
+            .unwrap();
+        let mut scene = Scene::new(320.0, 220.0);
+        axes.draw(prepared, &mut scene, theme);
+        let grid = theme.grid.expect("theme has a grid colour");
+        let mut vertical = 0usize;
+        let mut horizontal = 0usize;
+        for primitive in &scene.primitives {
+            let Primitive::Path {
+                ops,
+                stroke: Some(stroke),
+                ..
+            } = primitive
+            else {
+                continue;
+            };
+            if (stroke.color.r, stroke.color.g, stroke.color.b) != (grid.r, grid.g, grid.b) {
+                continue;
+            }
+            if let (Some(PathOp::MoveTo(x1, y1)), Some(PathOp::LineTo(x2, y2))) =
+                (ops.first(), ops.get(1))
+            {
+                if (x1 - x2).abs() < 1e-9 {
+                    vertical += 1;
+                } else if (y1 - y2).abs() < 1e-9 {
+                    horizontal += 1;
+                }
+            }
+        }
+        (vertical, horizontal)
+    }
+
+    #[test]
+    fn grid_switches_gate_major_and_minor_lines() {
+        let theme = Theme::press();
+        let mut axes = axes_with_line();
+        axes.grid(true);
+        let (vertical, horizontal) = grid_line_counts(&axes, &theme);
+        assert!(vertical > 0 && horizontal > 0);
+        let mut no_x = axes.clone();
+        no_x.x_grid(false);
+        let (vertical, horizontal) = grid_line_counts(&no_x, &theme);
+        assert_eq!(vertical, 0);
+        assert!(horizontal > 0);
+        let mut no_y = axes.clone();
+        no_y.y_grid(false);
+        let (vertical, horizontal) = grid_line_counts(&no_y, &theme);
+        assert!(vertical > 0);
+        assert_eq!(horizontal, 0);
+
+        let mut minor = axes_with_line();
+        minor.minor_grid(true);
+        let (vertical, horizontal) = grid_line_counts(&minor, &theme);
+        assert!(vertical > 0 && horizontal > 0);
+        minor.x_grid(false);
+        let (vertical, horizontal) = grid_line_counts(&minor, &theme);
+        assert_eq!(vertical, 0);
+        assert!(horizontal > 0);
+        minor.y_grid(false);
+        assert_eq!(grid_line_counts(&minor, &theme), (0, 0));
+    }
+
+    fn find_text_by_color(primitives: &[Primitive], color: Color) -> Option<(f64, f64)> {
+        for primitive in primitives {
+            match primitive {
+                Primitive::Text {
+                    x,
+                    y,
+                    color: text_color,
+                    ..
+                } if *text_color == color => return Some((*x, *y)),
+                Primitive::Group { children, .. } => {
+                    if let Some(found) = find_text_by_color(children, color) {
+                        return Some(found);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn annotation_offset_and_color_reach_the_scene() {
+        let accent = Color::hex("#a3005a");
+        let mut base = Figure::new(4.0, 3.0).theme(Theme::press());
+        base.axes(0).line(&[0.0, 1.0], &[0.0, 1.0]);
+        base.axes(0)
+            .annotate_offset(0.5, 0.5, 0.0, 0.0, "peak")
+            .color(accent);
+        let base_pos = find_text_by_color(&base.scene().primitives, accent).unwrap();
+        let mut shifted = Figure::new(4.0, 3.0).theme(Theme::press());
+        shifted.axes(0).line(&[0.0, 1.0], &[0.0, 1.0]);
+        shifted
+            .axes(0)
+            .annotate_offset(0.5, 0.5, 12.0, -8.0, "peak")
+            .color(accent);
+        let shifted_pos = find_text_by_color(&shifted.scene().primitives, accent).unwrap();
+        assert!((shifted_pos.0 - base_pos.0 - 12.0).abs() < 1e-9);
+        assert!((shifted_pos.1 - base_pos.1 + 8.0).abs() < 1e-9);
+        let svg = shifted.svg();
+        assert!(svg.contains("peak"));
+        assert!(svg.contains("#a3005a"));
     }
 
     #[test]
