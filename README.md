@@ -200,10 +200,11 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   after a round-trip (`--features serde`).
 * **CI**: GitHub Actions runs on every push to `main` and every pull request.
   It checks formatting, clippy, rustdoc (default and all features), workspace
-  tests (default and `serde`), the showcase-figure `--check`, the
-  benchmark-table check, all 16 Python reference `--check` scripts, the WASM
-  build, `cargo deny`, and the Python bindings wheel build and smoke test.
-  The Pages workflow also checks the committed showcase figures before deploy.
+  tests (default and `serde`), the showcase-figure `--check`, the site
+  structure check, the benchmark-table check, all 16 Python reference `--check`
+  scripts, the WASM build, `cargo deny`, and the Python bindings wheel build
+  and smoke test. The Pages workflow also checks the committed showcase figures
+  and the site structure before deploy.
   Both workflows can also be run manually.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
@@ -225,6 +226,7 @@ cargo test --workspace
 cargo test --workspace --features serde
 cargo deny check
 python3 scripts/check_benchmarks.py
+python3 scripts/check_site.py
 ```
 
 ## What does not work (yet)
@@ -271,7 +273,7 @@ and pull request. See [`bindings/python/README.md`](bindings/python/README.md).
 
 ```
 .github/          CI and Pages workflows, issue/PR templates
-site/             GitHub Pages project site
+site/             GitHub Pages project site (see site/README.md)
 crates/           the seven libraries + benchcmp
 docs/
   gap-analysis.md the evidence behind the selection

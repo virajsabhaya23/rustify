@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rustify | Native Rust for scientific figures and numerics</title>
-<meta name="description" content="rustify renders publication-grade SVG and PDF figures, numerics, statistics and live dashboards in native Rust, with no Python or LaTeX runtime.">
+<title>rustify | Native Rust tools for the scientific stack</title>
+<meta name="description" content="rustify is a workspace of native Rust crates for figures, dashboards, math layout, map projections, numerics, statistics and machine learning.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./base.css">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body id="top">
@@ -17,41 +19,298 @@
   <div class="container nav-row">
     <a class="wordmark" href="#top" aria-label="rustify home">rustify</a>
     <nav class="site-nav" aria-label="Primary">
-      <a href="#outputs">Outputs</a>
-      <a href="#crates">Crates</a>
-      <a class="nav-action" href="https://github.com/virajsabhaya23/rustify">Clone</a>
+      <a href="#tools">Tools</a>
+      <a href="#showcase">Showcase</a>
+      <a href="#verification">Verification</a>
+      <a href="#project">Project</a>
     </nav>
+    <a class="nav-action" href="https://github.com/virajsabhaya23/rustify">Source</a>
   </div>
 </header>
 <main id="main">
-  <section class="hero" aria-labelledby="hero-title">
+  <section class="hero" id="overview" aria-labelledby="hero-title">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <h1 id="hero-title">Figures that print the same everywhere.</h1>
-        <p class="lead">Publication-grade SVG and PDF figures from Rust, with no Python runtime.</p>
+        <p class="eyebrow">Native Rust · 0.1 source release</p>
+        <h1 id="hero-title">Small tools for the scientific stack.</h1>
+        <p class="lead">Seven library crates in native Rust: figures, dashboards, math layout, maps, numerics, statistics and machine learning. The Rust crates need no Python or LaTeX runtime, and the workspace forbids unsafe code.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
-          <a class="btn" href="#outputs">See the outputs</a>
+          <a class="btn btn-primary" href="#tools">Explore the tools</a>
+          <a class="btn" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
         </div>
+        <dl class="hero-facts" aria-label="Project facts">
+          <div><dt>Library crates</dt><dd>7</dd></div>
+          <div><dt>Tests</dt><dd>781</dd></div>
+          <div><dt>Golden pairs</dt><dd>18</dd></div>
+          <div><dt>Unsafe code</dt><dd>0</dd></div>
+        </dl>
       </div>
-      <figure class="sheet hero-sheet">
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./figures/keeling-curve-mobile.svg">
-          <img class="fig-keeling" src="./figures/keeling-curve.svg" width="446" height="295" alt="Line chart titled Atmospheric CO2 keeps climbing. Monthly mean CO2 at Mauna Loa and its seasonally corrected trend rise from about 315 ppm in 1958 to 431.13 ppm in November 2026." fetchpriority="high">
-        </picture>
-        <figcaption>The Keeling Curve: NOAA Mauna Loa monthly mean CO₂ and seasonally corrected trend, 1958 to November 2026. <a href="./figures/keeling-curve.pdf">Open as PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
+      <figure class="sheet stack-sheet" aria-labelledby="map-caption">
+        <div class="sheet-head">
+          <p class="sheet-title">Workspace map</p>
+          <p class="sheet-meta">9 pieces · 3 layers</p>
+        </div>
+        <div class="stack-layer">
+          <p class="stack-label">Figures and interfaces</p>
+          <ul class="stack-list">
+            <li><a href="#plotforge"><span class="stack-name">plotforge</span><span class="stack-role">SVG + PDF figures</span></a></li>
+            <li><a href="#plotforge-live"><span class="stack-name">plotforge-live</span><span class="stack-role">Server-rendered dashboards</span></a></li>
+            <li><a href="#mathtext"><span class="stack-name">mathtext</span><span class="stack-role">Math layout</span></a></li>
+            <li><a href="#geoproj"><span class="stack-name">geoproj</span><span class="stack-role">Map projections</span></a></li>
+          </ul>
+        </div>
+        <div class="stack-layer">
+          <p class="stack-label">Analysis</p>
+          <ul class="stack-list">
+            <li><a href="#numforge"><span class="stack-name">numforge</span><span class="stack-role">Numerics and distributions</span></a></li>
+            <li><a href="#statforge"><span class="stack-name">statforge</span><span class="stack-role">Formula inference</span></a></li>
+            <li><a href="#learnforge"><span class="stack-name">learnforge</span><span class="stack-role">ML glue <span class="stack-tag">experimental</span></span></a></li>
+          </ul>
+        </div>
+        <div class="stack-layer">
+          <p class="stack-label">Adoption and measurement</p>
+          <ul class="stack-list">
+            <li><a href="#python-bindings"><span class="stack-name">bindings/python</span><span class="stack-role">PyO3 bridge</span></a></li>
+            <li><a href="#benchcmp"><span class="stack-name">benchcmp</span><span class="stack-role">Timing harness</span></a></li>
+          </ul>
+        </div>
+        <figcaption id="map-caption">Each crate has one job. <a href="#project">See how the pieces fit together</a>.</figcaption>
       </figure>
     </div>
   </section>
 
-  <section class="stage stage-ink" id="build" aria-labelledby="stage1-title">
-    <div class="container stage-grid">
-      <div class="stage-copy">
-        <h2 id="stage1-title">1.0 Build the figure.</h2>
-        <p>Write one scene. plotforge turns it into SVG and PDF.</p>
+  <section class="stage" id="tools" aria-labelledby="tools-title">
+    <div class="container">
+      <header class="section-head">
+        <p class="eyebrow">1.0 · The toolkit</p>
+        <h2 id="tools-title">One workspace, nine pieces.</h2>
+        <p class="lead">The 0.1 release set has four products and two shared cores. One crate is experimental, one is a Python bridge and one is the timing harness. Every library crate has its own docs, tests and design note.</p>
+      </header>
+      <div class="legend" aria-label="Status key">
+        <span><span class="badge">Release</span> Product in the 0.1 release set</span>
+        <span><span class="badge badge-core">Shared core</span> Reusable library used by release crates</span>
+        <span><span class="badge badge-experimental">Experimental</span> Kept in the tree, outside the 0.1 release set</span>
+        <span><span class="badge badge-tool">Tool</span> Support crate or workspace, not a release library</span>
       </div>
-      <figure class="code-figure">
-        <pre><code>use plotforge::{Color, Figure, Theme};
+
+      <div class="tool-group">
+        <header class="group-head">
+          <h3>Figures and interfaces</h3>
+          <p>Build a figure, lay out its labels, project a map and render a dashboard. Two zero-dependency cores sit under plotforge.</p>
+        </header>
+        <div class="tool-grid tool-grid-2">
+          <article class="tool-card" id="plotforge" aria-labelledby="plotforge-name">
+            <header class="tool-head">
+              <h4 id="plotforge-name">plotforge</h4>
+              <span class="badge">Release</span>
+            </header>
+            <p class="tool-role">Publication figures in SVG and PDF from one scene graph.</p>
+            <p class="tool-body">One scene drives both vector backends, so SVG and PDF cannot drift. Output is byte-deterministic: the renderer reads no clock, no RNG and no hash-map order. Built on <a href="#mathtext">mathtext</a> and <a href="#geoproj">geoproj</a>.</p>
+            <ul class="tool-points">
+              <li>Lines, scatter, bars, histograms, box, violin, stream graphs, 2D histogram, hexbin, heatmap, contour, polar and geographic marks.</li>
+              <li>18 committed SVG and PDF golden pairs compared byte for byte, plus themes, colour bars, linear and log colour norms, custom tick labels and annotation offsets.</li>
+              <li>Optional <code>serde</code> scene cache with a versioned payload.</li>
+            </ul>
+            <p class="tool-limit">Limit: no built-in raster export; PDF uses base-14 fonts.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/plotforge.md">Design note</a>
+              <a href="#showcase">See the figures</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="plotforge-live" aria-labelledby="plotforge-live-name">
+            <header class="tool-head">
+              <h4 id="plotforge-live-name">plotforge-live</h4>
+              <span class="badge">Release</span>
+            </header>
+            <p class="tool-role">Server-rendered dashboards with no JavaScript build step.</p>
+            <p class="tool-body">Declare tables, plots, sliders, selects and checkboxes in Rust. Every request returns fresh SVG; the browser only swaps markup and posts widget state. Run a small HTTP/1.1 server or export a standalone HTML file. Built on plotforge.</p>
+            <ul class="tool-points">
+              <li>Tables, plots, widgets, callbacks, drag-to-zoom and hover tips for circle-marked plots.</li>
+              <li>Four routes: <code>/</code>, <code>/api/state</code>, <code>/api/update</code> and <code>/api/health</code>.</li>
+              <li>Bounded server: 1 MiB bodies, 16 KiB headers, 64 connections and 5 s timeouts.</li>
+            </ul>
+            <p class="tool-limit">Limit: request/response only; no WebSockets, auth, sessions or TLS. One document per process.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge-live">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/plotforge-live.md">Design note</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="mathtext" aria-labelledby="mathtext-name">
+            <header class="tool-head">
+              <h4 id="mathtext-name">mathtext</h4>
+              <span class="badge badge-core">Shared core</span>
+            </header>
+            <p class="tool-role">TeX-subset math layout for labels, without LaTeX.</p>
+            <p class="tool-body">Turns <code>$…$</code> strings into positioned text runs and strokes, using Adobe base-14 metrics for real label widths. It has no rendering backend and no dependencies; plotforge is the first consumer.</p>
+            <ul class="tool-points">
+              <li>Greek letters, operators, fractions, roots with indices, scripts, accents, <code>\left…\right</code>, styles and spacing.</li>
+              <li>Unknown commands degrade to literal text with warnings; a strict mode rejects them.</li>
+              <li>Zero dependencies; compiles to WASM.</li>
+            </ul>
+            <p class="tool-limit">Limit: no environments, matrices, colour or font packages. ASCII metrics are accurate to about 3%.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/mathtext">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/mathtext.md">Design note</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="geoproj" aria-labelledby="geoproj-name">
+            <header class="tool-head">
+              <h4 id="geoproj-name">geoproj</h4>
+              <span class="badge badge-core">Shared core</span>
+            </header>
+            <p class="tool-role">Eight map projections for static figures.</p>
+            <p class="tool-body">The small part of PROJ a figure needs: spherical forward and inverse transforms plus the sampling helpers a map requires. No C library, no data bundle and no dependencies.</p>
+            <ul class="tool-points">
+              <li>Equirectangular, Mercator, Albers, Lambert Conformal Conic, Robinson, Orthographic, Stereographic and Transverse Mercator.</li>
+              <li>Graticules, great-circle densification and antimeridian clipping.</li>
+              <li>Zero dependencies; compiles to WASM.</li>
+            </ul>
+            <p class="tool-limit">Limit: spherical formulas, not PROJ or EPSG-exact (about 0.1–0.3% of map width). Bring your own coastline data.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/geoproj">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/geoproj.md">Design note</a>
+            </footer>
+          </article>
+        </div>
+      </div>
+
+      <div class="tool-group">
+        <header class="group-head">
+          <h3>Analysis</h3>
+          <p>Verify numbers, fit models and compose estimators. numforge sits under statforge; learnforge stands alone.</p>
+        </header>
+        <div class="tool-grid tool-grid-3">
+          <article class="tool-card" id="numforge" aria-labelledby="numforge-name">
+            <header class="tool-head">
+              <h4 id="numforge-name">numforge</h4>
+              <span class="badge">Release</span>
+            </header>
+            <p class="tool-role">SciPy-shaped numerics with one error type.</p>
+            <p class="tool-body">Special functions, adaptive quadrature, ODEs, optimisation, roots, interpolation, distributions and dense linear algebra. Every fallible call returns one error type, and solvers report convergence and error estimates.</p>
+            <ul class="tool-points">
+              <li>Gauss–Kronrod 15/7 quadrature, Dormand–Prince 5(4) ODEs, Nelder–Mead, BFGS, Levenberg–Marquardt, Brent, bisection and Newton.</li>
+              <li>Nine distributions; cubic spline and PCHIP interpolation; Cholesky, QR, LU and condition number.</li>
+              <li>Accuracy targets from <code>1e-12</code> for special functions and distributions to <code>1e-8</code> for ODEs and optimisation, checked against 136 mpmath fixtures and 5 NumPy cases.</li>
+            </ul>
+            <p class="tool-limit">Limit: no sparse matrices, FFT, signal processing, multi-dimensional quadrature or stiff ODE solvers in 0.1.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/numforge">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/numforge.md">Design note</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="statforge" aria-labelledby="statforge-name">
+            <header class="tool-head">
+              <h4 id="statforge-name">statforge</h4>
+              <span class="badge">Release</span>
+            </header>
+            <p class="tool-role">Statsmodels-shaped inference with a formula interface.</p>
+            <p class="tool-body">Formula-based inference for Rust: a Wilkinson-style formula turns a data frame into a design matrix, then fits OLS, WLS or GLM. P-values come from numforge distributions, not a second set of probability kernels.</p>
+            <ul class="tool-points">
+              <li>Wilkinson formulas with <code>C()</code> treatment, sum, Helmert and polynomial contrasts, interactions, <code>poly()</code>, <code>log()</code> and <code>sqrt()</code>.</li>
+              <li>HC0–HC3 and cluster-robust standard errors; Gaussian, Binomial, Poisson and Gamma GLMs.</li>
+              <li>Sequential ANOVA, diagnostics, t and chi-square tests, ACF, PACF, ADF and ARIMA.</li>
+            </ul>
+            <p class="tool-limit">Limit: reduced-rank categorical coding only; ARIMA uses conditional sum of squares; no mixed-effects or survival models.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/statforge">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/statforge.md">Design note</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="learnforge" aria-labelledby="learnforge-name">
+            <header class="tool-head">
+              <h4 id="learnforge-name">learnforge</h4>
+              <span class="badge badge-experimental">Experimental</span>
+            </header>
+            <p class="tool-role">Scikit-learn-shaped glue with deterministic seeds.</p>
+            <p class="tool-body">The glue layer that makes estimators compose: one <code>Table</code>, transformers, pipelines, cross-validation, grid search and a metric suite with defined averaging. Experimental and outside the 0.1 release set.</p>
+            <ul class="tool-points">
+              <li>Transformers: scalers, one-hot, imputer, PCA, polynomial features and variance threshold.</li>
+              <li>Linear, ridge, lasso, logistic and softmax models; decision trees, random forests, k-nearest neighbours, naive Bayes and k-means.</li>
+              <li>K-fold and stratified k-fold, <code>cross_val_score</code>, <code>cross_val_predict</code>, <code>GridSearch</code> and metrics from accuracy and F1 to ROC AUC, log loss, R² and silhouette.</li>
+            </ul>
+            <p class="tool-limit">Limit: no gradient boosting, SVMs, neural networks, sparse inputs or serialisation. Ranked last in the gap analysis; kept outside the release set.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/learnforge">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/learnforge.md">Design note</a>
+            </footer>
+          </article>
+        </div>
+      </div>
+
+      <div class="tool-group">
+        <header class="group-head">
+          <h3>Adoption and measurement</h3>
+          <p>Move one part of a Python program to Rust, and measure what changed.</p>
+        </header>
+        <div class="tool-grid tool-grid-2">
+          <article class="tool-card" id="python-bindings" aria-labelledby="python-bindings-name">
+            <header class="tool-head">
+              <h4 id="python-bindings-name">Python bindings</h4>
+              <span class="badge badge-tool">Tool</span>
+            </header>
+            <p class="tool-role">Move one figure or hot path from Python to Rust.</p>
+            <p class="tool-body">A PyO3 and maturin module named <code>rustify</code>, kept in its own workspace so the Rust tests never need Python. One <code>abi3-py39</code> wheel covers CPython 3.9 and newer.</p>
+            <ul class="tool-points">
+              <li><code>rustify.Figure</code>: titles and labels, line, scatter, bar, histogram, legend and grid, with SVG and PDF strings or files.</li>
+              <li><code>erf</code>, <code>ln_gamma</code>, <code>normal_cdf</code> and <code>ols_summary(csv, formula)</code>.</li>
+              <li>CI builds the wheel, installs it and runs <code>test_bindings.py</code> on every push and pull request.</li>
+            </ul>
+            <p class="tool-limit">Limit: no NumPy zero-copy; 0.1 exposes the formatted OLS summary, not a result object.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/bindings/python">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/bindings/python/README.md">Bindings readme</a>
+            </footer>
+          </article>
+
+          <article class="tool-card" id="benchcmp" aria-labelledby="benchcmp-name">
+            <header class="tool-head">
+              <h4 id="benchcmp-name">benchcmp</h4>
+              <span class="badge badge-tool">Tool</span>
+            </header>
+            <p class="tool-role">Reproducible Rust versus Python timing harness.</p>
+            <p class="tool-body">Runs the same workloads as <code>scripts/python_baseline.py</code>: figures, quadrature, splines, ODEs, special functions, OLS, GLM, scalers, ROC AUC and random forests. It is a binary crate, not a library; criterion benchmarks cover the hot paths.</p>
+            <ul class="tool-points">
+              <li>Measures plotforge, numforge, statforge and learnforge.</li>
+              <li><code>scripts/check_benchmarks.py</code> checks the table arithmetic and cross-checks the README and site rows.</li>
+              <li>Method, noise and before-and-after history live in <code>docs/benchmarks.md</code>.</li>
+            </ul>
+            <p class="tool-limit">Caveat: timings are machine-specific; re-run both sides on one machine before comparing.</p>
+            <footer class="tool-links">
+              <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/benchcmp">Source</a>
+              <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Benchmarks</a>
+            </footer>
+          </article>
+        </div>
+      </div>
+      <p class="fine-note">Not on crates.io or PyPI yet. The Rust workspace needs Rust 1.85 or newer and has no Python or LaTeX runtime requirement. <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/gap-analysis.md">Read the gap analysis</a> for why these tools exist.</p>
+    </div>
+  </section>
+
+  <section class="stage stage-showcase" id="showcase" aria-labelledby="showcase-title">
+    <div class="container">
+      <header class="section-head section-head-split">
+        <div>
+          <p class="eyebrow">2.0 · plotforge showcase</p>
+          <h2 id="showcase-title">One scene, two vector formats, five real-data figures.</h2>
+        </div>
+        <p class="lead">plotforge is one crate in the workspace. These figures show its range: lines, bars, a three-group scatter, decay curves and a heatmap, all built from frozen open data and checked byte for byte in CI.</p>
+      </header>
+    </div>
+    <div class="code-band">
+      <div class="container stage-grid">
+        <div class="stage-copy">
+          <p class="eyebrow eyebrow-ink">How it works</p>
+          <h3>Write one scene. Save SVG and PDF.</h3>
+          <p>plotforge lays out one scene of primitives, then hands it to both backends. The SVG and PDF come from the same points.</p>
+        </div>
+        <figure class="code-figure">
+          <pre><code>use plotforge::{Color, Figure, Theme};
 
 // decimal, average, trend, decades and years come from the Keeling CSV.
 let mut fig = Figure::new(6.2, 4.1)
@@ -76,17 +335,12 @@ fig.axes(0)
 
 fig.save_svg("keeling-curve.svg")?;
 fig.save_pdf("keeling-curve.pdf")?;</code></pre>
-        <figcaption>One scene, two outputs. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read the full showcase example</a>.</figcaption>
-      </figure>
+          <figcaption>One scene, two outputs. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read the full showcase example</a>.</figcaption>
+        </figure>
+      </div>
     </div>
-  </section>
-
-  <section class="stage" id="outputs" aria-labelledby="stage2-title">
-    <div class="container">
-      <header class="stage-head">
-        <h2 id="stage2-title">2.0 Render both formats.</h2>
-        <p class="lead">One scene produces vector SVG and PDF, byte-identical on every run. These five figures use real open data.</p>
-      </header>
+    <div class="container showcase-body">
+      <h3 class="subhead">Five figures from open data.</h3>
       <div class="showcase">
         <figure class="sheet showcase-lead">
           <picture>
@@ -111,139 +365,276 @@ fig.save_pdf("keeling-curve.pdf")?;</code></pre>
             <figcaption>Peak swing of a 0.33 m pendulum in air and with two paper baffles, normalised to the first peak of each run. <a href="./figures/pendulum-damping.pdf">PDF</a> · <a href="https://github.com/EnzeXu/Damped_Pendulum_Dataset">Dataset (Apache 2.0)</a>.</figcaption>
           </figure>
         </div>
+        <div class="showcase-pair">
+          <figure class="sheet">
+            <picture>
+              <source media="(max-width: 40rem)" srcset="./figures/keeling-curve-mobile.svg">
+              <img class="fig-keeling" src="./figures/keeling-curve.svg" width="446" height="295" loading="lazy" alt="Line chart titled Atmospheric CO2 keeps climbing. Monthly mean CO2 at Mauna Loa and its seasonally corrected trend rise from about 315 ppm in 1958 to 431.13 ppm in November 2026.">
+            </picture>
+            <figcaption>The Keeling Curve: NOAA Mauna Loa monthly mean CO₂ and seasonally corrected trend, 1958 to November 2026. <a href="./figures/keeling-curve.pdf">PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
+          </figure>
+          <figure class="sheet">
+            <picture>
+              <source media="(max-width: 40rem)" srcset="./figures/co2-seasonal-heatmap-mobile.svg">
+              <img class="fig-heatmap" src="./figures/co2-seasonal-heatmap.svg" width="533" height="313" loading="lazy" alt="Heatmap titled The CO2 seasonal swing is growing. Months run from January to December and years from 1959 to 2025. May is above the seasonal trend and October is below it, with stronger colour contrast in recent decades.">
+            </picture>
+            <figcaption>Monthly CO₂ mean minus the seasonally corrected trend at Mauna Loa, 1959–2025. <a href="./figures/co2-seasonal-heatmap.pdf">PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
+          </figure>
+        </div>
       </div>
-      <p class="fine-note">All five figures render from committed CSV data with one Rust example. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read showcase.rs</a> · <a href="https://github.com/virajsabhaya23/rustify/blob/main/site/data/README.md">Data sources and licences</a> · <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge/tests/golden">Browse the 18 golden SVG and PDF pairs</a>.</p>
+      <p class="fine-note">All five figures render from committed CSV data with one Rust example. <a href="https://github.com/virajsabhaya23/rustify/blob/main/crates/plotforge/examples/showcase.rs">Read showcase.rs</a> · <a href="https://github.com/virajsabhaya23/rustify/blob/main/site/data/README.md">Data sources and licences</a> · <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/design/showcase-figures.md">Figure design notes</a> · <a href="https://github.com/virajsabhaya23/rustify/tree/main/crates/plotforge/tests/golden">Browse the 18 golden SVG and PDF pairs</a>.</p>
     </div>
   </section>
 
-  <section class="stage stage-well" id="check" aria-labelledby="stage3-title">
-    <div class="container stage-grid-table">
-      <div class="stage-copy">
-        <h2 id="stage3-title">3.0 Check the numbers.</h2>
-        <p>Sixteen reference scripts compare results with SciPy, statsmodels, NumPy and matplotlib.</p>
-      </div>
-      <figure class="sheet bench-sheet">
-        <table class="bench-table">
-          <thead>
-            <tr>
-              <th scope="col">Workload</th>
-              <th scope="col">Rust</th>
-              <th scope="col">Python</th>
-              <th scope="col">Ratio</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">10k scatter to SVG</th>
-              <td class="num" data-label="Rust">2.68 ms</td>
-              <td class="num" data-label="Python">55.6 ms</td>
-              <td class="num ratio" data-label="Ratio">20.7×</td>
-            </tr>
-            <tr>
-              <th scope="row">100k line to SVG</th>
-              <td class="num" data-label="Rust">2.64 ms</td>
-              <td class="num" data-label="Python">14.8 ms</td>
-              <td class="num ratio" data-label="Ratio">5.6×</td>
-            </tr>
-            <tr>
-              <th scope="row">Adaptive quadrature</th>
-              <td class="num" data-label="Rust">0.64 µs</td>
-              <td class="num" data-label="Python">7.71 µs</td>
-              <td class="num ratio" data-label="Ratio">12.0×</td>
-            </tr>
-            <tr>
-              <th scope="row">ln_gamma, scalar</th>
-              <td class="num" data-label="Rust">4.2 ns</td>
-              <td class="num" data-label="Python">61.8 ns</td>
-              <td class="num ratio" data-label="Ratio">14.7×</td>
-            </tr>
-            <tr>
-              <th scope="row">OLS with HC3</th>
-              <td class="num" data-label="Rust">3.59 ms</td>
-              <td class="num" data-label="Python">5.55 ms</td>
-              <td class="num ratio" data-label="Ratio">1.55×</td>
-            </tr>
-            <tr>
-              <th scope="row">Binomial GLM, 100k × 10</th>
-              <td class="num" data-label="Rust">37.8 ms</td>
-              <td class="num" data-label="Python">87.2 ms</td>
-              <td class="num ratio" data-label="Ratio">2.31×</td>
-            </tr>
-          </tbody>
-        </table>
-        <figcaption>Measured 2026-12-06; best of repeated samples. <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Full methodology</a>.</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="stage" id="crates" aria-labelledby="stage4-title">
+  <section class="stage stage-well" id="verification" aria-labelledby="verification-title">
     <div class="container">
-      <header class="stage-head stage-head-split">
-        <h2 id="stage4-title">4.0 Use it in your stack.</h2>
-        <p class="lead">Swap in one crate, or call the Python binding.</p>
+      <header class="section-head">
+        <p class="eyebrow">3.0 · Verification</p>
+        <h2 id="verification-title">Checked against the Python stack.</h2>
+        <p class="lead">Sixteen reference scripts compare results with SciPy, statsmodels, NumPy and matplotlib. Golden files pin the vector output, and CI runs the checks on every push and pull request.</p>
       </header>
-      <ul class="crate-list" aria-label="Crates">
-        <li>
-          <h3>plotforge</h3>
-          <p class="crate-role">SVG and PDF figures.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>plotforge-live</h3>
-          <p class="crate-role">Server-rendered dashboards and standalone HTML.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>mathtext</h3>
-          <p class="crate-role">TeX-subset math layout without LaTeX.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>geoproj</h3>
-          <p class="crate-role">Eight spherical map projections with inverses.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>numforge</h3>
-          <p class="crate-role">Quadrature, ODE solvers, distributions, linear algebra.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>statforge</h3>
-          <p class="crate-role">Formula OLS, WLS, GLM and ANOVA.</p>
-          <span class="crate-status">Release</span>
-        </li>
-        <li>
-          <h3>learnforge</h3>
-          <p class="crate-role">Pipelines, cross-validation and metrics.</p>
-          <span class="crate-status crate-status-experimental">Experimental</span>
-        </li>
-      </ul>
-      <p class="fine-note">Python bindings: Figure, erf, ln_gamma, normal_cdf, ols_summary. <a href="https://github.com/virajsabhaya23/rustify/tree/main/bindings/python">Read the bindings</a>.</p>
+      <div class="verify-grid">
+        <div class="verify-copy">
+          <h3>What is pinned</h3>
+          <ul class="check-list">
+            <li><strong>781 tests</strong> (785 with <code>serde</code>): unit, integration, property and doc tests.</li>
+            <li><strong>18 golden SVG and PDF pairs</strong> compared byte for byte, plus PDF structure and determinism tests.</li>
+            <li><strong>16 Python reference fixtures</strong> for plotforge, mathtext, numforge and statforge, checked against pinned SciPy, statsmodels, NumPy and matplotlib versions.</li>
+            <li><strong>WASM build</strong> for the two dependency-free cores, mathtext and geoproj.</li>
+            <li><strong>No unsafe code</strong> anywhere in the workspace; <code>unsafe_code = "forbid"</code>.</li>
+            <li><strong>CI</strong>: rustfmt, clippy with warnings denied, rustdoc, Linux and macOS tests, serde tests, cargo-deny, Python wheel smoke test, showcase <code>--check</code> and the site structure check.</li>
+          </ul>
+        </div>
+        <figure class="sheet bench-sheet">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th scope="col">Workload</th>
+                <th scope="col">Rust</th>
+                <th scope="col">Python</th>
+                <th scope="col">Ratio</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="bench-crate">plotforge</span>10k scatter → SVG</th>
+                <td class="num" data-label="Rust">2.68 ms</td>
+                <td class="num" data-label="Python">55.6 ms</td>
+                <td class="num ratio" data-label="Ratio">20.7×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">plotforge</span>100k line → SVG</th>
+                <td class="num" data-label="Rust">2.64 ms</td>
+                <td class="num" data-label="Python">14.8 ms</td>
+                <td class="num ratio" data-label="Ratio">5.6×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">plotforge</span>100k line → PDF</th>
+                <td class="num" data-label="Rust">6.26 ms</td>
+                <td class="num" data-label="Python">16.4 ms</td>
+                <td class="num ratio" data-label="Ratio">2.6×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">numforge</span>Adaptive quadrature</th>
+                <td class="num" data-label="Rust">0.64 µs</td>
+                <td class="num" data-label="Python">7.71 µs</td>
+                <td class="num ratio" data-label="Ratio">12.0×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">numforge</span>Cubic spline build, 1k knots</th>
+                <td class="num" data-label="Rust">7.7 µs</td>
+                <td class="num" data-label="Python">49.8 µs</td>
+                <td class="num ratio" data-label="Ratio">6.5×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">numforge</span>ln_gamma, scalar</th>
+                <td class="num" data-label="Rust">4.2 ns</td>
+                <td class="num" data-label="Python">61.8 ns</td>
+                <td class="num ratio" data-label="Ratio">14.7×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">statforge</span>OLS with HC3</th>
+                <td class="num" data-label="Rust">3.59 ms</td>
+                <td class="num" data-label="Python">5.55 ms</td>
+                <td class="num ratio" data-label="Ratio">1.55×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">statforge</span>Binomial GLM, 100k × 10</th>
+                <td class="num" data-label="Rust">37.8 ms</td>
+                <td class="num" data-label="Python">87.2 ms</td>
+                <td class="num ratio" data-label="Ratio">2.31×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">learnforge</span>StandardScaler, 100k × 20</th>
+                <td class="num" data-label="Rust">4.2 ms</td>
+                <td class="num" data-label="Python">6.4 ms</td>
+                <td class="num ratio" data-label="Ratio">1.51×</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="bench-crate">learnforge</span>ROC AUC, 1M scores</th>
+                <td class="num" data-label="Rust">19.6 ms</td>
+                <td class="num" data-label="Python">118.5 ms</td>
+                <td class="num ratio" data-label="Ratio">6.05×</td>
+              </tr>
+            </tbody>
+          </table>
+          <figcaption>Selected rows from the full table. Measured 2026-12-06; renderer rows re-measured 2026-12-07. Best of repeated samples. <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Full methodology and caveats</a>.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" id="project" aria-labelledby="project-title">
+    <div class="container">
+      <header class="section-head section-head-split">
+        <div>
+          <p class="eyebrow">4.0 · Project structure</p>
+          <h2 id="project-title">One workspace, clear layers.</h2>
+        </div>
+        <p class="lead">Each library crate is one Cargo package with its own tests, benchmarks and design note. <code>mathtext</code> and <code>geoproj</code> have no dependencies at all; the layers above build on them, with no cross-crate cycles.</p>
+      </header>
+      <div class="structure-grid">
+        <div class="layer-panel">
+          <h3>Dependency shape</h3>
+          <div class="layer-map">
+            <div class="layer-row">
+              <p class="layer-tag">Figures</p>
+              <div class="layer-flow">
+                <div class="node-pair">
+                  <a class="node" href="#mathtext"><strong>mathtext</strong><span>math layout</span></a>
+                  <a class="node" href="#geoproj"><strong>geoproj</strong><span>projections</span></a>
+                </div>
+                <span class="flow-arrow" aria-hidden="true">→</span>
+                <a class="node node-strong" href="#plotforge"><strong>plotforge</strong><span>SVG + PDF</span></a>
+                <span class="flow-arrow" aria-hidden="true">→</span>
+                <a class="node" href="#plotforge-live"><strong>plotforge-live</strong><span>dashboards</span></a>
+              </div>
+            </div>
+            <div class="layer-row">
+              <p class="layer-tag">Analysis</p>
+              <div class="layer-flow">
+                <a class="node" href="#numforge"><strong>numforge</strong><span>numerics</span></a>
+                <span class="flow-arrow" aria-hidden="true">→</span>
+                <a class="node" href="#statforge"><strong>statforge</strong><span>inference</span></a>
+                <a class="node node-standalone" href="#learnforge"><strong>learnforge</strong><span>ML glue · experimental</span></a>
+              </div>
+            </div>
+            <div class="layer-row">
+              <p class="layer-tag">Support</p>
+              <div class="layer-flow">
+                <a class="node" href="#python-bindings"><strong>bindings/python</strong><span>PyO3 bridge</span></a>
+                <a class="node" href="#benchcmp"><strong>benchcmp</strong><span>timing harness</span></a>
+              </div>
+            </div>
+          </div>
+          <p class="fine-note">mathtext and geoproj are dependencies of plotforge; plotforge is a dependency of plotforge-live; numforge is a dependency of statforge. learnforge stands alone. benchcmp measures plotforge, numforge, statforge and learnforge; bindings/python wraps plotforge, numforge and statforge.</p>
+        </div>
+        <figure class="sheet tree-sheet">
+          <div class="sheet-head">
+            <p class="sheet-title">Repository map</p>
+            <p class="sheet-meta">main branch</p>
+          </div>
+          <div class="repo-map">
+            <div class="repo-group">
+              <p class="repo-dir"><code>crates/</code></p>
+              <ul class="repo-list">
+                <li><code>plotforge/</code><span>figure engine: scene, marks, SVG + PDF</span></li>
+                <li><code>plotforge-live/</code><span>dashboards: document, widgets, HTTP, HTML</span></li>
+                <li><code>mathtext/</code><span>TeX-subset math layout (no dependencies)</span></li>
+                <li><code>geoproj/</code><span>eight map projections (no dependencies)</span></li>
+                <li><code>numforge/</code><span>numerics, distributions, linear algebra</span></li>
+                <li><code>statforge/</code><span>formula inference, GLM, diagnostics</span></li>
+                <li><code>learnforge/</code><span>ML glue (experimental)</span></li>
+                <li><code>benchcmp/</code><span>Rust vs Python timing harness</span></li>
+              </ul>
+            </div>
+            <div class="repo-group">
+              <p class="repo-dir"><code>bindings/</code></p>
+              <ul class="repo-list">
+                <li><code>python/</code><span>PyO3 module <code>rustify</code> (own workspace)</span></li>
+              </ul>
+            </div>
+            <div class="repo-group">
+              <p class="repo-dir"><code>docs/</code></p>
+              <ul class="repo-list">
+                <li><code>design/</code><span>one design note per crate</span></li>
+                <li><code>api-contracts.md</code><span>interfaces between crates</span></li>
+                <li><code>benchmarks.md</code><span>method, caveats and measured results</span></li>
+                <li><code>gap-analysis.md</code><span>why these tools exist, with market data</span></li>
+              </ul>
+            </div>
+            <div class="repo-group">
+              <p class="repo-dir"><code>scripts/</code></p>
+              <ul class="repo-list">
+                <li><code>*.py</code><span>Python reference fixtures and site checks</span></li>
+              </ul>
+            </div>
+            <div class="repo-group">
+              <p class="repo-dir"><code>site/</code></p>
+              <ul class="repo-list">
+                <li><code>index.html</code><span>project overview (this page)</span></li>
+                <li><code>tokens.css</code><span>colour, type and spacing tokens</span></li>
+                <li><code>base.css</code><span>reset, typography and containers</span></li>
+                <li><code>style.css</code><span>page components and responsive rules</span></li>
+                <li><code>figures/</code><span>fifteen checked outputs from showcase.rs</span></li>
+                <li><code>data/</code><span>frozen CSVs, sources and checksums</span></li>
+              </ul>
+            </div>
+            <div class="repo-group">
+              <p class="repo-dir"><code>.github/workflows/</code></p>
+              <ul class="repo-list">
+                <li><code>ci.yml, pages.yml</code><span>checks and static-site deploy</span></li>
+              </ul>
+            </div>
+          </div>
+          <figcaption>Every library crate has <code>src/</code>, <code>tests/</code> and, where relevant, <code>benches/</code> and <code>examples/</code>. The site is a static folder; Pages deploys it after checking the figures and links.</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
   <section class="close" id="start" aria-labelledby="start-title">
-    <div class="container close-grid">
-      <div class="close-copy">
-        <h2 id="start-title">Run the showcase.</h2>
-        <p class="lead">Clone the repository and render the five figures into target/showcase.</p>
-        <pre class="command"><code>git clone https://github.com/virajsabhaya23/rustify.git
+    <div class="container">
+      <header class="section-head section-head-split">
+        <div>
+          <p class="eyebrow">5.0 · Get started</p>
+          <h2 id="start-title">Clone the repository and run one crate.</h2>
+        </div>
+        <p class="lead">The crates are not on crates.io or PyPI yet. Rust 1.85 or newer is the only requirement for the workspace; Python is only needed for the reference scripts and the bindings.</p>
+      </header>
+      <div class="close-grid">
+        <div class="close-copy">
+          <pre class="command"><code>git clone https://github.com/virajsabhaya23/rustify.git
 cd rustify
-cargo run -p plotforge --example showcase</code></pre>
-        <p class="fine-note">Use <code>-- --write</code> to refresh <code>site/figures</code>, or <code>-- --check</code> to verify the committed copies.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify/releases/tag/v0.1.0">Download v0.1.0</a>
-          <a class="btn" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
+
+# Run the workspace tests
+cargo test --workspace
+
+# Render the five real-data figures to target/showcase/
+cargo run -p plotforge --example showcase
+
+# Write a standalone dashboard to dashboard.html
+cargo run -p plotforge-live --example dashboard -- --html</code></pre>
+          <p class="fine-note">Use <code>cargo run -p plotforge --example gallery</code> for ten more figures in <code>target/gallery</code>. Run <code>python3 scripts/check_site.py</code> to check this site.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://github.com/virajsabhaya23/rustify/releases/tag/v0.1.0">Download v0.1.0</a>
+            <a class="btn" href="https://github.com/virajsabhaya23/rustify">Clone the repository</a>
+          </div>
+        </div>
+        <div class="doc-links">
+          <h3>Go deeper</h3>
+          <ul class="doc-list">
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/README.md"><span><strong>README</strong><small>Project overview, crate table and limitations</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/tree/main/docs/design"><span><strong>Design notes</strong><small>One page per crate: scope, API, tests and non-goals</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/api-contracts.md"><span><strong>API contracts</strong><small>Frozen interfaces between crates and release boundaries</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/gap-analysis.md"><span><strong>Gap analysis</strong><small>The 2026-12-06 evidence behind the crate list</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md"><span><strong>Benchmarks</strong><small>Method, caveats and all measured rows</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/bindings/python/README.md"><span><strong>Python bindings</strong><small>What <code>rustify</code> exposes and its deliberate limits</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/CHANGELOG.md"><span><strong>Changelog</strong><small>Release notes and known limitations</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/virajsabhaya23/rustify/blob/main/CONTRIBUTING.md"><span><strong>Contributing</strong><small>Local checks and pull-request process</small></span><span class="doc-arrow" aria-hidden="true">↗</span></a></li>
+          </ul>
         </div>
       </div>
-      <figure class="sheet close-sheet">
-        <picture>
-          <source media="(max-width: 40rem)" srcset="./figures/co2-seasonal-heatmap-mobile.svg">
-          <img class="fig-heatmap" src="./figures/co2-seasonal-heatmap.svg" width="533" height="313" loading="lazy" alt="Heatmap titled The CO2 seasonal swing is growing. Months run from January to December and years from 1959 to 2025. May is above the seasonal trend and October is below it, with stronger colour contrast in recent decades.">
-        </picture>
-        <figcaption>Monthly CO₂ mean minus the seasonally corrected trend at Mauna Loa, 1959–2025. <a href="./figures/co2-seasonal-heatmap.pdf">PDF</a> · <a href="https://gml.noaa.gov/ccgg/trends/">NOAA GML</a>.</figcaption>
-      </figure>
     </div>
   </section>
 </main>
@@ -251,15 +642,17 @@ cargo run -p plotforge --example showcase</code></pre>
   <div class="container footer-grid">
     <div class="footer-letter">
       <p class="signoff">rustify</p>
-      <p>Source, issues and release notes live on GitHub. The repository is dual-licensed under MIT or Apache-2.0.</p>
+      <p>Native Rust tools for figures, dashboards, numerics, statistics and machine learning. Source, issues and release notes live on GitHub. Dual-licensed under MIT or Apache-2.0.</p>
       <p class="footer-date"><time datetime="2026-12-18">18 December 2026</time></p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <a href="https://github.com/virajsabhaya23/rustify">GitHub</a>
-      <a href="https://github.com/virajsabhaya23/rustify/blob/main/README.md">Read the readme</a>
-      <a href="https://github.com/virajsabhaya23/rustify/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/README.md">Readme</a>
+      <a href="https://github.com/virajsabhaya23/rustify/tree/main/docs/design">Design notes</a>
       <a href="https://github.com/virajsabhaya23/rustify/blob/main/docs/benchmarks.md">Benchmarks</a>
-      <a href="https://github.com/virajsabhaya23/rustify#license">License</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/virajsabhaya23/rustify/blob/main/LICENSE-MIT">License</a>
     </nav>
   </div>
 </footer>

@@ -2,11 +2,12 @@
 """Check that the published benchmark tables are honest and in sync.
 
 `docs/benchmarks.md` is the canonical table. `README.md` mirrors twelve of its
-rows. Both restate a ratio derived from two measured numbers, so both can drift:
-a re-measured value can leave a stale ratio, and a re-measured README row can
-stop matching the canonical one. This script parses both tables, recomputes
-every ratio from the stated values (within display rounding), and requires every
-README row to match exactly one canonical row.
+rows and `site/index.html` mirrors ten. Each restates a ratio derived from two
+measured numbers, so each can drift: a re-measured value can leave a stale ratio,
+and a re-measured mirrored row can stop matching the canonical one. This script
+parses all three tables, recomputes every ratio from the stated values (within
+display rounding), and requires every README and site row to match exactly one
+canonical row.
 
 Run in CI. No third-party dependencies.
 """
@@ -15,11 +16,13 @@ from __future__ import annotations
 
 import re
 import sys
+from html import unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "docs" / "benchmarks.md"
 README = ROOT / "README.md"
+SITE = ROOT / "site" / "index.html"
 
 UNITS = {"ns": 1e-9, "µs": 1e-6, "ms": 1e-3, "s": 1.0}
 # A ratio stated to two decimals can differ from the recomputed one by ~1%.
@@ -68,22 +71,46 @@ def rows(
 
 
 def renders_as(canonical: float, token: str) -> bool:
-    """True when the canonical value rounds to the README's displayed value."""
+    """True when the canonical value rounds to a mirrored table's displayed value."""
     rounded = float(f"{canonical:.{significant_digits(token)}g}")
     return rounded == float(token)
+
+
+def site_rows(
+    path: Path,
+) -> list[tuple[str, tuple[float, str, str], tuple[float, str, str], float | None]]:
+    """Rows of the site's HTML benchmark table with the same shape as `rows`."""
+    parsed = []
+    for row in re.findall(r"<tr>(.*?)</tr>", path.read_text(encoding="utf-8"), flags=re.S):
+        if 'scope="row"' not in row:
+            continue
+        raw_cells = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, flags=re.S)
+        if len(raw_cells) < 4:
+            continue
+        cells = [
+            " ".join(unescape(re.sub(r"<[^>]+>", " ", cell)).split()) for cell in raw_cells
+        ]
+        rust, python, ratio = numbers(cells[1]), numbers(cells[2]), stated_ratio(cells[3])
+        if rust is None or python is None:
+            continue
+        parsed.append((cells[0], rust, python, ratio))
+    return parsed
 
 
 def main() -> int:
     canonical = rows(CANONICAL)
     readme = rows(README)
+    site = site_rows(SITE)
     errors: list[str] = []
 
     if len(canonical) < 10:
         errors.append(f"{CANONICAL}: parsed only {len(canonical)} measured rows")
     if len(readme) < 10:
         errors.append(f"{README}: parsed only {len(readme)} measured rows")
+    if len(site) < 8:
+        errors.append(f"{SITE}: parsed only {len(site)} measured rows")
 
-    for source, table in ((CANONICAL, canonical), (README, readme)):
+    for source, table in ((CANONICAL, canonical), (README, readme), (SITE, site)):
         for label, rust, python, ratio in table:
             computed = seconds(python) / seconds(rust)
             if ratio is None:
@@ -94,21 +121,22 @@ def main() -> int:
                     f"{computed:.3f}× follows from its own values"
                 )
 
-    for label, rust, python, _ in readme:
-        matches = [
-            row
-            for row in canonical
-            if row[1][1] == rust[1]
-            and row[2][1] == python[1]
-            and renders_as(row[1][0], rust[2])
-            and renders_as(row[2][0], python[2])
-        ]
-        if len(matches) != 1:
-            errors.append(
-                f"{README.name}: '{label}' ({rust[2]} {rust[1]} / "
-                f"{python[2]} {python[1]}) matches {len(matches)} rows in "
-                f"{CANONICAL.name}; re-measure it or remove it"
-            )
+    for source, table in ((README, readme), (SITE, site)):
+        for label, rust, python, _ in table:
+            matches = [
+                row
+                for row in canonical
+                if row[1][1] == rust[1]
+                and row[2][1] == python[1]
+                and renders_as(row[1][0], rust[2])
+                and renders_as(row[2][0], python[2])
+            ]
+            if len(matches) != 1:
+                errors.append(
+                    f"{source.name}: '{label}' ({rust[2]} {rust[1]} / "
+                    f"{python[2]} {python[1]}) matches {len(matches)} rows in "
+                    f"{CANONICAL.name}; re-measure it or remove it"
+                )
 
     if errors:
         print("benchmark tables are inconsistent:", file=sys.stderr)
@@ -117,7 +145,7 @@ def main() -> int:
         return 1
     print(
         f"ok: {len(canonical)} canonical rows, {len(readme)} README rows, "
-        "ratios recomputed and cross-checked"
+        f"{len(site)} site rows, ratios recomputed and cross-checked"
     )
     return 0
 

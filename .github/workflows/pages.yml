@@ -29,6 +29,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check site figures match the showcase example and data
         run: cargo run --quiet -p plotforge --example showcase -- --check
+      - name: Check site structure and links
+        run: python3 scripts/check_site.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
