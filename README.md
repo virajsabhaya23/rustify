@@ -5,8 +5,8 @@ Project site: <https://virajsabhaya23.github.io/rustify/>
 Native Rust replacements for the Python scientific stack — starting with the
 part Python still does best: **figures**.
 
-Six release crates plus one experimental, **37.7k source lines** (46.9k with
-tests and examples), **773 passing tests** (777 with the optional `serde`
+Six release crates plus one experimental, **38.1k source lines** (48.1k with
+tests and examples), **781 passing tests** (785 with the optional `serde`
 feature), no `unsafe`, no Python, no JavaScript runtime, no LaTeX install.
 
 ```rust
@@ -47,12 +47,16 @@ git clone https://github.com/virajsabhaya23/rustify.git
 cd rustify
 cargo test --workspace
 cargo run -p plotforge --example gallery
+cargo run -p plotforge --example showcase
 cargo run -p plotforge-live --example dashboard -- --html
 ```
 
-`gallery` writes SVG and PDF figures to `target/gallery/`; `dashboard --html`
-writes a self-contained `dashboard.html`. The Rust workspace needs Rust 1.85 or
-newer and has no Python or LaTeX runtime requirement.
+`gallery` writes ten SVG and PDF figures to `target/gallery/`; `showcase`
+renders the five real-data site figures from `site/data/` to `target/showcase/`
+(add `-- --write` to refresh `site/figures/`, or `-- --check` to verify all ten
+SVGs and five PDFs); `dashboard --html` writes a self-contained
+`dashboard.html`. The Rust workspace needs Rust 1.85 or newer and has no Python
+or LaTeX runtime requirement.
 
 ---
 
@@ -94,7 +98,7 @@ verified, maintained, benchmarked replacements.**
 | [`learnforge`](crates/learnforge) | scikit-learn-shaped glue | pipeline, CV, grid search (experimental; ranked last in the gap analysis) |
 
 Per-crate line counts are deliberately not listed: they drifted within a single
-commit. The tree is 37,771 lines of library source (46,918 including tests,
+commit. The tree is 38,115 lines of library source (48,070 including tests,
 benches and examples);
 `find crates -path '*/src/*' -name '*.rs' | xargs cat | wc -l` is the source of truth.
 
@@ -175,7 +179,7 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
 
 ## How it is verified
 
-* **773 tests** (777 with `--features serde`): unit, integration, property
+* **781 tests** (785 with `--features serde`): unit, integration, property
   (`proptest`), doc tests.
 * **Golden images**: eighteen committed SVG and eighteen committed PDF goldens
   (line+scatter with mathtext, grouped bars, boxplot, violin, stream graph,
@@ -184,15 +188,23 @@ The 0.1 table's one loss — 100k-line SVG at 0.85× — is closed and stays in
   norms, log–log, geo map, geographic scatter colours, minor grid), both
   backends compared byte-for-byte; regenerate explicitly with
   `UPDATE_GOLDEN=1`.
+* **Showcase figures**: five real-data figures are generated from committed CSV
+  files in `site/data/` by
+  `cargo run -p plotforge --example showcase -- --check`, which runs in pull
+  request CI and in the Pages workflow before deploying. Each figure has a
+  desktop SVG and PDF plus a   narrow-screen SVG with larger type. Research notes and figure decisions are
+  in [`docs/design/showcase-figures.md`](docs/design/showcase-figures.md).
 * **Scene JSON**: a Python-built fixture with every primitive variant
   round-trips exactly through the versioned `ScenePayload` (unknown versions and
   fields are errors), and all eighteen golden scenes re-render byte-identically
   after a round-trip (`--features serde`).
 * **CI**: GitHub Actions runs on every push to `main` and every pull request.
   It checks formatting, clippy, rustdoc (default and all features), workspace
-  tests (default and `serde`), the benchmark-table check, all 16 Python
-  reference `--check` scripts, the WASM build, `cargo deny`, and the Python
-  bindings wheel build and smoke test. The workflow can also be run manually.
+  tests (default and `serde`), the showcase-figure `--check`, the
+  benchmark-table check, all 16 Python reference `--check` scripts, the WASM
+  build, `cargo deny`, and the Python bindings wheel build and smoke test.
+  The Pages workflow also checks the committed showcase figures before deploy.
+  Both workflows can also be run manually.
 * **Golden layout**: every mathtext construct dumped to `tests/golden/basic.txt`
   with coordinates, so a metrics change is visible in review.
 * **PDF structure**: header, xref byte offsets, page count and balanced graphics

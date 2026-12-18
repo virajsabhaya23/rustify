@@ -1,6 +1,6 @@
 //! Visual themes.
 //!
-//! A theme is a plain struct of colours, sizes and switches. The five built-ins
+//! A theme is a plain struct of colours, sizes and switches. The six built-ins
 //! cover the styles most papers and reports ask for; anything else is a struct
 //! update away:
 //!
@@ -262,6 +262,50 @@ impl Theme {
         }
     }
 
+    /// Editorial press figure: sans-serif on white, cool ink, muted grid,
+    /// and a colour-blind-safe six-colour palette for direct labels.
+    ///
+    /// Text is one step larger than [`Theme::paper`], the grid is light enough
+    /// to sit behind the data, and the frame is off. Use it for report and
+    /// newsroom figures that carry a takeaway title and a subtitle.
+    #[must_use]
+    pub fn press() -> Self {
+        Self {
+            background: Color::WHITE,
+            figure_text: Color::hex("#131a27"),
+            axis_text: Color::hex("#354153"),
+            axis_line: Color::hex("#8a96a8"),
+            grid: Some(Color::hex("#dce3ec")),
+            grid_width: 0.55,
+            spine_width: 0.7,
+            panel: None,
+            face: FontFace::SansSerif,
+            base_size: 10.0,
+            title_size: 11.5,
+            label_size: 9.5,
+            tick_size: 8.5,
+            legend_size: 8.5,
+            palette: vec![
+                Color::hex("#1f4e79"),
+                Color::hex("#a3005a"),
+                Color::hex("#965d0c"),
+                Color::hex("#1b7a70"),
+                Color::hex("#5f6b7a"),
+                Color::hex("#6d4b8a"),
+            ],
+            marker_size: 2.6,
+            line_width: 1.4,
+            tick_len: 3.0,
+            minor_tick_len: 1.6,
+            frame: false,
+            legend_background: None,
+            legend_border: None,
+            title_bold: false,
+            title_centered: false,
+            cmap: ColorMap::RdBu,
+        }
+    }
+
     /// Replace the series palette.
     #[must_use]
     pub fn with_palette(mut self, palette: Vec<Color>) -> Self {
@@ -305,9 +349,22 @@ mod tests {
             Theme::dark(),
             Theme::minimal(),
             Theme::economist(),
+            Theme::press(),
         ] {
             let ratio = theme.axis_text.contrast_ratio(theme.background);
             assert!(ratio >= 4.5, "axis text contrast {ratio} in {theme:?}");
+        }
+    }
+
+    #[test]
+    fn press_palette_has_readable_contrast() {
+        let theme = Theme::press();
+        for (index, color) in theme.palette.iter().enumerate() {
+            let ratio = color.contrast_ratio(theme.background);
+            assert!(
+                ratio >= 4.5,
+                "press palette colour {index} contrast {ratio}"
+            );
         }
     }
 
@@ -319,6 +376,7 @@ mod tests {
             Theme::dark(),
             Theme::minimal(),
             Theme::economist(),
+            Theme::press(),
         ] {
             assert_ne!(theme.palette.len(), 0);
             assert_ne!(theme.series_color(0), theme.series_color(1));

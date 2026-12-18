@@ -199,6 +199,7 @@ impl Figure {
     pub fn new(width_in: f64, height_in: f64) -> Figure;
     pub fn theme(self, theme: Theme) -> Figure;
     pub fn title(self, text: impl Into<String>) -> Figure;
+    pub fn subtitle(self, text: impl Into<String>) -> Figure;
     pub fn subplots(self, rows: usize, cols: usize) -> Figure;
     pub fn axes(&mut self, index: usize) -> &mut Axes;
     // Owned, not borrowed: safe Rust cannot hand out a reference to a lazily
@@ -223,6 +224,13 @@ impl Axes {
     pub fn set_yscale(&mut self, s: ScaleKind) -> &mut Axes;
     pub fn legend(&mut self, on: bool) -> &mut Axes;
     pub fn grid(&mut self, on: bool) -> &mut Axes;
+    pub fn x_grid(&mut self, on: bool) -> &mut Axes;
+    pub fn y_grid(&mut self, on: bool) -> &mut Axes;
+    pub fn set_xticks(&mut self, values: Vec<f64>) -> &mut Axes;
+    pub fn set_yticks(&mut self, values: Vec<f64>) -> &mut Axes;
+    pub fn set_xticklabels<S: AsRef<str>>(&mut self, labels: &[S]) -> &mut Axes;
+    pub fn set_yticklabels<S: AsRef<str>>(&mut self, labels: &[S]) -> &mut Axes;
+    pub fn annotate_offset(&mut self, x: f64, y: f64, dx: f64, dy: f64, text: impl Into<String>) -> &mut Layer;
 }
 ```
 

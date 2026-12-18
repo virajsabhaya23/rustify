@@ -34,6 +34,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 cargo test --workspace
 cargo test --workspace --features serde
+cargo run --quiet -p plotforge --example showcase -- --check
 cargo deny check
 python3 scripts/check_benchmarks.py
 ```
